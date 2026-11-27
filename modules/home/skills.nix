@@ -177,4 +177,21 @@
   home.file.".claude/skills/legal-audit".source = ./skills/legal-audit;
   home.file.".claude/skills/security-audit".source = ./skills/security-audit;
   home.file.".claude/skills/design-review".source = ./skills/design-review;
+
+  # Jane Street's socratic-tutor ("teach me <topic>"), pinned. MIT, and upstream takes no PRs, so
+  # bump `rev` and `hash` by hand after reading the diff. The repo's LICENSE sits at its root, so
+  # it is copied beside the skill.
+  home.file.".claude/skills/socratic-tutor".source =
+    let
+      src = pkgs.fetchFromGitHub {
+        owner = "janestreet";
+        repo = "agent_skills";
+        rev = "45a7e47ad18b692e0df94df5619bc38b482f3d51";
+        hash = "sha256-Pqx/s/QdyNF63jaYKomoSoYDZM/Sdl5+7g05GesJRSw=";
+      };
+    in
+    pkgs.runCommand "socratic-tutor" { } ''
+      mkdir $out
+      cp ${src}/socratic-tutor/SKILL.md ${src}/LICENSE.md $out/
+    '';
 }

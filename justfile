@@ -91,6 +91,11 @@ _eval dir:
       nix eval --raw {{overrides}} "path:$PWD#nixosConfigurations.guard.config.environment.etc.\"claude-code/managed-settings.json\".source.outPath" {{quiet}} && echo
     @cd {{dir}} && test "$(nix eval --json {{overrides}} "path:$PWD#homeConfigurations.base.config.home.file" --apply 'f: builtins.length (builtins.filter (n: builtins.match ".claude/skills/(dashboard|council)/.*" n != null) (builtins.attrNames f))' {{quiet}})" = 0 \
       && echo "{{dir}}  base has no claude-mode skills: ok"
+    @# The pinned upstream socratic-tutor skill (fetchFromGitHub): the file must land under
+    @# .claude/skills and come from the store, with upstream's LICENSE beside it.
+    @cd {{dir}} && printf '%-22s %-8s ' "{{dir}}" tutor && \
+      nix eval --raw {{overrides}} "path:$PWD#homeConfigurations.base.config.home.file" --apply 'f: let t = f.".claude/skills/socratic-tutor"; in if builtins.isString (builtins.unsafeDiscardStringContext "${t.source}") && builtins.match "/nix/store/.*" "${t.source}" != null then "ok" else "bad"' {{quiet}} \
+      && echo " socratic-tutor skill is a store path: ok"
     @# The tier split, which is only visible in the resolved MCP server set: a base friend must
     @# get no company server, and the Blitsol tier must get it. Opt-in modules stay off in both.
     @cd {{dir}} && test "$(nix eval --raw {{overrides}} "path:$PWD#homeConfigurations.base.config.claude-env.mcp.declared" --apply 's: builtins.concatStringsSep "," (builtins.attrNames s)' {{quiet}})" = "atlassian,context7,playwright" \
