@@ -92,10 +92,16 @@ _eval dir:
     @cd {{dir}} && test "$(nix eval --json {{overrides}} "path:$PWD#homeConfigurations.base.config.home.file" --apply 'f: builtins.length (builtins.filter (n: builtins.match ".claude/skills/(dashboard|council)/.*" n != null) (builtins.attrNames f))' {{quiet}})" = 0 \
       && echo "{{dir}}  base has no claude-mode skills: ok"
     @# The pinned upstream socratic-tutor skill (fetchFromGitHub): the file must land under
-    @# .claude/skills and come from the store, with upstream's LICENSE beside it.
+    @# .claude/skills and come from the store, with upstream's LICENSE beside it. `nix eval`
+    @# exits 0 whatever it prints, so the answer is compared rather than trusted; the LICENSE
+    @# check needs the real (cheap) build of the skill, since eval cannot see inside a store path.
     @cd {{dir}} && printf '%-22s %-8s ' "{{dir}}" tutor && \
-      nix eval --raw {{overrides}} "path:$PWD#homeConfigurations.base.config.home.file" --apply 'f: let t = f.".claude/skills/socratic-tutor"; in if builtins.isString (builtins.unsafeDiscardStringContext "${t.source}") && builtins.match "/nix/store/.*" "${t.source}" != null then "ok" else "bad"' {{quiet}} \
+      test "$(nix eval --raw {{overrides}} "path:$PWD#homeConfigurations.base.config.home.file" --apply 'f: let t = f.".claude/skills/socratic-tutor"; in if builtins.match "/nix/store/.*" "${t.source}" != null then "ok" else "bad"' {{quiet}})" = ok \
       && echo " socratic-tutor skill is a store path: ok"
+    @cd {{dir}} && printf '%-22s %-8s ' "{{dir}}" tutorlic && \
+      d="$(nix build --no-link --print-out-paths {{overrides}} "path:$PWD#homeConfigurations.base.config.home.file.\".claude/skills/socratic-tutor\".source" {{quiet}})" && \
+      test -f "$d/SKILL.md" && test -f "$d/LICENSE.md" \
+      && echo " socratic-tutor has SKILL.md and LICENSE.md: ok"
     @# The tier split, which is only visible in the resolved MCP server set: a base friend must
     @# get no company server, and the Blitsol tier must get it. Opt-in modules stay off in both.
     @cd {{dir}} && test "$(nix eval --raw {{overrides}} "path:$PWD#homeConfigurations.base.config.claude-env.mcp.declared" --apply 's: builtins.concatStringsSep "," (builtins.attrNames s)' {{quiet}})" = "atlassian,context7,playwright" \

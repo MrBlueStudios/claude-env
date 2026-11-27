@@ -192,6 +192,7 @@
     in
     pkgs.runCommand "socratic-tutor" { } ''
       mkdir $out
-      cp ${src}/socratic-tutor/SKILL.md ${src}/LICENSE.md $out/
+      cp -r ${src}/socratic-tutor/. $out/
+      cp ${src}/LICENSE.md $out/
     '';
 }
