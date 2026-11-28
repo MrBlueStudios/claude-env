@@ -171,6 +171,10 @@
   # User-invoked only, so it costs nothing in anyone's always-on context.
   home.file.".claude/skills/own-words".source = ./skills/own-words;
 
+  # /observe reads claude-observe's digest and drafts at most two improvements per run for Léon
+  # to approve (ct-observe-loop). User-invoked: it runs on /loop, never on its own.
+  home.file.".claude/skills/observe".source = ./skills/observe;
+
   # Three of Léon's own skills, vendored from Claude_testing (private claude-lab) on 2026-11-28 so
   # the crew has them too (q-personal-skills, option one). site-analytics stays personal: it holds
   # the production host and account ids, which do not belong in this public repo.

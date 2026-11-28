@@ -588,5 +588,32 @@ assert_contains "vat-check: malformed number says why" "not a VAT number" "$out"
 out="$(vat)"; rc=$?
 assert_rc       "vat-check: no argument exits 2" 2 "$rc"
 
+# ── claude-observe ───────────────────────────────────────────────────────────
+# /observe trusts these counts blindly, so the parsing carries its own asserts (--self-test); the
+# ledger check pins that a skipped key stays hidden until it doubles, or the loop re-proposes it daily.
+obs() { CLAUDE_OBSERVE_PROJECTS="$TMP/obs/projects" XDG_STATE_HOME="$TMP/obs/state" python3 "$HERE/claude-observe.py" "$@" 2>&1; }
+assert_contains "observe: self-test passes" "self-test ok" "$(obs --self-test)"
+mkdir -p "$TMP/obs/projects/p" "$TMP/obs/state/claude-observe/proposals"
+now="$(date -u +%Y-%m-%dT%H:%M:%S.000Z)"
+for s in a b; do
+  for i in 1 2 3; do
+    printf '{"timestamp":"%s","type":"assistant","message":{"content":[{"type":"tool_use","id":"%s%s","name":"Bash","input":{"command":"jj bookmark set main -r @- && jj git push -b main"}}]}}\n' "$now" "$s" "$i"
+  done > "$TMP/obs/projects/p/$s.jsonl"
+done
+out="$(obs --no-save)"
+assert_contains "observe: a repeated chain is a new candidate" "[new]  chain: jj bookmark set main → jj git push" "$out"
+printf -- '---\nkey: chain: jj bookmark set main → jj git push\nstatus: skipped\nbaseline: 6\n---\nnormal\n' > "$TMP/obs/state/claude-observe/proposals/x.md"
+out="$(obs --no-save)"
+assert_lacks    "observe: a skipped key stays hidden"  "[new]  chain: jj bookmark" "$out"
+assert_contains "observe: and says it hid one"         "1 skipped/rejected key(s) hidden" "$out"
+printf -- '---\nkey: error: x\nalso: chain: jj bookmark set main → jj git push\nstatus: open\nbaseline: 6\n---\n' > "$TMP/obs/state/claude-observe/proposals/y.md"
+assert_contains "observe: an also: key shares its proposal's ruling" "[open: y.md]  chain: jj bookmark" "$(obs --no-save)"
+rm "$TMP/obs/state/claude-observe/proposals/y.md"
+out="$(obs)"
+assert_contains "observe: saves a snapshot"            "snapshot: $TMP/obs/state/claude-observe/digests/" "$out"
+assert_contains "observe: trend reads the snapshot"    "    6  (window 7d" "$(obs --trend 'chain: jj bookmark set main → jj git push')"
+out="$(obs --days 0)"; rc=$?
+assert_rc       "observe: a zero window is refused" 1 "$rc"
+
 printf 'claude helper script tests: %d passed, %d failed\n' "$pass" "$fail"
 [[ "$fail" -eq 0 ]]

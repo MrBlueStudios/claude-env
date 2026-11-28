@@ -26,6 +26,8 @@ let
   artifacts = py "claude-artifacts" ./scripts/claude-artifacts.py;
   # EU VAT validation against VIES; replaces the vies-vat MCP server (q-vies-vat).
   vatCheck = py "vat-check" ./scripts/vat-check.py;
+  # Counts what sessions keep doing, for the /observe improvement loop (ct-observe-loop).
+  observe = py "claude-observe" ./scripts/claude-observe.py;
 
   # Wrap the Python tools so `git` is always found (they shell out to it).
   withGit =
@@ -185,6 +187,7 @@ in
     artifactsPick
     complianceScan
     vatCheck
+    observe
     claudeVet
     pluginsCheck
     playwrightCli

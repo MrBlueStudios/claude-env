@@ -1404,6 +1404,27 @@ claude_todos:
     note: >-
       From the shared reel in #57 (inbox run of 2026-11-27). The length comes from the transcript's
       cache_creation buckets, 1 h or 5 min. Reaches the laptop through mt-statusline-switch.
+  - id: ct-observe-loop
+    text: >-
+      Give the crew a self-improvement loop: code counts what sessions keep doing, a cheap model
+      rules on it and drafts at most two fixes per run for Léon to approve
+    status: done
+    closed: 2026-11-28
+    done_when: >-
+      `claude-observe` prints a digest of repeated chains, error classes and unused skills/agents
+      from the transcripts, saves a snapshot per run and measures landed fixes against their
+      baseline; /observe turns it into proposal files; `just test` is green
+    paths:
+      - modules/home/scripts/claude-observe.py
+      - modules/home/skills/observe/SKILL.md
+      - modules/home/tools.nix
+      - modules/home/skills.nix
+      - modules/home/scripts/tests.sh
+    note: >-
+      Asked for by Léon on 2026-11-28 after watching projects-e6 and claude-env-42. Everything
+      stays on the machine ($XDG_STATE_HOME/claude-observe): transcripts are private, so no free
+      external model (see the Groq decision); the counting needs no model at all. Run as
+      `/loop 24h /observe` in its own session on Sonnet or Haiku.
 
 my_todos:
   - id: mt-mcp-philosophy
