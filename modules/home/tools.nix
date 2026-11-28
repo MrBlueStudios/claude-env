@@ -53,6 +53,8 @@ let
     ];
     text = builtins.readFile ./scripts/nix-lane.sh;
   };
+  # Counts what sessions keep doing, for the /observe improvement loop (ct-observe-loop).
+  observe = py "claude-observe" ./scripts/claude-observe.py;
 
   # Wrap the Python tools so `git` is always found (they shell out to it).
   withGit =
@@ -217,6 +219,7 @@ in
     crewAway
     (withGit crewLand "crew-land")
     nixLane
+    observe
     claudeVet
     pluginsCheck
     playwrightCli
