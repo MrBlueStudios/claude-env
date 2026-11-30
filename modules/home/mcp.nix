@@ -66,7 +66,7 @@ let
       if pkgs ? playwright-mcp then
         {
           type = "stdio";
-          command = "${pkgs.playwright-mcp}/bin/mcp-server-playwright";
+          command = lib.getExe pkgs.playwright-mcp;
           args = playwrightArgs;
         }
       else
