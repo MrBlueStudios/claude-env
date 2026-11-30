@@ -159,9 +159,19 @@ new slugs.
 
 **Worth it:**
 
-1. Write `~/Projects/crew-vault/Ideas/<slug>.md` from `templates/idea.md`, with a slug no file
-   in `Ideas/` already has, so an existing idea is never overwritten. The frontmatter is
-   exactly:
+1. **Update, supersede or add.** Read the top `Ideas/` hit of `CM dedup "<two-sentence
+   summary>"` (step 4's run will do). Only a note whose `source` is `inbox` or whose `owner` is
+   the sharer may be changed; for anyone else's, add.
+   - **Clearly the same topic** (the same tool, repo or claim): update that note instead of
+     writing a new one. Append a `## YYYY-MM-DD` section with the summary, the score line and
+     the issue link, and bump `updated`.
+   - **The share makes that note wrong:** add the new note as below, then
+     `CM supersede --note <old-slug> --by <new-slug>`.
+   - **Otherwise:** add a new note.
+
+   Never replace an existing note's body: only append to it or supersede it.
+2. **Adding** writes `~/Projects/crew-vault/Ideas/<slug>.md` from `templates/idea.md`, with a
+   slug no file in `Ideas/` already has. The frontmatter is exactly:
    - `type: idea`, `owner`, `project`;
    - `created` and `updated` (today);
    - `source: inbox`, `status: raw`;
@@ -170,7 +180,7 @@ new slugs.
    - `fits: [<slug>, …]`, the other projects at fit 2 or more (left out when there are none).
 
    The body holds the summary, the score line, and where it was already known.
-2. Run `CM lint`, then `CM index`. A lint problem is fixed in the note before going on. The
+3. Run `CM lint`, then `CM index`. A lint problem is fixed in the note before going on. The
    vault is committed only when lint is clean.
 
 **Every judged issue gets the verdict comment**, these six lines:
