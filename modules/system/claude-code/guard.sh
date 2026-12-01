@@ -27,7 +27,9 @@ has() { grep -qP -- "$1" <<<"$cmd"; }
 has ':\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:' && deny "fork bomb"
 has '(^|[\s;&|(])mkfs(\.\w+)?(\s|$)' && deny "filesystem format (mkfs)"
 has '\bdd\b[^;&|]*\bof=/dev/' && deny "raw write to a block device (dd of=/dev/...)"
-has '\b(curl|wget)\b[^;&]*\|\s*(sudo\s+)?((ba|z|da|k)?sh|python3?|perl)\b' && deny "piping a download into a shell"
+has '\b(curl|wget)\b[^;&]*\|\s*(sudo\s+)?((ba|z|da|k)?sh|perl)\b' && deny "piping a download into a shell"
+# python only counts when it reads the script from stdin (bare, `-`, /dev/stdin); `python3 -c "..."` parses the download as data.
+has '\b(curl|wget)\b[^;&]*\|\s*(sudo\s+)?python3?(\s+-[a-zA-Z]+)*\s*(-|/dev/stdin)?\s*($|[;&|)])' && deny "piping a download into a shell"
 has '\b(ba|z)?sh\s+(-c\s+)?["'"'"']?\$\(\s*(curl|wget)\b' && deny "running a downloaded script"
 has '<\(\s*(curl|wget)\b' && deny "running a downloaded script"
 has '\bchmod\s+(-\w*R\w*\s+)+0?777\s+/(\s|$)' && deny "recursive chmod 777 on /"
