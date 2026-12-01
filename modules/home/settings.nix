@@ -110,7 +110,12 @@ let
 
     env = {
       DISABLE_AUTOUPDATER = "1"; # Nix owns the claude-code version (`nix flake update`)
-      DO_NOT_TRACK = "1"; # honoured by npx tools such as impeccable and playwright-cli
+      # Honoured by npx tools such as impeccable and playwright-cli, and by Claude Code itself: it
+      # then reports analytics off (`claude auth status`), which also turns off feature-flag
+      # fetching, so the advisor tool (`--advisor`, `/advisor`) is unavailable. Measured 2026-12-01:
+      # `/advisor` answers "isn't available in this environment" with this set, and "Advisor: Opus
+      # 5.5" with it blanked. Dropping it is a privacy choice, so it stays Léon's call.
+      DO_NOT_TRACK = "1";
     };
 
     hooks = {

@@ -141,6 +141,9 @@ let
     }
     // lib.optionalAttrs on.nix { mcp-nixos = nixos; }
     // lib.optionalAttrs on.legal {
+      # npm marks the package deprecated since 2026-07-07 (upstream now ships source, Apache-2.0,
+      # and a hosted gateway), but the pinned 1.1.2 still installs and connects (checked
+      # 2026-12-01). It gets no updates; revisit if the pin ever stops resolving.
       eu-law = npx "@ansvar/eu-regulations-mcp@1.1.2" [ ];
     }
     // lib.optionalAttrs on.trading {
