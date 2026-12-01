@@ -11,9 +11,10 @@ let
   # The writer adds its own shebang; drop the source's so flake8 doesn't trip over line 2.
   # E203 is on the list because black formats slices as `a[i : i + 2]` and flake8 flags it —
   # black's own docs call E203 wrong. The repo's formatter hook would undo any manual fix.
-  py =
-    name: file:
+  pyWith =
+    libraries: name: file:
     pkgs.writers.writePython3Bin name {
+      inherit libraries;
       flakeIgnore = [
         "E501"
         "W503"
@@ -21,11 +22,15 @@ let
       ];
     } (lib.removePrefix "#!/usr/bin/env python3\n" (builtins.readFile file));
 
+  py = pyWith [ ];
+
   statusline = py "claude-statusline" ./scripts/claude-statusline.py;
   artifactHook = py "claude-artifact-hook" ./scripts/claude-artifact-hook.py;
   artifacts = py "claude-artifacts" ./scripts/claude-artifacts.py;
   # EU VAT validation against VIES; replaces the vies-vat MCP server (q-vies-vat).
   vatCheck = py "vat-check" ./scripts/vat-check.py;
+  # project-state.yaml -> the status / todo page; a refresh is one command instead of ~12k tokens of HTML.
+  stateRender = pyWith [ pkgs.python3Packages.pyyaml ] "state-render" ./scripts/state-render.py;
 
   # Wrap the Python tools so `git` is always found (they shell out to it).
   withGit =
@@ -185,6 +190,7 @@ in
     artifactsPick
     complianceScan
     vatCheck
+    stateRender
     claudeVet
     pluginsCheck
     playwrightCli

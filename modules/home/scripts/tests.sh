@@ -588,5 +588,15 @@ assert_contains "vat-check: malformed number says why" "not a VAT number" "$out"
 out="$(vat)"; rc=$?
 assert_rc       "vat-check: no argument exits 2" 2 "$rc"
 
+# ── state-render ─────────────────────────────────────────────────────────────
+# The status/todo pages are generated, not hand-built; the self-test pins escaping, the cut-feature
+# denominator and the paused-items-stay-visible rule. An unquoted `updated` date must be refused.
+sr() { python3 "$HERE/state-render.py" "$@" 2>&1; }
+assert_contains "state-render: self-test passes" "self-test ok" "$(sr --self-test)"
+printf 'project: p\nupdated: 2026-12-01\n' > "$TMP/s.yaml"
+out="$(sr status "$TMP/s.yaml")"; rc=$?
+assert_rc       "state-render: unquoted updated exits non-zero" 1 "$rc"
+assert_contains "state-render: unquoted updated says why" "quoted string" "$out"
+
 printf 'claude helper script tests: %d passed, %d failed\n' "$pass" "$fail"
 [[ "$fail" -eq 0 ]]
