@@ -40,6 +40,14 @@ let
     A managed PreToolUse guard denies destructive commands and reads of .env, /run/agenix and SSH
     keys. If it blocks something legitimate, say so and ask ${cfg.user.name} — don't work around it.
 
+    ## Do it yourself, hand over only what you must
+    If a tool in this session can do a step, do it: read-only checks, test runs, edits, commits on
+    a branch, opening a PR. Script anything interactive instead of walking ${cfg.user.name} through it.
+    Hand over only what needs a password, sudo or a login you lack, or what the guard blocks.
+    Anything hard to undo or outward-facing (merge, push to a shared remote, switching a live
+    machine, spending, publishing): ask first, then do it yourself on a yes.
+    When you hand over, name the reason in one line and give the exact command.
+
     # Compact instructions
     When compacting, keep: the current goal, files changed, decision IDs, failing tests and their
     errors, and the next step. Drop: file dumps, exploration output, superseded plans.
