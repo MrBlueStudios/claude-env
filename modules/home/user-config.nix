@@ -13,6 +13,12 @@ let
     - Conventional commits (feat/fix/chore/docs prefix)
     - Code, comments, CLI output and notifications are English. Dutch only for end-user copy on
       sites shipped to Dutch customers, and only when asked for.
+    - Free tooling only: no paid APIs, credits, subscriptions or servers unless ${cfg.user.name}
+      chooses the purchase. A free tier counts only if its terms allow commercial use from the EEA.
+    - Everything we build on must be licensed for commercial use, so the crew can sell what it
+      makes: MIT, Apache-2.0, BSD, ISC and similar are fine. Flag GPL/AGPL for anything shipped or
+      hosted for customers. Non-commercial or research-only licences are out. State the licence
+      when you recommend a tool, library or model.
 
     ## Stack defaults
     - Frontend: SvelteKit 5 + Svelte 5 runes + shadcn-svelte + Tailwind v4
