@@ -372,3 +372,12 @@ for each: https://claude.ai/code/artifact/72fca279-c025-4a30-896b-b23fefbc4c47
   > the share-inbox work chose for transcription (research/reel-transcription.md). Then propose
   > the smallest way to talk to a Claude Code session and hear the reply. Have doc-writer file it
   > as research/local-voice.md in the deliverable format from research/PROGRESS.md. Don't build yet.
+
+## F. Idea board push (1 Dec)
+
+- [x] **harness2** — *Claude, in Léon's environment · Opus 5.5 · high* · answered in `harness2.md`
+  Decides: whether Harness²'s Propose–Probe–Compose loop is worth a two-week spike to improve
+  claude-env's skills. Found by: an Instagram reel, filed as crew-vault issue #120. Answer: no
+  spike; it refines per task and never hands back a skill edit to commit. Borrow the
+  probe-before-commit and evidence-backed-lesson ideas instead, and revisit once one skill has
+  about 30 labelled cases.
