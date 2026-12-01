@@ -8,3 +8,5 @@ research and implement-spec all have a used equivalent already. This one has non
 
 Local modifications:
 - `agents/openai.yaml` dropped (a Codex variant; this repo targets Claude Code)
+- `## Changing a document` added (2026-12-01): probe-before-commit and evidence-only lessons, borrowed
+  from Harness² (google-research/harness2, Apache-2.0); see research/harness2.md
