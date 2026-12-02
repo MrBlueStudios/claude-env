@@ -4,9 +4,9 @@ One recipe per link type. Each one fills the bundle (URL, meta title and descrip
 transcript or images, and the `fetch:` line). On any failure, keep what you have and say in the
 `fetch:` line what is missing.
 
-`UNSTABLE` = `github:NixOS/nixpkgs/nixos-unstable`. Video tools come from there, because this
-laptop's system `nixpkgs` is 25.05, whose yt-dlp is a year old and breaks on TikTok and
-Instagram.
+`UNSTABLE` = `github:NixOS/nixpkgs/nixos-unstable`. Video tools come from there: yt-dlp is not
+installed system-wide, and a release breaks on TikTok and Instagram within weeks, so the newest
+one is the safe choice.
 
 `'<url>'` below is the shared URL, already checked in SKILL.md step 2, and always inside single
 quotes. TikTok links carry `&`, which unquoted would background the command.
@@ -100,12 +100,17 @@ blocked: `fetch: <site> link only`, and judge on the title and the sharer's text
 ```sh
 nix run UNSTABLE#yt-dlp -- --write-info-json --skip-download -o '<scratch>/%(id)s' '<url>'
 nix run UNSTABLE#yt-dlp -- -x --audio-format mp3 -o '<scratch>/%(id)s.%(ext)s' '<url>'
-nix run UNSTABLE#whisper-ctranslate2 -- --model small --compute_type int8 \
+WHISPER=$(nix build --no-link --print-out-paths UNSTABLE#whisper-ctranslate2)/bin/whisper-ctranslate2
+"$WHISPER" --model small --compute_type int8 \
   --output_format txt --output_dir <scratch> <scratch>/<id>.mp3
 ```
 
 The caption is `description` in the `.info.json`; the transcript is the `.txt`.
 `fetch: tiktok yt-dlp+whisper`
+
+The first `nix build` of whisper outlasts any tool timeout, and a killed build starts over (it was
+killed again and again on 2026-12-02). Run it once as a background job with no timeout and wait
+for its notification; after that it is a cache hit.
 
 A `/photo/` URL (a slideshow) is out of scope for v0. Judge the caption from the page meta and
 write `fetch: tiktok slideshow caption only`.
@@ -161,8 +166,19 @@ Climb the levels in order, stopping at the first that gives content. Record the 
 
 - **Measured 2026-11-26:** L1 worked on 3 of 3 distinct links (two reels with transcripts, one
   carousel caption), so no throwaway account is needed yet.
+- **Measured 2026-12-02:** `--write-thumbnail --skip-download` returns every slide of a
+  carousel logged out, so L1 works for `instagram-post` too.
 - **L1. yt-dlp, logged out.** The TikTok commands with the Instagram URL. Add
   `--ignore-no-formats-error` (image carousels). `fetch: instagram L1 yt-dlp+whisper`
+  For a post, take the slides instead of audio and read each image (the caption is `description`
+  in the `.info.json`):
+
+  ```sh
+  nix run UNSTABLE#yt-dlp -- --write-info-json --write-thumbnail --skip-download \
+    --ignore-no-formats-error -o '<scratch>/%(id)s' '<url>'
+  ```
+
+  `fetch: instagram L1 yt-dlp thumbnails`
 - **L2. The public page, logged out.** Read the caption from the reel page's `og:description`,
   or from the embed page when that is empty:
 
@@ -183,7 +199,8 @@ Climb the levels in order, stopping at the first that gives content. Record the 
 
   `fetch: instagram L4 needs-you`
 
-`instagram-post` (a photo or carousel) has no video, so go straight to L2; `instagram-story`
+`instagram-post` (a photo or carousel) has no video: L1 with the thumbnails command, then L2 for
+the caption if the info.json has none; `instagram-story`
 always needs a login, so judge the link and the sharer's text: `fetch: instagram story link only`.
 
 Never use cookies, a logged-in browser, or any Instagram account.

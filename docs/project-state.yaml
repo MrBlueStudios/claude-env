@@ -17,15 +17,15 @@ non_goals:
   - >-
     Building the booking starter or the client legal-document generator — both are real gaps the
     coverage audit found, and both belong in their own repos
-updated: "2026-11-28T10:00"
+updated: "2026-12-02T21:30"
 suite:
   command: just test
   result: green
-  as_of: 2026-11-26
+  as_of: 2026-12-02
   note: >-
     Evaluates the home-manager module (base and blitsol) and the NixOS guard on nixpkgs 25.05 and
-    26.05 (tests/eval-*), runs shellcheck over the eight packaged scripts, then the 65 guard
-    cases, 164 helper-script tests and, since 2026-11-25, the share app's node tests, and finally *builds* three things on each release: the
+    26.05 (tests/eval-*), runs shellcheck over the eight packaged scripts, then the 71 guard
+    cases, 179 helper-script tests and, since 2026-11-25, the share app's node tests, and finally *builds* three things on each release: the
     base home-manager generation; the same module with every option on, which is the only thing
     that builds what sits behind an off-by-default flag (claude-mode, the six opt-in MCP
     servers); and the system guard's claude-guard script, reached by building the
@@ -287,7 +287,8 @@ features:
       docs/superpowers/plans/2026-11-25-share-inbox-rulings.md. Left is v1 only, deliberately
       later: an iPhone Shortcut, a GitHub organization so Kish, Almar and Ryan get tokens, a
       cloud routine so the laptop can be off, TikTok slideshows, video files from the phone
-      (the upload caps at 20 MB), and measuring WeChat, Zhihu and Bilibili fetching.
+      (the upload caps at 20 MB), and measuring WeChat fetching, which needs a public sample
+      link (Bilibili and Zhihu were measured on 2026-11-28).
     paths:
       - /home/leon-new/Projects/claude-env/docs/superpowers/specs/2026-11-25-share-inbox-design.md
       - /home/leon-new/Projects/claude-env/docs/superpowers/plans/2026-11-25-share-inbox-v0.md
@@ -740,7 +741,8 @@ facts:
     note: >-
       Measured once, in the first full /inbox run: yt-dlp logged out read two reels (with
       transcripts) and one carousel (caption). Means no throwaway account is needed yet; a bigger
-      sample could differ.
+      sample could differ. Extended 2026-12-02: `--write-thumbnail --skip-download` returns every
+      slide of a carousel logged out (fetch.md, Instagram), so L1 covers instagram-post too.
   - key: inbox_login_walled_platforms
     value: RedNote, Douyin, LinkedIn
     source: modules/home/skills/inbox/fetch.md
@@ -1343,6 +1345,8 @@ claude_todos:
       2026-11-28, with Léon's permission: Bilibili works logged out via yt-dlp (title, uploader,
       description, duration; no subtitles on the video tried); Zhihu is walled (403, Jina lands
       on a login and CAPTCHA page, no oEmbed). Left: WeChat, which needs a public sample link.
+      2026-12-02: no TikTok slideshow, WeChat, Zhihu or Kuaishou sample exists in crew-vault, so
+      nothing more could be measured without a link.
   - id: ct-inbox-wrapup
     text: >-
       Wrap up the share inbox build: list the rulings I made, delete the workspace, finish the
