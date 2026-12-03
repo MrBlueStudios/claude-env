@@ -29,6 +29,8 @@ let
   artifacts = py "claude-artifacts" ./scripts/claude-artifacts.py;
   # EU VAT validation against VIES; replaces the vies-vat MCP server (q-vies-vat).
   vatCheck = py "vat-check" ./scripts/vat-check.py;
+  # Registry licence -> commercial-use verdict (CLAUDE.md's policy), instead of eyeballing four APIs.
+  licenceCheck = py "licence-check" ./scripts/licence-check.py;
   # project-state.yaml -> the status / todo page; a refresh is one command instead of ~12k tokens of HTML.
   stateRender = pyWith [ pkgs.python3Packages.pyyaml ] "state-render" ./scripts/state-render.py;
 
@@ -190,6 +192,7 @@ in
     artifactsPick
     complianceScan
     vatCheck
+    licenceCheck
     stateRender
     claudeVet
     pluginsCheck

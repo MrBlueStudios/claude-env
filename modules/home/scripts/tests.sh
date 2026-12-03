@@ -588,6 +588,15 @@ assert_contains "vat-check: malformed number says why" "not a VAT number" "$out"
 out="$(vat)"; rc=$?
 assert_rc       "vat-check: no argument exits 2" 2 "$rc"
 
+# ── licence-check ────────────────────────────────────────────────────────────
+# The verdict feeds "may we build on this", so the policy and each registry's response shape are
+# pinned by the self-test with the network faked. A bad target must fail before any request.
+lc() { python3 "$HERE/licence-check.py" "$@" 2>&1; }
+assert_contains "licence-check: self-test passes" "self-test ok" "$(lc --self-test)"
+out="$(lc 'github:a/b;rm')"; rc=$?
+assert_rc       "licence-check: bad target exits 64" 64 "$rc"
+assert_contains "licence-check: bad target says why" "not a target" "$out"
+
 # ── state-render ─────────────────────────────────────────────────────────────
 # The status/todo pages are generated, not hand-built; the self-test pins escaping, the cut-feature
 # denominator and the paused-items-stay-visible rule. An unquoted `updated` date must be refused.
