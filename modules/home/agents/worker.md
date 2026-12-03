@@ -1,6 +1,6 @@
 ---
 name: worker
-description: Lean implementer for one fully briefed task (edit files, run commands, report). Use instead of general-purpose when the brief names the files, the change and the check; it starts at 10k tokens against 24k.
+description: Lean implementer for one fully briefed task (edit files, run commands, report). Use instead of general-purpose when the brief names the files, the change and the check.
 tools: Read, Write, Edit, Bash, Glob, Grep
 model: sonnet
 ---

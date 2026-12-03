@@ -21,7 +21,7 @@ let
       when you recommend a tool, library or model.
 
     ## Subagents
-    - A fully briefed implementation task goes to subagent_type `worker` (Sonnet, 10k start context), not general-purpose (24k).
+    - A fully briefed implementation task goes to subagent_type `worker` (Sonnet, a much smaller start context), not general-purpose.
     - A prompt that names a vault field value (`status:`, `kind:`, `outcome:`) copies it from `enums` in crew-memory's `tools/crew_memory/schema.py`; `just lint` there rejects any other.
 
     ## Stack defaults

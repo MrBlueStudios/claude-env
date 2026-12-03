@@ -14,6 +14,7 @@ flagged, non-commercial is out. Only an explicit signal gives ok or out; anythin
 model licence, a missing licence, an unreachable API, is unknown. Stdlib only, no key.
 """
 
+import http.client
 import json
 import re
 import sys
@@ -25,9 +26,15 @@ OK = {  # SPDX ids; keyed by lowercase because Hugging Face writes them that way
     for s in "MIT Apache-2.0 BSD-2-Clause BSD-3-Clause ISC 0BSD Unlicense CC0-1.0 Zlib BSL-1.0 CC-BY-4.0 AFL-3.0 Python-2.0 BlueOak-1.0.0".split()
 }
 # Free-text names the registries use where an SPDX id was expected.
-ALIASES = {"mit license": "MIT", "isc license": "ISC"}
+ALIASES = {
+    "mit license": "MIT",
+    "isc license": "ISC",
+    "apache software license": "Apache-2.0",  # classifier covers 1.1 and 2.0, both permissive
+    "bsd license": "BSD-3-Clause",  # every BSD variant allows commercial use
+}
 FLAG_RE = re.compile(
     r"\b(a|l)?gpl|^(mpl|epl|cddl|eupl|osl|cpl)-|^ms-rl$|^cc-by-sa-|^gnu |general public license"
+    r"|^(mozilla|eclipse) public|^common development"
 )
 OUT_RE = re.compile(r"(^|[-_ ])nc([-_ ]|$)|non-?commercial")
 CODES = {"ok": 0, "flag": 1, "out": 2, "unknown": 3}
@@ -65,15 +72,16 @@ def _word(token):
 def classify(expr):
     """SPDX expression or registry free text -> 'ok' | 'flag' | 'out' | 'unknown'.
 
-    OR is the licensee's choice (best alternative, but an unknown one stays unknown), AND binds
-    all of them (worst one). WITH exceptions are ignored: GPL plus an exception is still GPL.
+    OR is the licensee's choice (an ok alternative makes it ok; failing that an unknown one keeps
+    it unknown), AND binds all of them (worst one). Operators are uppercase, as SPDX writes them,
+    so "v2 or later" in a free-text name stays one name. WITH exceptions are ignored: GPL plus an exception is still GPL.
     """
     expr = (expr or "").strip()
     if not re.search(
-        r"\s(AND|OR|WITH)\s", expr, re.I
+        r"\s(AND|OR|WITH)\s", expr
     ):  # one name, maybe free text with spaces
         return _word(expr) if expr else "unknown"
-    parts = re.split(r"(\(|\)|\s+(?:AND|OR|WITH)\s+)", expr, flags=re.I)
+    parts = re.split(r"(\(|\)|\s+(?:AND|OR|WITH)\s+)", expr)
     toks = [t for t in (p.strip() for p in parts) if t]
     pos = 0
 
@@ -162,7 +170,12 @@ def licence_of(registry, name, fetch):
         if info.get("license_expression"):
             return info["license_expression"]
         text = (info.get("license") or "").strip()
-        if text and "\n" not in text and len(text) <= 60:
+        if (
+            text
+            and "\n" not in text
+            and len(text) <= 60
+            and classify(text) != "unknown"
+        ):
             return text
         cls = [
             c.split(" :: ")[-1]
@@ -171,7 +184,9 @@ def licence_of(registry, name, fetch):
         ]
         # "... v3 (GPLv3)": the parenthesis would read as grouping once the names are joined
         cls = [re.sub(r"\s*\([^)]*\)$", "", c) for c in cls if c != "OSI Approved"]
-        return " AND ".join(cls) or None
+        return (
+            " AND ".join(cls) or text or None
+        )  # a placeholder text still beats "no licence"
     d = fetch(f"https://registry.npmjs.org/{name.replace('/', '%2f')}/latest")
     lic = d.get("license")
     if isinstance(lic, dict):
@@ -202,9 +217,11 @@ def check(raw, fetch=fetch_json):
     try:
         lic = licence_of(*t, fetch)
     except urllib.error.HTTPError as e:
-        why = "not found" if e.code == 404 else f"HTTP {e.code}"
+        why = {404: "not found", 403: "rate limited", 429: "rate limited"}.get(
+            e.code, f"HTTP {e.code}"
+        )
         return 3, f"unknown: {t[0]} answered {why} for {t[1]}; read the terms"
-    except (urllib.error.URLError, TimeoutError, ValueError, AttributeError) as e:
+    except (OSError, http.client.HTTPException, ValueError, AttributeError) as e:
         return 3, f"unknown: could not read {t[0]} ({e}); read the terms"
     if lic is None:
         return (
@@ -245,12 +262,15 @@ def self_test():
         "LGPL-2.1": "flag", "MPL-2.0": "flag", "CC-BY-SA-4.0": "flag",
         "GPL-2.0-only WITH Classpath-exception-2.0": "flag", "GNU General Public License v3 (GPLv3)": "flag",
         "LGPL with exceptions": "flag", "GPLv3": "flag", "GPL": "flag", "WTFPL": "unknown",
+        "GNU General Public License v2 or later": "flag", "GNU Lesser General Public License v3 or later": "flag",
+        "Mozilla Public License 2.0": "flag", "Eclipse Public License 2.0": "flag",
+        "Apache Software License": "ok", "BSD License": "ok", "UNKNOWN": "unknown",
         "CC-BY-NC-4.0": "out", "CC-BY-NC-SA-4.0": "out", "PolyForm-Noncommercial-1.0.0": "out",
         "flux-1-dev-non-commercial-license": "out", "MIT AND CC-BY-NC-4.0": "out",
         "GPL-3.0-only OR CC-BY-NC-4.0": "flag", "MIT OR custom-terms": "ok",
         "GPL-3.0-only OR custom-terms": "unknown",
         "BUSL-1.1": "unknown", "llama3": "unknown", "other": "unknown", "NOASSERTION": "unknown",
-        "SEE LICENSE IN LICENSE": "unknown", "BSD License": "unknown", "": "unknown",
+        "SEE LICENSE IN LICENSE": "unknown", "": "unknown",
         "(": "unknown", "MIT AND": "unknown", "OR": "unknown", "MIT MIT": "unknown",
     }.items():  # fmt: skip
         assert classify(expr) == want, (expr, classify(expr), want)
@@ -273,6 +293,10 @@ def self_test():
         ("github:o/r", {"repos/o/r": {"license": None}}, 3, "no licence stated"),
         ("github:o/r", {"repos/o/r": {"license": {"spdx_id": "NOASSERTION"}}}, 3, "NOASSERTION\nunknown"),
         ("github:o/r", {"repos/o/r": gone}, 3, "not found"),
+        ("github:o/r", {"repos/o/r": urllib.error.HTTPError("u", 403, "rl", {}, None)}, 3, "rate limited"),
+        ("github:o/r", {"repos/o/r": ConnectionResetError("reset")}, 3, "could not read github"),
+        ("pypi:p", {"pypi/p/json": {"info": {"license": "UNKNOWN", "classifiers": ["License :: OSI Approved :: MIT License"]}}}, 0, "MIT License\nok"),
+        ("pypi:p", {"pypi/p/json": {"info": {"license": "Proprietary", "classifiers": []}}}, 3, "Proprietary\nunknown"),
         ("github:o/r", {"repos/o/r": urllib.error.URLError("down")}, 3, "could not read github"),
         ("hf:o/m", {"models/o/m": {"cardData": {"license": "apache-2.0"}}}, 0, "Apache-2.0\nok"),
         ("hf:o/m", {"models/o/m": {"cardData": {"license": "cc-by-nc-4.0"}}}, 2, "out"),
