@@ -63,6 +63,9 @@
   # now own, so agent and rubric travel together.
   home.file.".claude/agents/doc-writer.md".source = ./agents/doc-writer.md;
   home.file.".claude/agents/researcher.md".source = ./agents/researcher.md;
+  # Probe 2026-12-03 (same task, two runs each): first-turn context 10,045 tokens for worker
+  # against 24,926 and 23,342 for general-purpose; both answered correctly.
+  home.file.".claude/agents/worker.md".source = ./agents/worker.md;
   home.file.".claude/agents/thermo-nuclear-review-subagent.md".source =
     ./agents/thermo-nuclear-review-subagent.md;
   home.file.".claude/agents/thermo-nuclear-code-quality-review-subagent.md".source =

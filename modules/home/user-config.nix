@@ -20,6 +20,9 @@ let
       hosted for customers. Non-commercial or research-only licences are out. State the licence
       when you recommend a tool, library or model.
 
+    ## Subagents
+    - A fully briefed implementation task goes to subagent_type `worker` (Sonnet, 10k start context), not general-purpose (24k).
+
     ## Stack defaults
     - Frontend: SvelteKit 5 + Svelte 5 runes + shadcn-svelte + Tailwind v4
     - Backend: FastAPI + SQLite WAL + Pydantic v2
