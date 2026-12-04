@@ -21,11 +21,11 @@ updated: "2026-12-02T21:30"
 suite:
   command: just test
   result: green
-  as_of: 2026-12-02
+  as_of: 2026-12-04
   note: >-
     Evaluates the home-manager module (base and blitsol) and the NixOS guard on nixpkgs 25.05 and
-    26.05 (tests/eval-*), runs shellcheck over the eight packaged scripts, then the 71 guard
-    cases, 179 helper-script tests and, since 2026-11-25, the share app's node tests, and finally *builds* three things on each release: the
+    26.05 (tests/eval-*), runs shellcheck over the eight packaged scripts, then the 84 guard
+    cases, 182 helper-script tests and, since 2026-11-25, the share app's node tests, and finally *builds* three things on each release: the
     base home-manager generation; the same module with every option on, which is the only thing
     that builds what sits behind an off-by-default flag (claude-mode, the six opt-in MCP
     servers); and the system guard's claude-guard script, reached by building the
