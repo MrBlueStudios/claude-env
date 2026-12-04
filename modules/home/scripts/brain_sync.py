@@ -44,6 +44,7 @@ SKIP = {
     ".svelte-kit",
     "result",
     ".cache",
+    ".claude",  # agent worktrees (.claude/worktrees) are checkouts of a project already indexed
     "vendor",
     ".trash",
     ".obsidian",
