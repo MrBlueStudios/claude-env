@@ -180,6 +180,15 @@ def repo_meta(repo: Path):
     }
 
 
+def yaml_value(v) -> str:
+    """Quote any string YAML would not read back as the same plain string ([[links]], "28", "a: b")."""
+    if not isinstance(v, str) or re.fullmatch(r"[A-Za-z][^:#\[\]{},&*!|>'\"%@`]*", v) and v.lower() not in (
+        "yes", "no", "true", "false", "null", "on", "off", "y", "n"
+    ):
+        return str(v)
+    return json.dumps(v, ensure_ascii=False)
+
+
 def frontmatter(fields) -> str:
     lines = ["---", MARKER]
     for key, val in fields.items():
@@ -187,9 +196,9 @@ def frontmatter(fields) -> str:
             continue
         if isinstance(val, list):
             lines.append(f"{key}:")
-            lines += [f"  - {v}" for v in val]
+            lines += [f"  - {yaml_value(v)}" for v in val]
         else:
-            lines.append(f"{key}: {val}")
+            lines.append(f"{key}: {yaml_value(val)}")
     lines.append("---")
     return "\n".join(lines) + "\n"
 
@@ -360,6 +369,14 @@ def sync(roots, vault: Path, dry: bool, bmap=None) -> int:
             w.write(dest, body)
             doc_links.append(f"Projects/{name}/{title}")
 
+        # The edges that make the graph a map: what this project needs, and its todo guides.
+        deps = [
+            names[d] if d in names else None
+            for d in (
+                Path(p) if p.startswith("/") else HOME / p
+                for p in entry.get("depends_on") or []
+            )
+        ]
         note = frontmatter(
             {
                 "type": "project",
@@ -374,6 +391,7 @@ def sync(roots, vault: Path, dry: bool, bmap=None) -> int:
                 "status": entry.get("status"),
                 "built": entry.get("built"),
                 "selling": entry.get("selling"),
+                "depends_on": [f"[[{d}]]" for d in deps if d],
                 "synced": now,
                 "tags": [
                     "project",
@@ -398,14 +416,6 @@ def sync(roots, vault: Path, dry: bool, bmap=None) -> int:
             note += "\n"
         else:
             note += "_no CLAUDE.md, README or docs/ found_\n"
-        # The edges that make the graph a map: what this project needs, and its todo guides.
-        deps = [
-            names[d] if d in names else None
-            for d in (
-                Path(p) if p.startswith("/") else HOME / p
-                for p in entry.get("depends_on") or []
-            )
-        ]
         if any(deps):
             note += "\n## Depends on\n\n"
             note += "\n".join(f"- [[{d}]]" for d in deps if d) + "\n"
