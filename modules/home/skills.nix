@@ -27,6 +27,31 @@
     4. Open a PR with `gh pr create --fill` only if $ARGUMENTS asks for one; report its URL.
   '';
 
+  # A compact summary keeps the dead ends as part of the story; a handoff marks them dead.
+  home.file.".claude/skills/handoff/SKILL.md".text = ''
+    ---
+    name: handoff
+    description: Write a handoff file before clearing a long session, so a fresh one can continue
+    disable-model-invocation: true
+    allowed-tools: Read, Write, Bash
+    ---
+    Write `~/.local/state/claude-handoffs/<repo>-<YYYY-MM-DD>-<slug>.md` (create the directory;
+    `<repo>` is the basename of `jj root` or `git rev-parse --show-toplevel`, else of the cwd).
+    $ARGUMENTS, if given, is the slug or extra context. Use exactly these sections, facts only,
+    each item checkable by the next session:
+
+    1. **Goal**: what the user asked for, in their words, plus what "done" means.
+    2. **State**: done, in progress, not started. Name the branch or bookmark and the last commit.
+    3. **Files**: every file touched or that matters, with one line on why.
+    4. **Changes**: what changed and whether it is committed, tested and pushed.
+    5. **Failed approaches**: each one marked **FAILED: do not retry**, with the reason and the
+       evidence (error text, command, numbers). Leave none out, however small.
+    6. **Next step**: the single next action, then the open decisions that need the user.
+
+    No narrative, no "we tried". Then print the path and this line for the user to start the next
+    session with: `claude "Read <path> and continue from its Next step."`
+  '';
+
   home.file.".claude/skills/review/SKILL.md".text = ''
     ---
     name: review
