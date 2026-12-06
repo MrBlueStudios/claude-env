@@ -29,7 +29,8 @@ let
     } (lib.removePrefix "#!/usr/bin/env python3\n" (builtins.readFile file));
 
   cmodeRaw = py "cmode" [ pkgs.python3Packages.textual ] ./scripts/cmode.py;
-  brainSyncRaw = py "brain-sync" [ ] ./scripts/brain_sync.py;
+  # pyyaml reads the optional brain-map.yaml (groups, links, status per repo).
+  brainSyncRaw = py "brain-sync" [ pkgs.python3Packages.pyyaml ] ./scripts/brain_sync.py;
 
   # Both shell out, and a Python writer gets no PATH of its own: cmode needs curl for the
   # USD→EUR rate, git/jj for repo state and xdg-open for Obsidian; brain-sync needs git.
@@ -84,6 +85,26 @@ lib.mkIf config.claude-env.modes.enable {
     cmode
     brainSync
   ];
+
+  # Keep the vault's graph current without anyone remembering to run brain-sync. It only rewrites
+  # its own generated notes, so a daily run is safe while Obsidian is open.
+  systemd.user.services.brain-sync = {
+    Unit.Description = "Mirror projects into the project-brain Obsidian vault";
+    Service = {
+      Type = "oneshot";
+      ExecStart = "${brainSync}/bin/brain-sync";
+      Nice = 10;
+    };
+  };
+  systemd.user.timers.brain-sync = {
+    Unit.Description = "Run brain-sync daily";
+    Timer = {
+      OnCalendar = "daily";
+      Persistent = true; # a laptop that was asleep at midnight catches up on wake
+      RandomizedDelaySec = "15m";
+    };
+    Install.WantedBy = [ "timers.target" ];
+  };
 
   # --- the five modes --------------------------------------------------------
   # All five are `disable-model-invocation: true`: switching Léon's layout is his call, never a

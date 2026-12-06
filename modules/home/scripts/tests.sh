@@ -607,5 +607,40 @@ out="$(sr status "$TMP/s.yaml")"; rc=$?
 assert_rc       "state-render: unquoted updated exits non-zero" 1 "$rc"
 assert_contains "state-render: unquoted updated says why" "quoted string" "$out"
 
+# ── brain-sync ───────────────────────────────────────────────────────────────
+# The map groups and links repos and skips duplicates; a note whose repo is gone moves to .trash/
+# while a hand-written note stays. Runs in a fake $HOME so the real vault and Obsidian are untouched.
+BH="$TMP/bh"; BV="$BH/vault"
+for r in Projects/app Projects/lib Projects/dup/tier-a/app; do
+  mkdir -p "$BH/$r" && git -C "$BH/$r" init -q && printf '# %s\n' "$r" > "$BH/$r/README.md"
+done
+mkdir -p "$BH/Projects/docs" "$BV/Guides" "$BV/Projects"
+printf -- '---\nproject: App todos\n---\n1. do it\n' > "$BV/Guides/app-step.md"
+printf -- '---\ncmode_generated: true\n---\nold\n' > "$BV/Projects/gone.md"
+printf 'mine\n' > "$BV/Projects/hand.md"
+mkdir -p "$BV/Keep" && printf -- '---\ntitle: "Idea one"\n---\nx\n' > "$BV/Keep/idea-1.md"
+cat > "$BH/Projects/docs/brain-map.yaml" <<'MAP'
+skip_trees: [Projects/dup]
+projects:
+  Projects/app: {name: The App, group: Products, status: active, built: 40, depends_on: [Projects/lib], todo_names: [App todos], notes: [Keep/idea-1, Keep/missing]}
+  Projects/lib: {group: Tools}
+MAP
+bs() { HOME="$BH" XDG_CONFIG_HOME="$BH/.config" python3 "$HERE/brain_sync.py" --roots "$BH/Projects" --vault "$BV" 2>&1; }
+out="$(bs)"; rc=$?
+assert_rc       "brain-sync: runs with a map" 0 "$rc"
+assert_contains "brain-sync: skip_trees drops the duplicate" "2 projects" "$out"
+app="$(cat "$BV/Projects/app.md" 2>/dev/null)"
+assert_contains "brain-sync: name from the map" "# The App" "$app"
+assert_contains "brain-sync: status in frontmatter" "status: active" "$app"
+assert_contains "brain-sync: map name becomes an alias" "  - The App" "$app"
+assert_contains "brain-sync: group tag from the map" "group/products" "$app"
+assert_contains "brain-sync: depends_on becomes a link" "[[lib]]" "$app"
+assert_contains "brain-sync: guide linked by todo name" "[[Guides/app-step|app-step]]" "$app"
+assert_contains "brain-sync: map notes linked by title" "[[Keep/idea-1|Idea one]]" "$app"
+assert_lacks       "brain-sync: missing map note dropped" "Keep/missing" "$app"
+assert_contains "brain-sync: stale note reported" "stale notes moved to .trash/: 1" "$out"
+[[ -f "$BV/.trash/Projects/gone.md" && ! -e "$BV/Projects/gone.md" ]] && ok || bad "brain-sync: stale note moved to .trash" "moved" "not moved"
+[[ -f "$BV/Projects/hand.md" ]] && ok || bad "brain-sync: hand-written note kept" "kept" "gone"
+
 printf 'claude helper script tests: %d passed, %d failed\n' "$pass" "$fail"
 [[ "$fail" -eq 0 ]]

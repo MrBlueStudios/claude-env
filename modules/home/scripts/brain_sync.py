@@ -23,6 +23,8 @@ from pathlib import Path
 HOME = Path.home()
 DEFAULT_ROOTS = [HOME / "Projects", HOME / "projects", HOME / "dev", Path("/etc/nixos")]
 DEFAULT_VAULT = Path(os.environ.get("CMODE_VAULT", HOME / "project-brain"))
+# Optional, private: groups, links and status per repo (format in the file's own header).
+DEFAULT_MAP = HOME / "Projects/docs/brain-map.yaml"
 
 MARKER = "cmode_generated: true"
 MAX_DOC_BYTES = 200_000
@@ -87,7 +89,38 @@ def run(cmd, cwd=None, timeout: float = 5.0) -> str:
         return ""
 
 
-def find_repos(roots):
+def load_map(path: Path) -> dict:
+    """brain-map.yaml with every path made absolute; {} when there is no map (old behaviour)."""
+    if not path.is_file():
+        return {}
+    import yaml  # only needed when a map exists
+
+    raw = yaml.safe_load(path.read_text()) or {}
+    p = lambda s: Path(s) if s.startswith("/") else HOME / s  # noqa: E731
+    return {
+        "skip_trees": {p(s) for s in raw.get("skip_trees") or []},
+        "skip_notes": {p(s) for s in raw.get("skip_notes") or []},
+        "group_defaults": {
+            p(k): v for k, v in (raw.get("group_defaults") or {}).items()
+        },
+        "projects": {p(k): v or {} for k, v in (raw.get("projects") or {}).items()},
+    }
+
+
+def map_group(m: dict, repo: Path):
+    """The repo's group from the map: its own entry, else the longest matching prefix."""
+    own = m["projects"].get(repo, {}).get("group")
+    if own:
+        return own
+    hits = [d for d in m["group_defaults"] if d == repo or d in repo.parents]
+    return (
+        m["group_defaults"][max(hits, key=lambda d: len(d.parts))]
+        if hits
+        else "Unsorted"
+    )
+
+
+def find_repos(roots, prune=frozenset()):
     """Every git repo under the roots, skipping vendored and build directories.
 
     Walks manually rather than globbing so SKIP prunes whole subtrees — a node_modules with its
@@ -102,8 +135,10 @@ def find_repos(roots):
             continue
         base = len(root.parts)
         for dirpath, dirnames, _ in os.walk(root):
-            dirnames[:] = [d for d in dirnames if d not in SKIP]
             here = Path(dirpath)
+            dirnames[:] = [
+                d for d in dirnames if d not in SKIP and here / d not in prune
+            ]
             if len(here.parts) - base >= MAX_DEPTH:
                 dirnames[:] = []
             if (here / ".git").exists():
@@ -174,8 +209,10 @@ class Writer:
         self.dry = dry
         self.wrote = 0
         self.skipped = []
+        self.paths = set()
 
     def write(self, path: Path, text: str) -> None:
+        self.paths.add(path)
         if not writable(path):
             self.skipped.append(path)
             return
@@ -185,6 +222,40 @@ class Writer:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
         self.wrote += 1
+
+
+def retire_stale(vault: Path, kept: set, dry: bool) -> int:
+    """Move generated notes this run did not write into the vault's .trash/, keeping their path.
+
+    Without this a repo that is deleted, moved or newly skipped keeps its note for ever. Only
+    Projects/ and Groups/ are swept, and only notes carrying the marker, so hand-written notes,
+    the todo list and the guides are never touched. .trash/ is Obsidian's own, so nothing is lost.
+    """
+    moved = 0
+    for sub in ("Projects", "Groups"):
+        for f in sorted((vault / sub).rglob("*.md")):
+            if f in kept or not writable(f) or not f.exists():
+                continue
+            moved += 1
+            if not dry:
+                dest = vault / ".trash" / f.relative_to(vault)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                f.replace(dest)
+    if not dry:  # folders left empty by the move
+        for d in sorted((vault / "Projects").glob("*/"), reverse=True):
+            if d.is_dir() and not any(d.iterdir()):
+                d.rmdir()
+    return moved
+
+
+def guides_by_project(vault: Path) -> dict:
+    """Guide slug lists keyed by the `project:` line in each guide's frontmatter."""
+    out = {}
+    for g in sorted((vault / "Guides").glob("*.md")):
+        m = re.search(r"^project: (.+)$", g.read_text(errors="replace")[:600], re.M)
+        if m:
+            out.setdefault(m.group(1).strip().strip("\"'"), []).append(g.stem)
+    return out
 
 
 OBSIDIAN_CONF = (
@@ -241,20 +312,30 @@ def register_vault(vault: Path) -> str:
     return f"registered '{vault.name}' as a vault — the BRAIN o and g keys work now"
 
 
-def sync(roots, vault: Path, dry: bool) -> int:
-    repos = find_repos(roots)
+def sync(roots, vault: Path, dry: bool, bmap=None) -> int:
+    bmap = bmap or {}
+    repos = find_repos(roots, frozenset(bmap.get("skip_trees", ())))
+    repos = [r for r in repos if r not in bmap.get("skip_notes", ())]
+    entries = bmap.get("projects", {})
     w = Writer(dry)
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
     index_rows = {}
 
-    for repo in repos:
+    def root_of(repo):
         # Deepest matching root wins, and a repo that *is* a root groups under its own name.
         owning = [r for r in roots if repo == r or r in repo.parents]
-        root = max(owning, key=lambda r: len(r.parts)) if owning else repo.parent
-        group = slug(root.name)
-        # Name by path under the root, not by directory name: several repos here are called
-        # webshop-backend, and a bare name would make them overwrite each other.
-        name = note_name(repo, root)
+        return max(owning, key=lambda r: len(r.parts)) if owning else repo.parent
+
+    # Name by path under the root, not by directory name: several repos here are called
+    # webshop-backend, and a bare name would make them overwrite each other.
+    names = {repo: note_name(repo, root_of(repo)) for repo in repos}
+    shown = {repo: entries.get(repo, {}).get("name") or repo.name for repo in repos}
+    guides = guides_by_project(vault) if bmap else {}
+
+    for repo in repos:
+        entry = entries.get(repo, {})
+        group = map_group(bmap, repo) if bmap else slug(root_of(repo).name)
+        name = names[repo]
         meta = repo_meta(repo)
         docs = project_docs(repo)
 
@@ -282,16 +363,25 @@ def sync(roots, vault: Path, dry: bool) -> int:
         note = frontmatter(
             {
                 "type": "project",
+                "name": shown[repo],
+                # lets a hand-written [[Kōro]] resolve to this note
+                "aliases": [shown[repo]] if shown[repo] != name else [],
                 "path": str(repo),
                 "group": group,
                 "branch": meta["branch"],
                 "vcs": "jj + git" if meta["jj"] else "git",
                 "remote": meta["remote"],
+                "status": entry.get("status"),
+                "built": entry.get("built"),
+                "selling": entry.get("selling"),
                 "synced": now,
-                "tags": ["project", f"group/{group}"],
+                "tags": [
+                    "project",
+                    "group/" + re.sub(r"[^a-z0-9]+", "-", group.lower()).strip("-"),
+                ],
             }
         )
-        note += f"\n# {repo.name}\n\n"
+        note += f"\n# {shown[repo]}\n\n"
         note += f"- **path** `{repo}`\n"
         if meta["branch"]:
             note += f"- **branch** `{meta['branch']}`\n"
@@ -299,7 +389,7 @@ def sync(roots, vault: Path, dry: bool) -> int:
             note += f"- **remote** {meta['remote']}\n"
         if meta["last"]:
             note += f"- **last commit** {meta['last']}\n"
-        note += f"- **group** [[{group} (group)]]\n"
+        note += f"- **group** [[{slug(group)} (group)|{group}]]\n"
         note += "\n## Documentation\n\n"
         if doc_links:
             note += "\n".join(
@@ -308,23 +398,63 @@ def sync(roots, vault: Path, dry: bool) -> int:
             note += "\n"
         else:
             note += "_no CLAUDE.md, README or docs/ found_\n"
+        # The edges that make the graph a map: what this project needs, and its todo guides.
+        deps = [
+            names[d] if d in names else None
+            for d in (
+                Path(p) if p.startswith("/") else HOME / p
+                for p in entry.get("depends_on") or []
+            )
+        ]
+        if any(deps):
+            note += "\n## Depends on\n\n"
+            note += "\n".join(f"- [[{d}]]" for d in deps if d) + "\n"
+        mine = [g for t in entry.get("todo_names") or [] for g in guides.get(t, [])]
+        mine += [
+            g
+            for g in entry.get("guides") or []
+            if (vault / "Guides" / f"{g}.md").is_file()
+        ]
+        if mine:
+            note += "\n## Guides for your todos\n\n"
+            note += (
+                "\n".join(f"- [[Guides/{g}|{g}]]" for g in dict.fromkeys(mine)) + "\n"
+            )
+        # Hand-picked vault notes (e.g. Keep imports) that belong to this project; missing ones are dropped.
+        kept_notes = [
+            k for k in entry.get("notes") or [] if (vault / f"{k}.md").is_file()
+        ]
+        if kept_notes:
+            note += "\n## Notes\n\n"
+            for k in kept_notes:
+                t = re.search(
+                    r'^title: "?(.*?)"?$', (vault / f"{k}.md").read_text(), re.M
+                )
+                note += f"- [[{k}|{t.group(1) if t and t.group(1) else k.rsplit('/', 1)[-1]}]]\n"
         w.write(vault / "Projects" / f"{name}.md", note)
-        index_rows.setdefault(group, []).append(name)
+        index_rows.setdefault(group, []).append(repo)
+
+    def listing(group_repos):
+        return "\n".join(
+            f"- [[{names[r]}|{shown[r]}]]"
+            for r in sorted(group_repos, key=lambda r: shown[r].lower())
+        )
 
     # One note per group, so the graph clusters instead of becoming a hairball.
-    for group, names in index_rows.items():
+    for group, members in index_rows.items():
         body = frontmatter({"type": "group", "synced": now, "tags": ["group"]})
-        body += f"\n# {group}\n\n{len(names)} projects\n\n"
-        body += "\n".join(f"- [[{n}]]" for n in sorted(names)) + "\n"
-        w.write(vault / "Groups" / f"{group} (group).md", body)
+        body += f"\n# {group}\n\n{len(members)} projects\n\n"
+        body += listing(members) + "\n"
+        w.write(vault / "Groups" / f"{slug(group)} (group).md", body)
 
     # Root index.
     body = frontmatter({"type": "index", "synced": now})
     body += f"\n# Project brain\n\n{len(repos)} projects across {len(index_rows)} groups.\n\n"
     for group in sorted(index_rows):
-        body += f"\n## {group}\n\n"
-        body += "\n".join(f"- [[{n}]]" for n in sorted(index_rows[group])) + "\n"
+        body += f"\n## [[{slug(group)} (group)|{group}]]\n\n"
+        body += listing(index_rows[group]) + "\n"
     w.write(vault / "Index.md", body)
+    retired = retire_stale(vault, w.paths, dry)
 
     # The personal todo list the todo pane edits. Created once, then left alone — it is yours.
     todo = vault / "Inbox" / "My Todos.md"
@@ -380,6 +510,9 @@ def sync(roots, vault: Path, dry: bool) -> int:
         print(f"            left alone (hand-written): {len(w.skipped)}")
         for p in w.skipped[:10]:
             print(f"              {p}")
+    if retired:
+        verb = "would move" if dry else "moved"
+        print(f"            stale notes {verb} to .trash/: {retired}")
     return 0
 
 
@@ -390,6 +523,9 @@ def main() -> int:
     )
     ap.add_argument("--roots", help="comma-separated project roots to scan")
     ap.add_argument("--vault", help="vault directory (default ~/project-brain)")
+    ap.add_argument(
+        "--map", help=f"groups, links and status per repo (default {DEFAULT_MAP})"
+    )
     args = ap.parse_args()
 
     roots = (
@@ -404,7 +540,8 @@ def main() -> int:
             file=sys.stderr,
         )
         return 2
-    return sync(roots, vault, args.dry_run)
+    bmap = load_map(Path(args.map).expanduser() if args.map else DEFAULT_MAP)
+    return sync(roots, vault, args.dry_run, bmap)
 
 
 if __name__ == "__main__":
