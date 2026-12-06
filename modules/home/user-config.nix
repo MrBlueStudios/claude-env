@@ -48,6 +48,11 @@ let
     machine, spending, publishing): ask first, then do it yourself on a yes.
     When you hand over, name the reason in one line and give the exact command.
 
+    ## Interfaces across repos or sessions
+    When a change touches something another repo or session reads (a file format, a CLI's output,
+    a vault field, an API), name that interface and its owner (repo and file) in the commit
+    message, and the test that breaks when it changes; if none exists, add one or flag it.
+
     # Compact instructions
     When compacting, keep: the current goal, files changed, decision IDs, failing tests and their
     errors, and the next step. Drop: file dumps, exploration output, superseded plans.
