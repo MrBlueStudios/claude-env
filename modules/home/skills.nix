@@ -56,7 +56,7 @@
     ---
     name: review
     description: Deep code review of staged changes or a PR, with security, GDPR and stack checks
-    allowed-tools: Read, Glob, Grep, Bash
+    allowed-tools: Read, Glob, Grep, Bash, Agent
     ---
     Review $ARGUMENTS (staged changes via `git diff --staged`, or `jj diff`, if no argument given).
     Check for:
@@ -67,7 +67,19 @@
       (checklist: ~/nix-config/docs/dev-environment-plan.md §4.2; run `compliance-scan` on web repos)
     - Missing error handling and untested code paths
     - NixOS config issues (impure references, missing inputs)
-    Output a structured report with severity levels (critical/high/medium/low) and file:line.
+
+    Disprove pass (from cloudflare/security-audit-skill, MIT): before reporting, give each
+    critical or high finding to a fresh `reviewer` subagent that sees only that finding, the cited
+    file:line ranges and the diff, never your reasoning or another verifier's answer. Its prompt:
+    "You did not write this finding. Try to refute it from the source: re-read every cited line,
+    find the validation, auth or framework control that would stop it. Answer confirmed,
+    needs_validation (a decisive fact is outside the repo: name it) or rejected, with file:line
+    evidence." Drop rejected findings, list needs_validation ones separately without a severity,
+    and lower a severity the verifier could not support. For medium and low, do the same check
+    yourself in one line each. Run at most 2 verifiers at a time.
+
+    Output a structured report with severity levels (critical/high/medium/low) and file:line,
+    then the needs_validation list, then a count of findings the disprove pass rejected.
   '';
 
   home.file.".claude/skills/deploy/SKILL.md".text = ''
