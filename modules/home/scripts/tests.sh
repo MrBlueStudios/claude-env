@@ -623,7 +623,7 @@ cat > "$BH/Projects/docs/brain-map.yaml" <<'MAP'
 skip_trees: [Projects/dup]
 projects:
   Projects/app: {name: The App, group: Products, status: active, built: 40, depends_on: [Projects/lib], todo_names: [App todos], notes: [Keep/idea-1, Keep/missing]}
-  Projects/lib: {group: Tools}
+  Projects/lib: {group: Tools, selling: "two\nlines"}
 MAP
 bs() { HOME="$BH" XDG_CONFIG_HOME="$BH/.config" python3 "$HERE/brain_sync.py" --roots "$BH/Projects" --vault "$BV" 2>&1; }
 out="$(bs)"; rc=$?
@@ -640,6 +640,7 @@ assert_contains "brain-sync: map notes linked by title" "[[Keep/idea-1|Idea one]
 assert_contains "brain-sync: depends_on is a quoted link property" '  - "[[lib]]"' "$app"
 assert_contains "brain-sync: doc note project link is quoted" 'project: "[[app]]"' "$(cat "$BV/Projects/app/README.md")"
 assert_lacks       "brain-sync: missing map note dropped" "Keep/missing" "$app"
+assert_contains "brain-sync: a multi-line value is quoted, not broken frontmatter" 'selling: "two\nlines"' "$(cat "$BV/Projects/lib.md")"
 assert_contains "brain-sync: stale note reported" "stale notes moved to .trash/: 1" "$out"
 [[ -f "$BV/.trash/Projects/gone.md" && ! -e "$BV/Projects/gone.md" ]] && ok || bad "brain-sync: stale note moved to .trash" "moved" "not moved"
 [[ -f "$BV/Projects/hand.md" ]] && ok || bad "brain-sync: hand-written note kept" "kept" "gone"
