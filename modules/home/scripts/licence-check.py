@@ -221,8 +221,10 @@ def check(raw, fetch=fetch_json):
             e.code, f"HTTP {e.code}"
         )
         return 3, f"unknown: {t[0]} answered {why} for {t[1]}; read the terms"
-    except (OSError, http.client.HTTPException, ValueError, AttributeError) as e:
+    except (OSError, http.client.HTTPException, ValueError, AttributeError, TypeError) as e:
         return 3, f"unknown: could not read {t[0]} ({e}); read the terms"
+    if lic is not None and not isinstance(lic, str):  # a shape we do not know must not crash into exit 1 (flag)
+        return 3, f"unknown: {t[0]} states the licence as {lic!r}; read the terms"
     if lic is None:
         return (
             3,
@@ -318,6 +320,10 @@ def self_test():
         ("npm:n", {"n/latest": {}}, 3, "no licence stated"),
         ("npm:n", {"n/latest": gone}, 3, "not found"),
         ("npm:n", {"n/latest": ["not", "an", "object"]}, 3, "could not read"),
+        ("npm:n", {"n/latest": {"license": ["MIT"]}}, 3, "unknown"),
+        ("npm:n", {"n/latest": {"license": 7}}, 3, "unknown"),
+        ("hf:o/m", {"models/o/m": {"cardData": {"license": [1]}}}, 3, "unknown"),
+        ("pypi:p", {"pypi/p/json": {"info": {"license_expression": ["MIT"]}}}, 3, "unknown"),
     ]  # fmt: skip
     for raw, routes, code, text in cases:
         got = check(raw, api(**routes))
