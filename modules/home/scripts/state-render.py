@@ -14,6 +14,7 @@ import argparse
 import html
 import re
 import sys
+import textwrap
 from pathlib import Path
 
 import yaml
@@ -25,6 +26,7 @@ CSS = """
 body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--sans);padding-inline:max(16px,env(safe-area-inset-left,0px));padding-block:32px 56px}
 .wrap{max-width:860px;margin:0 auto;display:grid;gap:40px}
 h1,h2,h3{margin:0;line-height:1.25;text-wrap:balance}h1{font-size:30px}h2{font-size:20px}h3{font-size:16px}p{margin:0}
+pre{margin:6px 0;overflow-x:auto}pre code{display:block;padding:8px 10px;white-space:pre;overflow-wrap:normal}
 code{font-family:var(--mono);font-size:12.5px;background:var(--accent-bg);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
 .eyebrow{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
 header,section{display:grid;gap:14px}
@@ -56,13 +58,25 @@ def inline(s):
 
 def steps(md):
     """Numbered steps of a vault guide, with '**Done when**' split into its own line."""
-    items = []
+    items, blocks, code = [], [], None
     for line in md.splitlines():
         m = re.match(r"\d+\.\s+(.*)", line)
-        if m:
+        if code is not None:  # inside a ``` block: keep its lines, they are commands to copy
+            if line.strip().startswith("```"):
+                blocks.append(textwrap.dedent("\n".join(code)).strip("\n"))
+                items[-1] += f" \0{len(blocks) - 1}\0 "
+                code = None
+            else:
+                code.append(line)
+        elif m:
             items.append(m.group(1))
         elif items and line[:1] in (" ", "\t") and line.strip():
-            items[-1] += " " + line.strip()
+            if line.strip().startswith("```"):
+                code = []
+            else:
+                items[-1] += " " + line.strip()
+    if code:  # an unclosed fence: show its lines as before rather than drop them
+        items[-1] += " " + " ".join(c.strip() for c in code)
     out = []
     for it in items:
         body, _, dw = it.partition("**Done when**")
@@ -71,7 +85,14 @@ def steps(md):
             if dw
             else ""
         )
-        out.append(f"<li>{inline(body.strip())}{dw_html}</li>")
+        li = f"<li>{inline(body.strip())}{dw_html}</li>"
+        out.append(
+            re.sub(
+                r"\0(\d+)\0",
+                lambda b: f"<pre><code>{E(blocks[int(b.group(1))])}</code></pre>",
+                li,
+            )
+        )
     return f'<ol class="steps">{"".join(out)}</ol>' if out else ""
 
 
@@ -328,6 +349,10 @@ def self_test():
     assert "Paused by you" in t and "paused one" in t, "paused items stay visible"
     assert "<code>it</code>" in t and "q?" in t and "Start here" in t
     assert "Done when" in steps("1. go\n   **Done when** it works\n")
+    fenced = steps("1. Run:\n   ```bash\n   cd /x &&\\\n     just test\n   ```\n   **Done when** ok\n")
+    assert "<pre><code>cd /x &amp;&amp;\\\n  just test</code></pre>" in fenced, fenced
+    assert "`" not in fenced, "a fenced block keeps its lines and loses its fences"
+    assert "lost" in steps("1. a\n   ```\n   lost\n")
     try:
         status_page({**d, "updated": 5})
     except SystemExit:
