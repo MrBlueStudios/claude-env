@@ -11,7 +11,7 @@ in
 
 {
   # Hook scripts. They are registered in ~/.claude/settings.json by ./settings.nix.
-  # The PreToolUse security guard is system-level policy: modules/system/claude-code-policy.nix.
+  # The PreToolUse security guard is system-level policy: modules/system/guard.nix.
   # (The old audit-log.sh was dropped: transcripts already hold the full audit trail.)
 
   # ── PostToolUse: auto-format edited files ────────────────────────────

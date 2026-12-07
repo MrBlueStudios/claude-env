@@ -9,7 +9,7 @@
 #
 # Managed settings sit above user, project and local settings: their hooks always run and their
 # deny rules cannot be overridden by an allow anywhere else. Hooks from other levels still run too
-# (they merge), so the user-level hooks in modules/home/claude/settings.nix keep working.
+# (they merge), so the user-level hooks in modules/home/settings.nix keep working.
 # Never set allowManagedHooksOnly / allowManagedPermissionRulesOnly here — that would silently
 # switch off every user and project hook and permission rule.
 let

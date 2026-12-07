@@ -4,6 +4,10 @@ One Claude Code environment for the crew's NixOS laptops: every MCP server, skil
 and guardrail available in every project folder, managed by home-manager. You bring nixpkgs and
 home-manager (25.05 or 26.05 both evaluate); this flake only exports modules.
 
+`claude-web-stack`, the web-design playbook, is a **private** input fetched over SSH: you need
+an accepted GitHub invitation to it and an SSH key on your GitHub account, or the lock step fails
+with `Permission denied (publickey)`. `docs/guide.md` has the details.
+
 ## Use it
 
 ```nix
@@ -17,12 +21,12 @@ inputs.claude-env.inputs.claude-web-stack.follows = "claude-web-stack";
 # home-manager
 { inputs, ... }: {
   imports = [ inputs.claude-env.homeManagerModules.default ];
-  claude-env.user.name = "Kish";     # how Claude addresses you in ~/.claude/CLAUDE.md
-  claude-env.tier = "base";          # "blitsol" adds the company connectors (needs the agenix secrets)
+  claude-env.user.name = "Your Name"; # how Claude addresses you in ~/.claude/CLAUDE.md
+  claude-env.tier = "base";          # "blitsol" adds the company cloudflare server (own OAuth login, no secrets)
   claude-env.modes.enable = false;   # Kitty-only /dashboard, /council, ... layouts; opt in if you run Kitty
   claude-env.user.notes = ''
-    - Home directory: /home/kish
-    - Lenovo Legion, KDE Plasma
+    - Home directory: /home/you
+    - Your laptop model and desktop
   '';
 }
 ```
@@ -33,6 +37,14 @@ inputs.claude-env.inputs.claude-web-stack.follows = "claude-web-stack";
   imports = [ inputs.claude-env.nixosModules.default ];
 }
 ```
+
+`inputs` comes from your own config: pass it with `specialArgs = { inherit inputs; }` on the
+NixOS system and `home-manager.extraSpecialArgs = { inherit inputs; }`, or the build fails with
+`argument 'inputs' is not externally provided`.
+
+If the switch stops with `Existing file '…' would be clobbered`, move that file out of `~/.claude`
+or set `home-manager.backupFileExtension = "backup"`; home-manager never overwrites a file it
+does not own.
 
 Then `claude mcp list` after the first switch: the module writes the user-scope `mcpServers`
 block of `~/.claude.json` itself, so there is nothing to run by hand. The set depends on

@@ -425,6 +425,8 @@ facts:
     as_of: 2026-11-15
     note: >-
       Léon 25.05; Ryan and Kish 26.05; Almar unknown. Two desktops too — Hyprland and KDE Plasma 6.
+      Léon has been on 26.05 since before 2026-12-07 (`nixos-version`); the count above is as of
+      the inventory date.
   - key: leon_nixos_eol
     value: "nixos-25.05 end-of-life 2025-12-31; Léon's flake lock dated 2025-12-29"
     source: research/nixos-version-matrix.md
@@ -1752,10 +1754,16 @@ my_todos:
     owner: leon
     why_yours: a repo-access decision only you can make, on your own private repo
     guide: claude-env-web-stack-access
-    status: done
+    status: open
     added: 2026-11-24
-    closed: 2026-11-24
     note: >-
+      Reopened 2026-12-07: it was closed on Almar's laptop alone (below). The 2026-12-02 crew-guide
+      report checked the rest with gh: Almar and Kish have write on claude-web-stack, Ryan's
+      invitation (sent 24 November) has expired, and Kish has no public SSH key on GitHub, so Ryan's and
+      Kish's first rebuild still fails. Done when `nix flake metadata
+      github:MrBlueStudios/claude-env --no-write-lock-file` locks claude-web-stack on both of their
+      machines.
+      .
       Closed 2026-11-24 on evidence from outside Léon's machine, which the guide said is the only
       check that counts: on Almar's laptop (host head), `nix flake metadata
       github:MrBlueStudios/claude-env --no-write-lock-file` fetched claude-web-stack over git+ssh
@@ -1809,9 +1817,13 @@ my_todos:
     owner: leon
     why_yours: a system activation on your own machine
     guide: claude-env-nixos-upgrade
-    status: open
+    status: done
     added: 2026-11-24
+    closed: 2026-12-07
     note: >-
+      Closed 2026-12-07 on evidence: `nixos-version` on this laptop prints 26.05.20261129.9aa1957.
+      The text below is from 2026-11-24, when the machine was still on 25.05.
+      .
       Implied by q-nixos-version, answered 2026-11-16, and flagged again by Léon on 2026-11-24
       ("I still need to upgrade"). It had no todo until now, which is why it kept slipping. The
       flake supports both releases either way — just test-25-05 and just test-26-05 both run — so

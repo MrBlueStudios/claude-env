@@ -15,6 +15,12 @@ your own NixOS configuration — `/etc/nixos` on most machines, or wherever your
 - NixOS with flakes and home-manager. Release 25.05 or 26.05 both work.
 - Claude Code itself, from nixpkgs. This flake does not install it: it configures it.
 - A Claude account you are signed in to (`claude` once, interactively).
+- Read access to the private `MrBlueStudios/claude-web-stack` repo, through an SSH key on your
+  GitHub account. This flake takes it as an input (it holds the web-design playbook skill) and
+  Nix fetches it over SSH as you, before anything builds. Ask Léon for the invitation and accept
+  it first. Without it the lock step stops with `Permission denied (publickey)`, which reads as
+  if your own key were broken. `ssh -T git@github.com` should greet you by your GitHub login;
+  if it does not, add a public key to your GitHub account first.
 
 The two releases are not identical. On 26.05 you get `playwright-mcp`, `mcp-nixos` and
 `repomix 1.15.0` from nixpkgs; on 25.05 those first two fall back to a pinned npm fetch and
@@ -36,11 +42,11 @@ inputs.claude-env.url = "github:MrBlueStudios/claude-env";
 {
   imports = [ inputs.claude-env.homeManagerModules.default ];
 
-  claude-env.user.name = "Kish";   # how Claude addresses you in ~/.claude/CLAUDE.md
+  claude-env.user.name = "Your Name";   # how Claude addresses you in ~/.claude/CLAUDE.md
   claude-env.tier = "base";        # see §2
   claude-env.user.notes = ''
-    - Home directory: /home/kish
-    - Lenovo Legion, KDE Plasma
+    - Home directory: /home/you
+    - Your laptop model and desktop
   '';
 }
 ```
@@ -54,6 +60,13 @@ inputs.claude-env.url = "github:MrBlueStudios/claude-env";
 }
 ```
 
+**The snippets take `inputs` as an argument, and that has to be passed in.** A module only gets
+`inputs` if your config hands it over: `specialArgs = { inherit inputs; };` on the
+`nixosSystem` call, and `home-manager.extraSpecialArgs = { inherit inputs; };` next to
+`home-manager.users.<you>` (or on `homeManagerConfiguration` for a standalone setup). Without
+them the build stops with `argument 'inputs' is not externally provided` or `infinite recursion
+encountered`.
+
 **Import both.** The home module on its own gives you the tools with none of the brakes: every
 skill, agent and MCP server, and nothing stopping a `.env` read or an `rm -rf` of your home
 directory. If you only want to try the tools on a machine you do not administer, that is a
@@ -65,6 +78,15 @@ nobody assumes your sessions are guarded when they are not.
 ```bash
 nh os switch .
 ```
+
+**If the switch stops with `Existing file '…' would be clobbered`**, home-manager found a file
+of yours where this module wants to write one, and it refuses to overwrite it. The module owns
+`~/.claude/CLAUDE.md`, `statusline.sh`, and the `hooks`, `agents`, `skills` and `themes`
+entries it ships under `~/.claude/`. Move the named file aside and switch again, or let
+home-manager do that for you with `home-manager.backupFileExtension = "backup";` in your config
+(`-b backup` for a standalone `home-manager switch`). Anything of yours in an old `CLAUDE.md`
+that you want to keep goes into `claude-env.user.notes`, because the file is regenerated on
+every switch (§7).
 
 ### Check it took
 
@@ -93,11 +115,11 @@ get the company server on top of the shared toolkit.
 | Everything in §3 and §4 | yes | yes |
 | `cloudflare` MCP server | no | yes, with your own OAuth login |
 | HubSpot and Stripe connectors | no | by invite, in claude.ai — not from the flake |
-| Shared Blitsol secrets | no | after [enrolment](./enrolment.md) |
+| Shared Blitsol secrets | no | none today: the tier needs no shared secret, and the [enrolment](./enrolment.md) runbook waits for a secrets repo that is not set up yet |
 
 Set `blitsol` only if you are actually doing Blitsol client work. It is cheap to grant later and
-expensive to take back, because taking it back means re-keying secrets and removing account
-invites one by one.
+expensive to take back, because taking it back means removing account invites one by one and,
+once the shared secrets exist, re-keying them.
 
 Nothing in the `blitsol` tier contains a credential of anyone else's. `cloudflare` authenticates
 as you, and the connectors are invitations to real accounts you then log into yourself. If
@@ -202,7 +224,10 @@ the number is not a mystery, and turns it into a finding if one ever flips to in
 
 Three, and it is worth knowing what runs without being asked:
 
-- **after every edit** — `prettier` runs, but only if the project has a prettier config.
+- **after every edit** — the file is formatted by its extension. `.ts`, `.tsx`, `.js`, `.jsx` and
+  `.svelte` go through `prettier`, but only if the project has a prettier config. `.py` goes
+  through `ruff format` and `.nix` through `nixfmt`, always, with or without a project config.
+  Other files are left alone.
 - **after every edit, in the background** — the file is recorded in your artifact index.
 - **when Claude stops** — a desktop notification.
 
@@ -374,6 +399,8 @@ regenerated on every switch, so a hand edit disappears.
 | Symptom | Almost always |
 |---|---|
 | `claude mcp list` is empty | Claude Code has never run on this machine; start it once and switch again |
+| The switch stops with `would be clobbered` | A file of yours is in the way; move it aside or set `home-manager.backupFileExtension` (§1) |
+| The lock step says `Permission denied (publickey)` | No access to the private `claude-web-stack` repo yet; ask for the invitation (§1) |
 | A server is listed but will not connect | Its key is missing or expired. `firecrawl` says so at startup; OAuth ones need a browser login |
 | A plugin vanished after a switch | It was installed by hand and not declared (§4) |
 | A skill vanished after a switch | Same, for `~/.claude/skills`. `claude-plugins-check` names them |

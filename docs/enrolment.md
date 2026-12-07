@@ -3,6 +3,11 @@
 Every command says which directory to run it in. The examples use `ryan`; substitute the
 person's short name, lowercase and no spaces, because it becomes a Nix identifier.
 
+**Nothing here has to be run yet.** The `blitsol` tier needs no shared secret today (its one
+extra server, `cloudflare`, uses each person's own OAuth login), and the `blitsol-secrets` repo
+this runbook is written against is not set up. Read it as the plan for the day a server needs a
+shared key, not as a step of joining the tier.
+
 This covers the shared Blitsol secrets only. The rest of the environment needs no enrolment at
 all: a friend adds the flake, sets `claude-env.tier`, and gets the same tools everyone else has.
 That part is [the guide](./guide.md).

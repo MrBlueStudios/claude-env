@@ -46,7 +46,7 @@ https://firecrawl.dev, then:
   nh os switch .
 
 Or point this at a self-hosted instance instead, by setting firecrawlApiUrl in
-modules/home/claude/mcp.nix — no key needed.
+modules/home/mcp.nix — no key needed.
 
 Until one of those, this server will not start and /mcp will show it as failed.
 EOF

@@ -5,7 +5,7 @@
 # backend it talks to, and it handles an API key — so its branches are worth
 # pinning down without a rebuild.
 #
-#   bash modules/home/claude/scripts/tests.sh
+#   bash modules/home/scripts/tests.sh
 #
 # Shape and output deliberately mirror modules/system/scripts/tests.sh.
 set -uo pipefail

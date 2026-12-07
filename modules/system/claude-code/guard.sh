@@ -1,6 +1,6 @@
 # claude-guard: PreToolUse policy for Claude Code's Bash tool.
 #
-# Installed through /etc/claude-code/managed-settings.json (modules/system/claude-code-policy.nix),
+# Installed through /etc/claude-code/managed-settings.json (modules/system/guard.nix),
 # so no session or project setting can switch it off. Reads the hook payload on stdin.
 #   - no output, exit 0  -> no opinion; the normal permission flow continues
 #   - JSON "deny"        -> the command never runs

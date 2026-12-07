@@ -11,8 +11,8 @@
       default = "base";
       description = ''
         base: everything that needs no shared company credential.
-        blitsol: adds the servers that read Blitsol secrets from agenix (moneybird, firecrawl key,
-        cloudflare). Only the four of us; later friends stay on base.
+        blitsol: adds the company server, cloudflare (per-person OAuth, no shared secret). Only
+        the four of us; later friends stay on base.
       '';
     };
 

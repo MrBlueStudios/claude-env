@@ -10,7 +10,7 @@
 # The file stays writable (so /config, /permissions and "don't ask again" keep working). On every
 # switch, the keys below are deep-merged on top of it — Nix wins on the keys it sets, everything
 # else in the file is kept. The security policy (guard hook + deny rules) is NOT here: it lives in
-# /etc/claude-code/managed-settings.json (modules/system/claude-code-policy.nix), which no user or
+# /etc/claude-code/managed-settings.json (modules/system/guard.nix), which no user or
 # project setting can override.
 let
   home = config.home.homeDirectory;
