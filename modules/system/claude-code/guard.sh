@@ -29,8 +29,9 @@ has '(^|[\s;&|(])mkfs(\.\w+)?(\s|$)' && deny "filesystem format (mkfs)"
 has '\bdd\b[^;&|]*\bof=/dev/' && deny "raw write to a block device (dd of=/dev/...)"
 has '\b(curl|wget)\b[^;&]*\|\s*(sudo\s+)?((ba|z|da|k)?sh|perl)\b' && deny "piping a download into a shell"
 # python is denied unless -c or -m sits among its own options (before the first word that is not an option or a -W/-X value): then the download is data, not the script.
+# -i is never harmless: after -c or -m it reads stdin as code.
 # shortcut: `python3 -c 'exec(sys.stdin.read())'` and `python3 -m code` still run a download, the price of allowing -c and -m; upgrade when a real case shows up.
-has '\b(curl|wget)\b[^;&]*\|\s*(sudo\s+)?python[\w.]*+(?!(?:\s+(?:-[bBdEiIOPqsSuvx]+|-[WX]\s*[^\s-]\S*))*\s+-[bBdEiIOPqsSuvx]*[cm])' && deny "piping a download into a shell"
+has '\b(curl|wget)\b[^;&]*\|\s*(sudo\s+)?python[\w.]*+(?!(?:\s+(?:-[bBdEIOPqsSuvx]+|-[WX]\s*[^\s-]\S*))*\s+-[bBdEIOPqsSuvx]*[cm])' && deny "piping a download into a shell"
 has '\b(ba|z)?sh\s+(-c\s+)?["'"'"']?\$\(\s*(curl|wget)\b' && deny "running a downloaded script"
 has '<\(\s*(curl|wget)\b' && deny "running a downloaded script"
 has '\bchmod\s+(-\w*R\w*\s+)+0?777\s+/(\s|$)' && deny "recursive chmod 777 on /"
