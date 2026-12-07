@@ -60,6 +60,10 @@ def steps(md):
     """Numbered steps of a vault guide, with '**Done when**' split into its own line."""
     items, blocks, code = [], [], None
     for line in md.splitlines():
+        if code is not None and line.strip() and line[:1] not in (" ", "\t"):
+            # an unclosed fence ends at the next unindented line: show its lines as before
+            items[-1] += " " + " ".join(c.strip() for c in code)
+            code = None
         m = re.match(r"\d+\.\s+(.*)", line)
         if code is not None:  # inside a ``` block: keep its lines, they are commands to copy
             if line.strip().startswith("```"):
@@ -245,7 +249,7 @@ def todo_page(d, guides_dir=None, note=""):
                 f"<li>{inline(t.get('text', ''))}<div class='dw'><span>Done when</span>{inline(t.get('done_when', ''))}</div></li>"
                 for t in items
             )
-            cq += f"<h3>{s} ({len(items)})</h3><ul>{lis}</ul>"
+            cq += f"<h3>{E(s)} ({len(items)})</h3><ul>{lis}</ul>"
 
     closed = sorted(
         (t for t in mine + claude if t.get("status") == "done"),
@@ -356,6 +360,10 @@ def self_test():
     assert "<pre><code>cd /x &amp;&amp;\\\n  just test</code></pre>" in fenced, fenced
     assert "`" not in fenced, "a fenced block keeps its lines and loses its fences"
     assert "lost" in steps("1. a\n   ```\n   lost\n")
+    unclosed = steps("1. a\n   ```\n   x\n2. b\n   **Done when** ok\n\n## Notes\nprose\n")
+    assert unclosed.count("<li>") == 2 and "prose" not in unclosed, "an unclosed fence ends at the next unindented line"
+    hostile = todo_page({**d, "claude_todos": [{"text": "t", "status": "<img src=x>"}]})
+    assert "<img" not in hostile, "a status heading is escaped"
     try:
         status_page({**d, "updated": 5})
     except SystemExit:
