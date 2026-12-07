@@ -211,10 +211,10 @@ def todo_page(d, guides_dir=None, note=""):
     opened = [t for t in mine if t.get("status") == "open"]
     paused = [t for t in mine if t.get("status") == "paused"]
     claude = d.get("claude_todos") or []
-    cnt = {
-        s: [t for t in claude if t.get("status") == s]
-        for s in ("next", "later", "blocked")
-    }
+    order = ["next", "later", "blocked"]
+    # a status outside the my-todo contract (e.g. in_progress) still shows, under its own name
+    order += sorted({str(t.get("status")) for t in claude} - {*order, "done"})
+    cnt = {s: [t for t in claude if str(t.get("status")) == s] for s in order}
     qs = d.get("questions") or []
     open_q = [q for q in qs if not q.get("answer")]
 
@@ -278,7 +278,8 @@ def todo_page(d, guides_dir=None, note=""):
         stat(len(opened), f"yours open, {len(paused)} paused")
         + stat(
             sum(len(v) for v in cnt.values()),
-            f"Claude's: {len(cnt['next'])} next, {len(cnt['blocked'])} blocked, {len(cnt['later'])} later",
+            f"Claude's: {len(cnt['next'])} next, {len(cnt['blocked'])} blocked, {len(cnt['later'])} later"
+            + "".join(f", {len(cnt[s])} {s}" for s in order[3:]),
         )
         + stat(len(open_q), "questions open")
     )
@@ -348,6 +349,8 @@ def self_test():
     t = todo_page(d)
     assert "Paused by you" in t and "paused one" in t, "paused items stay visible"
     assert "<code>it</code>" in t and "q?" in t and "Start here" in t
+    odd = todo_page({**d, "claude_todos": [{"text": "half-way", "status": "in_progress"}]})
+    assert "half-way" in odd and "1 in_progress" in odd, "a status outside next/later/blocked is shown, not dropped"
     assert "Done when" in steps("1. go\n   **Done when** it works\n")
     fenced = steps("1. Run:\n   ```bash\n   cd /x &&\\\n     just test\n   ```\n   **Done when** ok\n")
     assert "<pre><code>cd /x &amp;&amp;\\\n  just test</code></pre>" in fenced, fenced
