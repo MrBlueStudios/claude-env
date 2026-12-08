@@ -182,7 +182,7 @@ def repo_meta(repo: Path):
 
 def yaml_value(v) -> str:
     """Quote any string YAML would not read back as the same plain string ([[links]], "28", "a: b")."""
-    if not isinstance(v, str) or re.fullmatch(r"[A-Za-z][^:#\[\]{},&*!|>'\"%@`]*", v) and v.lower() not in (
+    if not isinstance(v, str) or re.fullmatch(r"[A-Za-z][^:#\[\]{},&*!|>'\"%@`\n\r]*", v) and v.lower() not in (
         "yes", "no", "true", "false", "null", "on", "off", "y", "n"
     ):
         return str(v)

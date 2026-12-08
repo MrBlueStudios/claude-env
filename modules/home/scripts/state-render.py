@@ -14,6 +14,7 @@ import argparse
 import html
 import re
 import sys
+import textwrap
 from pathlib import Path
 
 import yaml
@@ -25,6 +26,7 @@ CSS = """
 body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--sans);padding-inline:max(16px,env(safe-area-inset-left,0px));padding-block:32px 56px}
 .wrap{max-width:860px;margin:0 auto;display:grid;gap:40px}
 h1,h2,h3{margin:0;line-height:1.25;text-wrap:balance}h1{font-size:30px}h2{font-size:20px}h3{font-size:16px}p{margin:0}
+pre{margin:6px 0;overflow-x:auto}pre code{display:block;padding:8px 10px;white-space:pre;overflow-wrap:normal}
 code{font-family:var(--mono);font-size:12.5px;background:var(--accent-bg);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
 .eyebrow{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
 header,section{display:grid;gap:14px}
@@ -56,13 +58,29 @@ def inline(s):
 
 def steps(md):
     """Numbered steps of a vault guide, with '**Done when**' split into its own line."""
-    items = []
+    items, blocks, code = [], [], None
     for line in md.splitlines():
+        if code is not None and line.strip() and line[:1] not in (" ", "\t"):
+            # an unclosed fence ends at the next unindented line: show its lines as before
+            items[-1] += " " + " ".join(c.strip() for c in code)
+            code = None
         m = re.match(r"\d+\.\s+(.*)", line)
-        if m:
+        if code is not None:  # inside a ``` block: keep its lines, they are commands to copy
+            if line.strip().startswith("```"):
+                blocks.append(textwrap.dedent("\n".join(code)).strip("\n"))
+                items[-1] += f" \0{len(blocks) - 1}\0 "
+                code = None
+            else:
+                code.append(line)
+        elif m:
             items.append(m.group(1))
         elif items and line[:1] in (" ", "\t") and line.strip():
-            items[-1] += " " + line.strip()
+            if line.strip().startswith("```"):
+                code = []
+            else:
+                items[-1] += " " + line.strip()
+    if code:  # an unclosed fence: show its lines as before rather than drop them
+        items[-1] += " " + " ".join(c.strip() for c in code)
     out = []
     for it in items:
         body, _, dw = it.partition("**Done when**")
@@ -71,7 +89,14 @@ def steps(md):
             if dw
             else ""
         )
-        out.append(f"<li>{inline(body.strip())}{dw_html}</li>")
+        li = f"<li>{inline(body.strip())}{dw_html}</li>"
+        out.append(
+            re.sub(
+                r"\0(\d+)\0",
+                lambda b: f"<pre><code>{E(blocks[int(b.group(1))])}</code></pre>",
+                li,
+            )
+        )
     return f'<ol class="steps">{"".join(out)}</ol>' if out else ""
 
 
@@ -190,10 +215,10 @@ def todo_page(d, guides_dir=None, note=""):
     opened = [t for t in mine if t.get("status") == "open"]
     paused = [t for t in mine if t.get("status") == "paused"]
     claude = d.get("claude_todos") or []
-    cnt = {
-        s: [t for t in claude if t.get("status") == s]
-        for s in ("next", "later", "blocked")
-    }
+    order = ["next", "later", "blocked"]
+    # a status outside the my-todo contract (e.g. in_progress) still shows, under its own name
+    order += sorted({str(t.get("status")) for t in claude} - {*order, "done"})
+    cnt = {s: [t for t in claude if str(t.get("status")) == s] for s in order}
     qs = d.get("questions") or []
     open_q = [q for q in qs if not q.get("answer")]
 
@@ -224,7 +249,7 @@ def todo_page(d, guides_dir=None, note=""):
                 f"<li>{inline(t.get('text', ''))}<div class='dw'><span>Done when</span>{inline(t.get('done_when', ''))}</div></li>"
                 for t in items
             )
-            cq += f"<h3>{s} ({len(items)})</h3><ul>{lis}</ul>"
+            cq += f"<h3>{E(s)} ({len(items)})</h3><ul>{lis}</ul>"
 
     closed = sorted(
         (t for t in mine + claude if t.get("status") == "done"),
@@ -257,7 +282,8 @@ def todo_page(d, guides_dir=None, note=""):
         stat(len(opened), f"yours open, {len(paused)} paused")
         + stat(
             sum(len(v) for v in cnt.values()),
-            f"Claude's: {len(cnt['next'])} next, {len(cnt['blocked'])} blocked, {len(cnt['later'])} later",
+            f"Claude's: {len(cnt['next'])} next, {len(cnt['blocked'])} blocked, {len(cnt['later'])} later"
+            + "".join(f", {len(cnt[s])} {s}" for s in order[3:]),
         )
         + stat(len(open_q), "questions open")
     )
@@ -327,7 +353,17 @@ def self_test():
     t = todo_page(d)
     assert "Paused by you" in t and "paused one" in t, "paused items stay visible"
     assert "<code>it</code>" in t and "q?" in t and "Start here" in t
+    odd = todo_page({**d, "claude_todos": [{"text": "half-way", "status": "in_progress"}]})
+    assert "half-way" in odd and "1 in_progress" in odd, "a status outside next/later/blocked is shown, not dropped"
     assert "Done when" in steps("1. go\n   **Done when** it works\n")
+    fenced = steps("1. Run:\n   ```bash\n   cd /x &&\\\n     just test\n   ```\n   **Done when** ok\n")
+    assert "<pre><code>cd /x &amp;&amp;\\\n  just test</code></pre>" in fenced, fenced
+    assert "`" not in fenced, "a fenced block keeps its lines and loses its fences"
+    assert "lost" in steps("1. a\n   ```\n   lost\n")
+    unclosed = steps("1. a\n   ```\n   x\n2. b\n   **Done when** ok\n\n## Notes\nprose\n")
+    assert unclosed.count("<li>") == 2 and "prose" not in unclosed, "an unclosed fence ends at the next unindented line"
+    hostile = todo_page({**d, "claude_todos": [{"text": "t", "status": "<img src=x>"}]})
+    assert "<img" not in hostile, "a status heading is escaped"
     try:
         status_page({**d, "updated": 5})
     except SystemExit:

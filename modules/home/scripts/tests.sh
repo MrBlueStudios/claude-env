@@ -607,6 +607,37 @@ out="$(sr status "$TMP/s.yaml")"; rc=$?
 assert_rc       "state-render: unquoted updated exits non-zero" 1 "$rc"
 assert_contains "state-render: unquoted updated says why" "quoted string" "$out"
 
+# ── crew-away / nix-lane ─────────────────────────────────────────────────────
+# The away-run dispatcher: every rule (launch, resume, limits, memory, trust, adoption, model
+# trailer, check depth, /tmp, week ceiling, sleep inhibitor) is pinned by its self-test with the
+# processes, transcripts and windows faked. nix-lane must pass the command's exit code through.
+ca() { python3 "$HERE/crew-away.py" "$@" 2>&1; }
+assert_contains "crew-away: self-test passes" "self-test ok" "$(ca --self-test)"
+out="$(ca run --dir "$TMP")"; rc=$?
+assert_rc       "crew-away: run without a week ceiling exits 2" 2 "$rc"
+assert_contains "crew-away: run says the ceiling is missing" "--week-ceiling" "$out"
+# The window launcher, with a fake kitty: the parent session's markers must not reach the child
+# (its transcript would not be saved), and claude must start inside the capped scope with the prompt.
+mkdir -p "$TMP/ca-bin" "$TMP/ca-cwd"
+printf '#!/usr/bin/env bash\necho "cwd=$PWD marker=${CLAUDECODE-unset}"; printf "arg=%%s\\n" "$@"\n' > "$TMP/ca-bin/kitty"
+chmod +x "$TMP/ca-bin/kitty"
+printf '{"cwd": "%s", "args": ["--resume", "s1"], "prompt": "go on", "mode": "resume"}' "$TMP/ca-cwd" > "$TMP/ca-launch.json"
+out="$(CLAUDECODE=1 PATH="$TMP/ca-bin:$PATH" ca _open "$TMP/ca-launch.json")"
+assert_contains "crew-away: window starts in the job's cwd" "cwd=$TMP/ca-cwd" "$out"
+assert_contains "crew-away: parent session markers are dropped" "marker=unset" "$out"
+assert_contains "crew-away: claude runs in the capped slice" "--slice=claudeaway.slice -p MemoryHigh=4G" "$out"
+assert_contains "crew-away: prompt is the last argument" $'arg=s1\narg=go on' "$out"
+
+# crew-land lands branches on main and pushes: its self-test runs real git on throwaway repos with a
+# local bare origin, and checks the refusals (main or origin/main not an ancestor) and that no push forces.
+assert_contains "crew-land: self-test passes" "self-test ok" "$(python3 "$HERE/crew-land.py" --self-test 2>&1)"
+nl() { XDG_RUNTIME_DIR="$TMP" NIX_LANE_MIN_MB=0 bash "$HERE/nix-lane.sh" "$@" 2>&1; }
+assert_contains "nix-lane: one build, two cores" "max-jobs = 1" "$(nl bash -c 'echo "$NIX_CONFIG"')"
+nl bash -c 'exit 3'; rc=$?
+assert_rc       "nix-lane: passes the exit code through" 3 "$rc"
+nl >/dev/null; rc=$?
+assert_rc       "nix-lane: no command exits 64" 64 "$rc"
+
 # ── brain-sync ───────────────────────────────────────────────────────────────
 # The map groups and links repos and skips duplicates; a note whose repo is gone moves to .trash/
 # while a hand-written note stays. Runs in a fake $HOME so the real vault and Obsidian are untouched.
@@ -623,7 +654,7 @@ cat > "$BH/Projects/docs/brain-map.yaml" <<'MAP'
 skip_trees: [Projects/dup]
 projects:
   Projects/app: {name: The App, group: Products, status: active, built: 40, depends_on: [Projects/lib], todo_names: [App todos], notes: [Keep/idea-1, Keep/missing]}
-  Projects/lib: {group: Tools}
+  Projects/lib: {group: Tools, selling: "two\nlines"}
 MAP
 bs() { HOME="$BH" XDG_CONFIG_HOME="$BH/.config" python3 "$HERE/brain_sync.py" --roots "$BH/Projects" --vault "$BV" 2>&1; }
 out="$(bs)"; rc=$?
@@ -640,6 +671,7 @@ assert_contains "brain-sync: map notes linked by title" "[[Keep/idea-1|Idea one]
 assert_contains "brain-sync: depends_on is a quoted link property" '  - "[[lib]]"' "$app"
 assert_contains "brain-sync: doc note project link is quoted" 'project: "[[app]]"' "$(cat "$BV/Projects/app/README.md")"
 assert_lacks       "brain-sync: missing map note dropped" "Keep/missing" "$app"
+assert_contains "brain-sync: a multi-line value is quoted, not broken frontmatter" 'selling: "two\nlines"' "$(cat "$BV/Projects/lib.md")"
 assert_contains "brain-sync: stale note reported" "stale notes moved to .trash/: 1" "$out"
 [[ -f "$BV/.trash/Projects/gone.md" && ! -e "$BV/Projects/gone.md" ]] && ok || bad "brain-sync: stale note moved to .trash" "moved" "not moved"
 [[ -f "$BV/Projects/hand.md" ]] && ok || bad "brain-sync: hand-written note kept" "kept" "gone"

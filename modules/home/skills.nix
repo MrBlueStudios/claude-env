@@ -208,6 +208,10 @@
   # User-invoked only, so it costs nothing in anyone's always-on context.
   home.file.".claude/skills/own-words".source = ./skills/own-words;
 
+  # /land merges the away runs' auto/* branches: evidence per repo, then a fast-forward and push
+  # on an explicit yes (crew-land in ./tools.nix does the git work). User-invoked only.
+  home.file.".claude/skills/land".source = ./skills/land;
+
   # Three of Léon's own skills, vendored from Claude_testing (private claude-lab) on 2026-11-28 so
   # the crew has them too (q-personal-skills, option one). site-analytics stays personal: it holds
   # the production host and account ids, which do not belong in this public repo.

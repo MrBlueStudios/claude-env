@@ -176,6 +176,9 @@ These are on your PATH and cost nothing until you run them, which is why they ar
 | `playwright-cli` | Browser automation whose output goes to `./.playwright-cli/` instead of your context |
 | `repomix` | Measure what is expensive in a repo, and scan it for credentials before sharing |
 | `hyperframes` | HTML → MP4, the renderer `/brag` drives |
+| `crew-away` | Runs a queue of Claude sessions while you are away (Hyprland + Kitty only); `crew-away --help` |
+| `crew-land` | Lists the away runs' `auto/*` branches and fast-forwards main to one; `/land` drives it |
+| `nix-lane` | Runs a Nix command once nothing else holds the lane and 9 GB is free |
 
 ### Skills
 
@@ -189,6 +192,7 @@ Typed as `/name` in a session. These are the crew's own:
 | `/research` | Web search plus library docs plus the local codebase, reported with sources |
 | `/design` | Design iteration validated in a real browser |
 | `/full-visual` | Explain a thing as a full-screen interactive page instead of paragraphs |
+| `/land` | Land the away runs' `auto/*` branches, one repo at a time, on your yes |
 
 Plus `web-design-playbook` and `web-design-guidelines` (the stack's own SvelteKit, Tailwind and
 WCAG rules), three `thermo-nuclear` review skills, and four vendored from other people's MIT

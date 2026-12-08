@@ -33,6 +33,26 @@ let
   licenceCheck = py "licence-check" ./scripts/licence-check.py;
   # project-state.yaml -> the status / todo page; a refresh is one command instead of ~12k tokens of HTML.
   stateRender = pyWith [ pkgs.python3Packages.pyyaml ] "state-render" ./scripts/state-render.py;
+  # The away-run dispatcher: a queue of Claude sessions while nobody is at the laptop. It calls
+  # claude, kitty, hyprctl, systemd-run and systemd-inhibit from the user's PATH, so it runs on a
+  # Hyprland + Kitty desktop only; elsewhere `crew-away run` fails at the first launch.
+  crewAway = py "crew-away" ./scripts/crew-away.py;
+  # Lists and lands those runs' auto/* branches for the /land skill: fast-forward only, no force.
+  crewLand = py "crew-land" ./scripts/crew-land.py;
+  # One Nix job at a time with memory to spare; the away briefs run every build through it.
+  nixLane = pkgs.writeShellApplication {
+    name = "nix-lane";
+    runtimeInputs = with pkgs; [
+      util-linux
+      gawk
+      coreutils
+    ];
+    bashOptions = [
+      "nounset"
+      "pipefail"
+    ];
+    text = builtins.readFile ./scripts/nix-lane.sh;
+  };
 
   # Wrap the Python tools so `git` is always found (they shell out to it).
   withGit =
@@ -194,6 +214,9 @@ in
     vatCheck
     licenceCheck
     stateRender
+    crewAway
+    (withGit crewLand "crew-land")
+    nixLane
     claudeVet
     pluginsCheck
     playwrightCli
