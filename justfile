@@ -41,6 +41,8 @@ test-fast: test-25-05 test-26-05 test-shellcheck test-guard test-scripts test-sh
 # *system* guard, whose claude-guard script is a writeShellApplication of its own. Building the
 # managed-settings file is enough for the last — its `command` interpolates the guard's store
 # path, so the string context makes Nix realise the script in order to write the JSON.
+# The built guard then runs the guard tests with that release's own jq: its lexer relies on jq's
+# regex engine, and 25.05 ships jq 1.7.1 where the inner loop has 1.8.
 test-build:
     @cd {{ root }} && for d in tests/eval-25.05 tests/eval-26.05; do \
         printf '%-22s %-8s ' "$d" build; \
@@ -50,8 +52,10 @@ test-build:
         (cd "$d" && nix build --no-link {{overrides}} "path:$PWD#homeConfigurations.everything.activationPackage" {{quiet}}) \
           && echo "every option on builds too: ok" || exit 1; \
         printf '%-22s %-8s ' "$d" guard; \
-        (cd "$d" && nix build --no-link {{overrides}} "path:$PWD#nixosConfigurations.guard.config.environment.etc.\"claude-code/managed-settings.json\".source" {{quiet}}) \
+        f="$(cd "$d" && nix build --no-link --print-out-paths {{overrides}} "path:$PWD#nixosConfigurations.guard.config.environment.etc.\"claude-code/managed-settings.json\".source" {{quiet}})" \
           && echo "claude-guard builds: ok" || exit 1; \
+        printf '%-22s %-8s ' "$d" guard-jq; \
+        bash modules/system/claude-code/guard-test.sh "$(jq -r '.hooks.PreToolUse[0].hooks[0].command' "$f")" || exit 1; \
       done
 
 # Every script the module wraps in writeShellApplication, checked the way its check phase does:
