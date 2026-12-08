@@ -23,12 +23,12 @@ default: test
 
 # Evaluate the home-manager module (base + blitsol) and the NixOS guard on both supported releases,
 # then run the guard and helper-script tests.
-test: test-25-05 test-26-05 test-shellcheck test-guard test-scripts test-share-app test-build
+test: test-25-05 test-26-05 test-shellcheck test-guard test-secret-gate test-scripts test-share-app test-build
 
 # The same suite without the two real builds: everything that runs in seconds, for the inner
 # loop. `test` is what runs before a commit, because `test-fast` is exactly what was green
 # while the switch was broken.
-test-fast: test-25-05 test-26-05 test-shellcheck test-guard test-scripts test-share-app
+test-fast: test-25-05 test-26-05 test-shellcheck test-guard test-secret-gate test-scripts test-share-app
 
 # The ground truth the eval tests cannot reach: actually build what `nh os switch` builds, so a
 # failing check phase inside any writeShellApplication is caught here instead of on a laptop.
@@ -112,6 +112,10 @@ _eval dir:
 # The PreToolUse guard's own cases (allow / ask / deny).
 test-guard:
     bash modules/system/claude-code/guard-test.sh
+
+# The commit gate: a staged fake key is refused, allowlisted fixtures pass, a clean commit costs well under a second.
+test-secret-gate:
+    bash modules/system/claude-code/secret-gate-test.sh
 
 # The firecrawl wrapper and other helper scripts.
 test-scripts:

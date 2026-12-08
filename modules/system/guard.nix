@@ -24,6 +24,24 @@ let
     text = builtins.readFile ./claude-code/guard.sh;
   };
 
+  # A second hook beside the guard, in its own script, so the two change independently. It
+  # refuses a commit that would hold a credential; jj never runs git hooks, so this is where
+  # the commits of a Claude session are seen. Rules: ./claude-code/gitleaks.toml (gitleaks, MIT).
+  secretGate = pkgs.writeShellApplication {
+    name = "claude-secret-gate";
+    runtimeInputs = with pkgs; [
+      jq
+      gnugrep
+      coreutils
+      git
+      gitleaks
+      jujutsu
+    ];
+    text = ''
+      export SECRET_GATE_CONFIG=${./claude-code/gitleaks.toml}
+    '' + builtins.readFile ./claude-code/secret-gate.sh;
+  };
+
   policy = {
     hooks.PreToolUse = [
       {
@@ -33,6 +51,11 @@ let
             type = "command";
             command = "${guard}/bin/claude-guard";
             timeout = 10;
+          }
+          {
+            type = "command";
+            command = "${secretGate}/bin/claude-secret-gate";
+            timeout = 20;
           }
         ];
       }
@@ -66,7 +89,12 @@ let
 in
 {
   environment.etc."claude-code/managed-settings.json".text = builtins.toJSON policy;
+  # Where a repo's own .gitleaks.toml points `[extend] path` to keep the shared rules.
+  environment.etc."claude-code/gitleaks.toml".source = ./claude-code/gitleaks.toml;
 
   # On PATH so `just test-guard` can also exercise the built binary.
-  environment.systemPackages = [ guard ];
+  environment.systemPackages = [
+    guard
+    secretGate
+  ];
 }
