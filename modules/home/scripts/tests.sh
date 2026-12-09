@@ -625,8 +625,16 @@ projects:
   Projects/app: {name: The App, group: Products, status: active, built: 40, depends_on: [Projects/lib], todo_names: [App todos], notes: [Keep/idea-1, Keep/missing]}
   Projects/lib: {group: Tools}
 MAP
-bs() { HOME="$BH" XDG_CONFIG_HOME="$BH/.config" python3 "$HERE/brain_sync.py" --roots "$BH/Projects" --vault "$BV" 2>&1; }
+bs() { HOME="$BH" XDG_CONFIG_HOME="$BH/.config" python3 "$HERE/brain_sync.py" --roots "$BH/Projects" --vault "$BV" "$@" 2>&1; }
+# --roots narrows the scan, so notes of repos outside it are not stale: nothing is retired.
 out="$(bs)"; rc=$?
+assert_rc       "brain-sync: --roots run succeeds" 0 "$rc"
+[[ -f "$BV/Projects/gone.md" ]] && ok || bad "brain-sync: --roots alone retires nothing" "kept" "moved"
+assert_contains "brain-sync: --roots says it did not retire" "not retired" "$out"
+out="$(bs --map "$BH/nope.yaml")"; rc=$?
+assert_rc       "brain-sync: a missing --map file is an error" 2 "$rc"
+assert_contains "brain-sync: missing --map names the file" "nope.yaml" "$out"
+out="$(bs --retire)"; rc=$?
 assert_rc       "brain-sync: runs with a map" 0 "$rc"
 assert_contains "brain-sync: skip_trees drops the duplicate" "2 projects" "$out"
 app="$(cat "$BV/Projects/app.md" 2>/dev/null)"

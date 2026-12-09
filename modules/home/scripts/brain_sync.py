@@ -8,7 +8,10 @@ the same vault as a tree.
 Generated notes carry `cmode_generated: true` in their frontmatter and are the only files this
 script overwrites — anything you write by hand in the vault is left alone.
 
-Usage: brain-sync [--dry-run] [--roots DIR[,DIR...]] [--vault DIR]
+Usage: brain-sync [--dry-run] [--roots DIR[,DIR...] [--retire]] [--vault DIR] [--map FILE]
+
+Stale generated notes move to .trash/ only on a full scan: with --roots the other projects' notes
+are not stale, so nothing is retired unless --retire says the roots given are the whole list.
 """
 
 import argparse
@@ -321,7 +324,7 @@ def register_vault(vault: Path) -> str:
     return f"registered '{vault.name}' as a vault — the BRAIN o and g keys work now"
 
 
-def sync(roots, vault: Path, dry: bool, bmap=None) -> int:
+def sync(roots, vault: Path, dry: bool, bmap=None, retire: bool = True) -> int:
     bmap = bmap or {}
     repos = find_repos(roots, frozenset(bmap.get("skip_trees", ())))
     repos = [r for r in repos if r not in bmap.get("skip_notes", ())]
@@ -464,7 +467,7 @@ def sync(roots, vault: Path, dry: bool, bmap=None) -> int:
         body += f"\n## [[{slug(group)} (group)|{group}]]\n\n"
         body += listing(index_rows[group]) + "\n"
     w.write(vault / "Index.md", body)
-    retired = retire_stale(vault, w.paths, dry)
+    retired = retire_stale(vault, w.paths, dry) if retire else 0
 
     # The personal todo list the todo pane edits. Created once, then left alone — it is yours.
     todo = vault / "Inbox" / "My Todos.md"
@@ -523,6 +526,8 @@ def sync(roots, vault: Path, dry: bool, bmap=None) -> int:
     if retired:
         verb = "would move" if dry else "moved"
         print(f"            stale notes {verb} to .trash/: {retired}")
+    if not retire:
+        print("            stale notes: not retired (--roots narrows the scan; add --retire)")
     return 0
 
 
@@ -532,6 +537,11 @@ def main() -> int:
         "--dry-run", action="store_true", help="report what would change, write nothing"
     )
     ap.add_argument("--roots", help="comma-separated project roots to scan")
+    ap.add_argument(
+        "--retire",
+        action="store_true",
+        help="with --roots: the roots are the whole list, so retire notes of repos outside them",
+    )
     ap.add_argument("--vault", help="vault directory (default ~/project-brain)")
     ap.add_argument(
         "--map", help=f"groups, links and status per repo (default {DEFAULT_MAP})"
@@ -550,8 +560,11 @@ def main() -> int:
             file=sys.stderr,
         )
         return 2
+    if args.map and not Path(args.map).expanduser().is_file():
+        print(f"brain-sync: map file not found: {args.map}", file=sys.stderr)
+        return 2
     bmap = load_map(Path(args.map).expanduser() if args.map else DEFAULT_MAP)
-    return sync(roots, vault, args.dry_run, bmap)
+    return sync(roots, vault, args.dry_run, bmap, retire=not args.roots or args.retire)
 
 
 if __name__ == "__main__":
