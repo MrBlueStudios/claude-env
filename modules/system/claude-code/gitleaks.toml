@@ -19,17 +19,18 @@ useDefault = true
 # arc140t_vulkan_pp_tps, usd_3m_interbank) or a
 # PascalCase/camelCase name (OnCollisionStay2D). A random key never looks like that, but a
 # passphrase of lowercase words does, so the allowance holds only where the name on the left is
-# a bare key / keys / seed_key / series_key (a lookup id), never api_key, secret, token, password.
+# a bare key / keys / seed_key / series_key (a lookup id), never api_key, secret, token, password;
+# `[^\w.-]` before the name keeps api-key, secret.key and private-key from counting as a bare key.
 # No `targetRules` anywhere in this file: a repo config that extends this one silently loses
 # allowlists that carry it (gitleaks 8.30.1, checked), and the extension is the way repos reuse this.
 [[allowlists]]
 description = "lookup ids and method names that the generic rule reads as keys"
 regexTarget = "match"
 regexes = [
-  '''(?:^|[^\w])(?i:keys?|seed_key|series_key)["'`]?\s*[:=]\s*["'`]?(?:[a-z]+\d{0,4}[a-z]{0,2}|\d{1,4}[a-z]{0,3})(?:[._-](?:[a-z]+\d{0,4}[a-z]{0,2}|\d{1,4}[a-z]{0,3}))+(?:["'`,/\\\s]|$)''',
-  '''(?:^|[^\w])(?i:seed_key|series_key)["'`]?\s*[:=]\s*["'`]?[\w.-]+''',
-  '''(?:^|[^\w])(?i:keys?|seed_key|series_key)["'`]?\s*[:=]\s*["'`]?(?:[A-Z][a-z]+){2,}(?:\d[A-Z]?)?(?:["'`,/\\\s]|$)''',
-  '''(?:^|[^\w])(?i:keys?|seed_key|series_key)["'`]?\s*[:=]\s*["'`]?[a-z]+(?:[A-Z][a-z]+)+(?:\d[A-Z]?)?(?:["'`,/\\\s]|$)''',
+  '''(?:^|[^\w.-])(?i:keys?|seed_key|series_key)["'`]?\s*[:=]\s*["'`]?(?:[a-z]+\d{0,4}[a-z]{0,2}|\d{1,4}[a-z]{0,3})(?:[._-](?:[a-z]+\d{0,4}[a-z]{0,2}|\d{1,4}[a-z]{0,3}))+(?:["'`,/\\\s]|$)''',
+  '''(?:^|[^\w.-])(?i:seed_key|series_key)["'`]?\s*[:=]\s*["'`]?(?i:[a-z]+\d{0,4}[a-z]{0,2}|\d{1,4}[a-z]{0,3})(?:[._-](?i:[a-z]+\d{0,4}[a-z]{0,2}|\d{1,4}[a-z]{0,3}))+(?:["'`,/\\\s]|$)''',
+  '''(?:^|[^\w.-])(?i:keys?|seed_key|series_key)["'`]?\s*[:=]\s*["'`]?(?:[A-Z][a-z]+){2,}(?:\d[A-Z]?)?(?:["'`,/\\\s]|$)''',
+  '''(?:^|[^\w.-])(?i:keys?|seed_key|series_key)["'`]?\s*[:=]\s*["'`]?[a-z]+(?:[A-Z][a-z]+)+(?:\d[A-Z]?)?(?:["'`,/\\\s]|$)''',
 ]
 
 [[allowlists]]
@@ -37,11 +38,13 @@ description = "age public keys (age1…, 62 chars) are meant to be shared"
 regexTarget = "secret"
 regexes = ['''^age1[02-9ac-hj-np-z]{58}$''']
 
-# `Authorization: Bearer <placeholder>` in docs and curl examples.
+# `Authorization: Bearer YOUR_TOKEN` in docs and curl examples. Judged on the captured token, not the
+# whole match: the curl rule reads up to 5 lines, and a placeholder on the first must not hide a real
+# token on the next.
 [[allowlists]]
 description = "a placeholder where a token goes"
-regexTarget = "match"
-regexes = ['''(?i)(?:bearer|token)\s+["']?(?:<|\$|\{|your|change|paste|replace|insert|xxx|\.\.\.)''']
+regexTarget = "secret"
+regexes = ['''(?i)^(?:<?your|change|paste|replace|insert|xxx)''']
 
 # The words a fixture author writes when the value is not real. A real key does not contain them.
 [[allowlists]]

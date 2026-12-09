@@ -3,7 +3,7 @@
 # Every fake credential is generated at run time, so this file holds nothing a scanner could flag.
 set -uo pipefail
 
-GATE="${1:-$(dirname "$0")/secret-gate.sh}"
+GATE="$(readlink -f "${1:-$(dirname "$0")/secret-gate.sh}")"
 SHARED="$(cd "$(dirname "$0")" && pwd)/gitleaks.toml"
 export SECRET_GATE_CONFIG="$SHARED"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
@@ -31,10 +31,13 @@ fixtures() {
   printf 'STRIPE_KEY=sk_test_dummy_key_0123\n'
 }
 
-gate() { # cwd command [tool]
-  jq -cn --arg c "$2" --arg d "$1" --arg t "${3:-Bash}" \
-    '{tool_name: $t, tool_input: {command: $c}, cwd: $d, hook_event_name: "PreToolUse"}' |
-    bash -o errexit -o nounset -o pipefail "$GATE"
+gate() { # cwd command [tool]; the hook runs in the session's cwd, so run it there too
+  (
+    cd "$1" || exit 1
+    jq -cn --arg c "$2" --arg d "$1" --arg t "${3:-Bash}" \
+      '{tool_name: $t, tool_input: {command: $c}, cwd: $d, hook_event_name: "PreToolUse"}' |
+      bash -o errexit -o nounset -o pipefail "$GATE"
+  )
 }
 verdict() { jq -r '.hookSpecificOutput.permissionDecision // "allow"' <<<"${1:-{\}}"; }
 check() { # name want got
@@ -52,6 +55,24 @@ n="$(gitleaks dir "$T/fx.txt" --no-banner --redact -f json -r /dev/stdout 2>/dev
 check "default config flags the fixtures (premise)" yes "$([ "${n:-0}" -ge 3 ] && echo yes || echo "no:$n")"
 n="$(gitleaks dir "$T/fx.txt" -c "$SHARED" --no-banner --redact -f json -r /dev/stdout 2>/dev/null | jq length)"
 check "shared config flags none of them" 0 "$n"
+
+# The allowance is for a bare key / seed_key / series_key only, and only for a lookup-id shape.
+d() { LC_ALL=C tr -dc '0-9' </dev/urandom | head -c "$1"; }
+words="$(rnd 'a-z' 5)$(d 2)-$(rnd 'a-z' 5)$(d 2)-$(rnd 'a-z' 5)$(d 2)-$(rnd 'a-z' 5)$(d 2)"
+hits() { gitleaks dir "$1" -c "$SHARED" --no-banner --redact -f json -r /dev/stdout 2>/dev/null | jq length; }
+printf 'seed_key = "%s"\nseries_key: %s\n' "$(rnd 'a-f0-9' 64)" "$(rnd 'a-f0-9' 64)" >"$T/seed.txt"
+check "seed_key / series_key with a 64-hex value is flagged" 2 "$(hits "$T/seed.txt")"
+printf 'key: %s\nseed_key = "A1_%s"\n' "$words" "$words" >"$T/ids.txt"
+check "bare key / seed_key with a lookup-id value stays allowed" 0 "$(hits "$T/ids.txt")"
+for name in secret-key api-key private-key secret.key x-key; do
+  printf '%s: %s\n' "$name" "$words" >"$T/named.txt"
+  check "$name: <lookup-id words> is flagged (not a bare key)" 1 "$(hits "$T/named.txt")"
+done
+# a placeholder token must not hide a real one in the same curl match (the rule reads up to 5 lines)
+printf 'curl -H "Authorization: Bearer <your-token>" https://api.example.test\ncurl -H "Authorization: Bearer %s" https://api.example.test\n' "$(rnd 'A-Za-z0-9' 40)" >"$T/curl.txt"
+check "placeholder curl followed by a real-shaped Bearer is flagged" 1 "$(hits "$T/curl.txt")"
+printf 'curl https://api.example.test \\\n  -H "Authorization: Bearer YOUR_TOKEN_HERE"\n' >"$T/curl2.txt"
+check "a lone placeholder Bearer is allowed" 0 "$(hits "$T/curl2.txt")"
 
 # ── git ─────────────────────────────────────────────────────────────────────
 G="$T/g"
@@ -89,6 +110,29 @@ printf 'v2\n' >>"$G/README" && fake_aws >>"$G/README"
 run "modified tracked secret, commit -am" deny 'git commit -am x' "$G"
 run "modified tracked secret, plain commit" allow 'git commit -m x' "$G"
 git -C "$G" checkout -q README
+# a commit message that says "add" is not `git add`
+fake_github >"$G/new.txt"
+run "untracked secret, message says add" allow 'git commit -m "feat: add login"' "$G"
+run "untracked secret, git -C . add -A && commit" deny 'git -C . add -A && git commit -m x' "$G"
+rm "$G/new.txt"
+
+# a pathspec, --include or --only commits the working-tree copy of the named file, not the index
+P="$T/p"
+newgit "$P"
+printf 'DEBUG = 1\n' >"$P/settings.py" && git -C "$P" add settings.py && git -C "$P" commit -qm settings
+fake_github >>"$P/settings.py"
+heredoc_msg=$'-m "$(cat <<\'EOF\'\na message\nEOF\n)"'
+for c in 'git commit -m msg settings.py' 'git commit -m msg -- settings.py' 'git commit -i -m msg settings.py' \
+  'git commit -m msg -o settings.py' 'git commit --include -m msg settings.py' 'git commit --only settings.py -m msg' \
+  'git commit -m msg "settings.py"' 'git commit -qm msg settings.py' "git commit -m 'two words' settings.py" \
+  'git commit -m x --' 'git commit -m x -i' 'git commit -m x --only' "git commit $heredoc_msg settings.py"; do
+  run "pathspec commit sees the working tree" deny "$c" "$P"
+done
+for c in 'git commit -m msg' 'git commit -m "feat: add login" --no-verify' 'git commit --amend --no-edit' 'git commit -m x && git push origin main' \
+  'git commit -m x 2>&1' 'git commit -F msg.txt' 'git commit --author="A B <a@b.test>" -m x' 'git commit -m x; git status' \
+  "git commit $heredoc_msg"; do
+  run "plain commit stays on the index" allow "$c" "$P"
+done
 
 fake_github >"$G/s.txt" && git -C "$G" add s.txt
 run "cd elsewhere && commit" deny "cd $G && git commit -m x" "$T"
@@ -124,6 +168,16 @@ run "repo config extending the shared one still refuses keys" deny 'git commit -
 export SECRET_GATE_GITLEAKS=/nonexistent/gitleaks
 run "gitleaks missing asks instead of passing" ask 'git commit -m x' "$R"
 unset SECRET_GATE_GITLEAKS
+# gitleaks exits 1 for findings and for errors; a bad config is an error, with no report to read
+B="$T/bad"
+newgit "$B"
+printf '[[[not toml\n' >"$B/.gitleaks.toml" && printf 'x\n' >"$B/a.txt" && git -C "$B" add a.txt
+run "gitleaks error (bad repo config) asks, is not a finding" ask 'git commit -m x' "$B"
+# an unexpected error anywhere must end as "ask"; a bare exit 1 lets the commit run
+mkdir "$T/shim" && printf '#!/usr/bin/env bash\ncase "$*" in *--git-path*) exit 1 ;; esac\nexec %s "$@"\n' "$(command -v git)" >"$T/shim/git" && chmod +x "$T/shim/git"
+check "git failing mid-script asks (ERR trap)" ask "$(PATH="$T/shim:$PATH" verdict "$(PATH="$T/shim:$PATH" gate "$G" 'git commit -m x')")"
+printf '#!/usr/bin/env bash\nexec sleep 5\n' >"$T/slow" && chmod +x "$T/slow"
+check "gitleaks hanging asks (timeout)" ask "$(verdict "$(SECRET_GATE_GITLEAKS="$T/slow" SECRET_GATE_TIMEOUT=1 gate "$G" 'git commit -m x')")"
 
 # ── jj (does not run git hooks, which is why this gate exists) ──────────────
 if command -v jj >/dev/null; then
@@ -148,6 +202,23 @@ if command -v jj >/dev/null; then
   rm "$N/s.txt" && fixtures >"$N/fx.txt"
   run "jj-only, allowlisted fixtures" allow 'jj commit -m x' "$N"
   rm "$N/fx.txt"
+  mkdir "$N/docs" && fake_aws >"$N/docs/a.md"
+  run "jj-only, secret in a subdirectory, run from it" deny 'jj commit -m x' "$N/docs"
+  run "jj-only, secret in a subdirectory, run from the root" deny 'jj commit -m x' "$N"
+  rm -r "$N/docs"
+
+  # a jj-only workspace inside a git repo (~/Projects holds claude-env-observe): jj decides, not the outer repo
+  O="$T/outer"
+  newgit "$O"
+  printf '*.sec\n' >"$O/.gitignore"
+  mkdir "$O/in" && (cd "$O/in" && jj git init --no-colocate >/dev/null 2>&1)
+  check "nested jj-only workspace inside a git repo (premise)" "git,no-git" "$([ -e "$O/.git" ] && echo git),$([ -e "$O/in/.git" ] && echo git || echo no-git)"
+  fake_github >"$O/in/k.sec"
+  run "nested jj-only, secret the outer repo ignores" deny 'jj commit -m x' "$O/in"
+  rm "$O/in/k.sec"
+  fake_github >"$O/in/old.txt" && (cd "$O/in" && jj commit -m old >/dev/null 2>&1)
+  printf 'x\n' >"$O/in/ok.txt"
+  run "nested jj-only, old secret in jj history is not this commit" allow 'jj commit -m x' "$O/in"
 else
   echo "skip: jj not on PATH, 12 jj cases not run"
 fi
