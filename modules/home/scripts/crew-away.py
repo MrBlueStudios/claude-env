@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """Run a queue of Claude Code sessions while nobody is at the laptop.
 
-    crew-away run --week-ceiling PCT [--session-ceiling PCT] [--max N] [--dir DIR]
+    crew-away run --week-ceiling PCT [--session-ceiling PCT] [--max N] [--floor MB] [--peak MB] [--dir DIR]
     crew-away tail NAME|SESSION-ID [N]     # the last N messages of a job's transcript
     crew-away --self-test                  # offline asserts, every side effect faked
 
 DIR (default ~/.cache/auto) is the coordinating session's run folder: state.json (the queue, a
 list of jobs: name, sid, dir, ws, model, effort, mcp, mode, status), prompts/<name>.md (each
 brief; an optional prompts/<name>.resume.md is used once for the next resume), mcp-<set>.json,
-and dispatch.log, which this writes. At most --max sessions run at once, each in a Kitty window
-on Hyprland workspace `ws`, inside claudeaway.slice with a memory cap. A session that hits a
+and dispatch.log, which this writes. Free memory gates a start, not a count: a session starts only
+while MemAvailable is at least --floor + --peak MB (default 6000 + 2000), and --max (default 6) is
+only the hard upper bound. Each runs in a Kitty window on Hyprland workspace `ws`, inside
+claudeaway.slice, whose total cap is MemAvailable at run start minus 4 GB (at least 6 GB); each
+session's own scope is capped at 6 GB. A session that hits a
 usage limit, loses the API or dies is resumed later; one that ends its last message with
 RUN COMPLETE is done. Ported from the ~/.cache/auto dispatcher of 2026-12-02..08.
 
@@ -67,7 +70,18 @@ DENY = ",".join(
         )
     ]
 )
-SLICE = ["MemoryHigh=9G", "MemoryMax=11G", "MemorySwapMax=3G"]  # all sessions together
+
+
+def slice_limits(avail):
+    """claudeaway.slice limits, all sessions together: MemAvailable (MiB) at run start minus 4 GB, at least 6 GB.
+
+    shortcut: avail ignores what sessions adopted from an earlier run already hold, so a restart
+    gets a smaller cap; add the slice's own memory.current if that bites.
+    """
+    top = max(avail - 4096, 6144)
+    return [f"MemoryHigh={top - 2048}M", f"MemoryMax={top}M", "MemorySwapMax=3G"]
+
+
 SCOPE = "-p MemoryHigh=4G -p MemoryMax=6G -p MemorySwapMax=1G -p OOMPolicy=continue"  # each one
 CONT = "Continue your run from where it stopped ({why}). Check your branch and files first; every rule of your brief still holds. End with RUN COMPLETE."
 # shortcut: the aliases resolve to these on 2026-12-08; update the table when a new model ships.
@@ -240,14 +254,14 @@ class System:
         except OSError:
             return "?"
 
-    def cap_slice(self):
+    def cap_slice(self, limits):
         self.sh(
             "systemctl",
             "--user",
             "set-property",
             "--runtime",
             "claudeaway.slice",
-            *SLICE,
+            *limits,
         )
 
     def open_window(self, ws, launch_file):
@@ -295,9 +309,9 @@ class System:
 
 class Dispatcher:
     def __init__(
-        self, d, system, max_n=2, min_avail=9000, week_ceiling=65, session_ceiling=88
+        self, d, system, max_n=6, floor=6000, peak=2000, week_ceiling=65, session_ceiling=88
     ):
-        self.d, self.s, self.max_n, self.min_avail = d, system, max_n, min_avail
+        self.d, self.s, self.max_n, self.need = d, system, max_n, floor + peak
         self.week_ceiling, self.session_ceiling = week_ceiling, session_ceiling
         self.ws = os.path.join(system.home, ".cache/auto/ws")
         self.state = os.path.join(d, "state.json")
@@ -467,15 +481,14 @@ class Dispatcher:
                 self.s.usage(os.path.join(self.d, "mcp-none.json")),
             )
         u, w = self.usage_val
-        need = self.min_avail + (500 if self.jobs("running") else 0)
         if u is None:
             self.log("WAIT usage unreadable (network?)")
         elif u >= self.session_ceiling or (w or 0) >= self.week_ceiling:
             if u != self.waited:
                 self.log("WAIT usage", u, "week", w)
             self.waited = u
-        elif self.s.memory()[0] < need:
-            self.log("WAIT memory", self.s.memory()[0], "<", need)
+        elif self.s.memory()[0] < self.need:
+            self.log("WAIT memory", self.s.memory()[0], "<", self.need)
         else:
             self.waited = None
             return True
@@ -497,7 +510,7 @@ class Dispatcher:
         try:
             self.log("START; todo", [j["name"] for j in self.jobs("todo", "running")])
             self.adopt()
-            self.s.cap_slice()
+            self.s.cap_slice(slice_limits(self.s.memory()[0]))
             last = -1e9
             while self.jobs("todo", "running"):
                 if self.guard():
@@ -639,8 +652,8 @@ class Fake:
     def cgroup(self, pid):
         return "test.scope"
 
-    def cap_slice(self):
-        self.calls.append(("slice",))
+    def cap_slice(self, limits):
+        self.calls.append(("slice", limits))
 
     def open_window(self, ws, lf):
         plan = json.load(open(lf))
@@ -740,14 +753,14 @@ def usage_ceiling_waits(tmp):
 @test
 def low_memory_waits(tmp):
     D = setup(tmp, [job()])
-    D.s.mem = (8000, 8000)
+    D.s.mem = (7900, 8000)
     D.step()
-    assert not D.s.launched and "WAIT memory" in logged(D)
+    assert not D.s.launched and "WAIT memory 7900 < 8000" in logged(D)
 
 
 @test
 def at_most_max_sessions(tmp):
-    D = setup(tmp, [job("a"), job("b"), job("c")])
+    D = setup(tmp, [job("a"), job("b"), job("c")], max_n=2)
     for _ in range(3):
         D.step()
     assert [j["status"] for j in D.q] == ["running", "running", "todo"]
@@ -1041,6 +1054,48 @@ def sleep_is_inhibited_while_jobs_remain(tmp):
     assert D.s.calls[-1][0] == "release", D.s.calls
 
 
+# 9. Parallel sessions are gated on free memory, not on a count of two (Léon lifted the limit 2026-12-09).
+@test
+def default_max_is_six_and_memory_is_the_gate(tmp):
+    assert cli(["run", "--week-ceiling", "65"]).max == 6
+    D = setup(tmp, [job(n) for n in "abcdefg"])
+    assert D.max_n == 6
+    for _ in range(7):
+        D.step()
+    assert [j["status"] for j in D.q] == ["running"] * 6 + ["todo"]
+
+
+@test
+def start_needs_floor_plus_peak_free(tmp):
+    D = setup(tmp, [job()])
+    D.s.mem = (7900, 8000)
+    D.step()
+    assert not D.s.launched and "WAIT memory 7900 < 8000" in logged(D)
+    D = setup(tmp, [job()])
+    D.s.mem = (8100, 8000)
+    D.step()
+    assert D.s.launched
+    D = setup(tmp, [job()], floor=4000, peak=1000)  # both are settings
+    D.s.mem = (5100, 8000)
+    D.step()
+    assert D.s.launched
+    a = cli(["run", "--week-ceiling", "65", "--floor", "4000", "--peak", "1000"])
+    assert (a.floor, a.peak) == (4000, 1000)
+    a = cli(["run", "--week-ceiling", "65"])
+    assert (a.floor, a.peak) == (6000, 2000)
+
+
+@test
+def slice_is_sized_from_available_memory(tmp):
+    assert slice_limits(20000) == ["MemoryHigh=13856M", "MemoryMax=15904M", "MemorySwapMax=3G"]
+    assert slice_limits(9000)[1] == "MemoryMax=6144M"  # the minimum, whatever is free
+    assert slice_limits(9000)[0] == "MemoryHigh=4096M"
+    D = setup(tmp, [job()])
+    D.s.mem, D.s.finish = (20000, 8000), True
+    D.run()
+    assert ("slice", slice_limits(20000)) in D.s.calls, D.s.calls
+
+
 def self_test():
     import tempfile
 
@@ -1066,8 +1121,9 @@ def cli(argv):
     r = sub.add_parser("run", parents=[common], help="dispatch state.json until every job is done or failed")
     r.add_argument("--week-ceiling", type=int, required=True, help="start nothing new at or above this week usage %%; set it per run")
     r.add_argument("--session-ceiling", type=int, default=88, help="... or at or above this 5-hour usage %% (default 88)")
-    r.add_argument("--max", type=int, default=2, help="sessions at once (default 2; this laptop has 30 GB)")
-    r.add_argument("--min-avail", type=int, default=9000, help="MB MemAvailable needed to start one (default 9000)")
+    r.add_argument("--max", type=int, default=6, help="hard upper bound on sessions at once (default 6); free memory is the real gate")
+    r.add_argument("--floor", type=int, default=6000, help="MB MemAvailable that must stay free after a new session's peak (default 6000)")
+    r.add_argument("--peak", type=int, default=2000, help="MB one more session is expected to take, tests included (default 2000)")
     t = sub.add_parser("tail", parents=[common], help="the last N messages of a job's transcript")
     t.add_argument("who", help="job name or session id")
     t.add_argument("n", nargs="?", type=int, default=20)
@@ -1083,7 +1139,7 @@ def main(argv):
     if a.cmd == "tail":
         print(tail(a.dir, a.who, a.n, os.path.expanduser("~")))
         return 0
-    Dispatcher(a.dir, System(), a.max, a.min_avail, a.week_ceiling, a.session_ceiling).run()
+    Dispatcher(a.dir, System(), a.max, a.floor, a.peak, a.week_ceiling, a.session_ceiling).run()
     return 0
 
 
