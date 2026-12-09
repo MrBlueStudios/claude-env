@@ -193,7 +193,8 @@ X"
 run allow "$P" "cat > notes.md <<'X'
 $(for _ in {1..4000}; do printf 'plain words | and "quoted & text" here\n'; done)
 X"
-if [ $((SECONDS - start)) -le 3 ]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL a 90 kB command took $((SECONDS - start)) s (hook timeout is 10 s)"; fi
+# the two commands take ~3.6 s together on this laptop; 5 s keeps half the hook timeout as margin
+if [ $((SECONDS - start)) -le 5 ]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL a 90 kB command took $((SECONDS - start)) s (hook timeout is 10 s)"; fi
 run deny  "$P" 'chmod -R 777 /'
 run allow "$P" 'dd if=/dev/zero of=./disk.img bs=1M count=10'
 # secrets
