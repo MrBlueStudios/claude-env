@@ -66,6 +66,10 @@
   # Probe 2026-12-03 (same task, two runs each): first-turn context 10,045 tokens for worker
   # against 24,926 and 23,342 for general-purpose; both answered correctly.
   home.file.".claude/agents/worker.md".source = ./agents/worker.md;
+  # A user agent named Explore replaces the built-in one, which runs on the session's model.
+  # Probe 2026-12-03 (crew-vault Ideas/explore-subagent-on-haiku.md): four questions in an Opus
+  # session, Opus input -55% and cost 2.97 -> 1.52 USD with the same answers. Léon: yes, 2026-12-09.
+  home.file.".claude/agents/Explore.md".source = ./agents/Explore.md;
   home.file.".claude/agents/thermo-nuclear-review-subagent.md".source =
     ./agents/thermo-nuclear-review-subagent.md;
   home.file.".claude/agents/thermo-nuclear-code-quality-review-subagent.md".source =
