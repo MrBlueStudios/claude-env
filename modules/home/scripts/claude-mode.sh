@@ -151,6 +151,8 @@ pane() {
     `# lets a pane type into the session's prompt (cmode's send_to_claude), which is what` \
     `# makes these panes usable rather than decorative` \
     --env "CMODE_CLAUDE_WIN=$CLAUDE_WIN" \
+    `# the tasks pane shows only this session's task dir; the kitty server's env has no session id` \
+    --env "CMODE_SESSION_ID=${CLAUDE_CODE_SESSION_ID:-}" \
     -- "$@" 2>/dev/null
 }
 

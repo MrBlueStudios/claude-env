@@ -684,5 +684,29 @@ assert_contains "brain-sync: stale note reported" "stale notes moved to .trash/:
 [[ -f "$BV/.trash/Projects/gone.md" && ! -e "$BV/Projects/gone.md" ]] && ok || bad "brain-sync: stale note moved to .trash" "moved" "not moved"
 [[ -f "$BV/Projects/hand.md" ]] && ok || bad "brain-sync: hand-written note kept" "kept" "gone"
 
+# ── cmode tasks pane ─────────────────────────────────────────────────────────
+# The pane must show only ~/.claude/tasks/<CMODE_SESSION_ID>/ (dir format owned by Claude Code, id
+# passed by claude-mode.sh) and never fall back to the newest folder. textual is stubbed: only the
+# task functions run.
+CT="$TMP/ct"; mkdir -p "$CT/.claude/tasks/mine" "$CT/.claude/tasks/newer"
+printf '{"id":"1","subject":"mine task","status":"pending"}' > "$CT/.claude/tasks/mine/1.json"
+printf '{"id":"1","subject":"newer task","status":"pending"}' > "$CT/.claude/tasks/newer/1.json"
+ct() { HOME="$CT" CMODE_SESSION_ID="$1" python3 -I - "$HERE" <<'PY' 2>&1
+import sys, types, importlib.util
+class _M(types.ModuleType):
+    def __getattr__(self, n): return type(n, (), {"__init__": lambda s, *a, **k: None})
+for m in ("textual", "textual.app", "textual.binding", "textual.containers", "textual.screen", "textual.widgets"):
+    sys.modules[m] = _M(m)
+sp = importlib.util.spec_from_file_location("cmode", sys.argv[1] + "/cmode.py")
+c = importlib.util.module_from_spec(sp); sp.loader.exec_module(c)
+print([t["subject"] for t in c.load_tasks()], c.no_tasks_msg())
+PY
+}
+assert_contains "cmode tasks: session folder shown" "['mine task']" "$(ct mine)"
+assert_lacks    "cmode tasks: newer other folder ignored" "newer task" "$(ct mine)"
+assert_contains "cmode tasks: missing folder says so" "[] no tasks in this session" "$(ct nope)"
+assert_contains "cmode tasks: no id says so" "[] no session id, run /rapid or claude-mode again" "$(ct '')"
+assert_contains "claude-mode: pane passes the session id" 'CMODE_SESSION_ID=${CLAUDE_CODE_SESSION_ID:-}' "$(cat "$HERE/claude-mode.sh")"
+
 printf 'claude helper script tests: %d passed, %d failed\n' "$pass" "$fail"
 [[ "$fail" -eq 0 ]]

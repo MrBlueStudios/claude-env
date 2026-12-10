@@ -250,16 +250,21 @@ GLYPH = {
 }
 
 
-def newest_task_dir():
-    """Claude Code writes one directory of task JSON per session; take the live one."""
-    if not TASKS_DIR.is_dir():
-        return None
-    dirs = [d for d in TASKS_DIR.iterdir() if d.is_dir() and any(d.glob("*.json"))]
-    return max(dirs, key=lambda d: d.stat().st_mtime) if dirs else None
+def session_task_dir():
+    """Claude Code keeps tasks in ~/.claude/tasks/<session-id>/; never guess another session's."""
+    sid = os.environ.get("CMODE_SESSION_ID", "")
+    d = TASKS_DIR / Path(sid).name if sid else None
+    return d if d is not None and d.is_dir() else None
+
+
+def no_tasks_msg():
+    if not os.environ.get("CMODE_SESSION_ID"):
+        return "no session id, run /rapid or claude-mode again"
+    return "no tasks in this session"
 
 
 def load_tasks():
-    d = newest_task_dir()
+    d = session_task_dir()
     if d is None:
         return []
     tasks = []
@@ -298,9 +303,9 @@ class TasksApp(PaneApp):
     BINDINGS = PaneApp.BINDINGS + [Binding("enter", "detail", "detail", show=False)]
 
     def signature(self):
-        d = newest_task_dir()
+        d = session_task_dir()
         if d is None:
-            return ("none",)
+            return ("none", no_tasks_msg())
         return (
             str(d),
             tuple(sorted((f.name, f.stat().st_mtime) for f in d.glob("*.json"))),
@@ -312,7 +317,7 @@ class TasksApp(PaneApp):
         total = len(self._tasks)
         done = sum(1 for t in self._tasks if t.get("status") == "completed")
         if not total:
-            return [Static("no active task list", classes="empty")], (
+            return [Static(no_tasks_msg(), classes="empty")], (
                 "CLAUDE · TASKS",
                 "idle",
             )

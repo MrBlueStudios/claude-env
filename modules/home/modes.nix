@@ -166,6 +166,9 @@ lib.mkIf config.claude-env.modes.enable {
     3. **Dispatch.** Spawn ONE background agent (Agent tool, `subagent_type` matching the work)
        with the goal and every answer so far. Tell it to build, test, and report back both its
        progress and any decision that is blocking it.
+       Then create TodoWrite tasks for the agent's work yourself, one per build step it reports
+       (4-8 items); mark them in_progress/completed as reports arrive. The feed beside the chat
+       shows only this session's tasks, so it stays empty otherwise.
     4. **The loop**, repeating until he stops it:
        a. Ask the next question immediately — do not wait for the agent to report.
        b. The moment he answers, SendMessage that answer to the agent, saying what it changes.
