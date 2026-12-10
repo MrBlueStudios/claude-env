@@ -1,0 +1,28 @@
+{
+  "nodes": {
+    "claude-web-stack": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1793972210,
+        "narHash": "sha256-koMbNwfsgenm/QUf5LleG4NiLNxiXkGqS36gg++uam0=",
+        "ref": "main",
+        "rev": "19130c1e02d2befe33e4aa2a18633929dc04c9b5",
+        "revCount": 4,
+        "type": "git",
+        "url": "ssh://git@github.com/MrBlueStudios/claude-web-stack"
+      },
+      "original": {
+        "ref": "main",
+        "type": "git",
+        "url": "ssh://git@github.com/MrBlueStudios/claude-web-stack"
+      }
+    },
+    "root": {
+      "inputs": {
+        "claude-web-stack": "claude-web-stack"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}

@@ -238,5 +238,8 @@
       mkdir $out
       cp -r ${src}/socratic-tutor/. $out/
       cp ${src}/LICENSE.md $out/
+      # Manual-only (/socratic-tutor): its description cost context in every session, unused in 90 days.
+      chmod u+w $out/SKILL.md
+      sed -i '0,/^name:/s//disable-model-invocation: true\nname:/' $out/SKILL.md
     '';
 }

@@ -104,8 +104,8 @@ _eval dir:
       && echo " socratic-tutor skill is a store path: ok"
     @cd {{dir}} && printf '%-22s %-8s ' "{{dir}}" tutorlic && \
       d="$(nix build --no-link --print-out-paths {{overrides}} "path:$PWD#homeConfigurations.base.config.home.file.\".claude/skills/socratic-tutor\".source" {{quiet}})" && \
-      test -f "$d/SKILL.md" && test -f "$d/LICENSE.md" \
-      && echo " socratic-tutor has SKILL.md and LICENSE.md: ok"
+      test -f "$d/SKILL.md" && test -f "$d/LICENSE.md" && grep -q "^disable-model-invocation: true" "$d/SKILL.md" \
+      && echo " socratic-tutor has SKILL.md and LICENSE.md, manual-only: ok"
     @# The tier split, which is only visible in the resolved MCP server set: a base friend must
     @# get no company server, and the Blitsol tier must get it. Opt-in modules stay off in both.
     @cd {{dir}} && test "$(nix eval --raw {{overrides}} "path:$PWD#homeConfigurations.base.config.claude-env.mcp.declared" --apply 's: builtins.concatStringsSep "," (builtins.attrNames s)' {{quiet}})" = "atlassian,context7,playwright" \

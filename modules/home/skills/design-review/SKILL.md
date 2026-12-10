@@ -1,5 +1,6 @@
 ---
 name: design-review
+disable-model-invocation: true
 description: Use when asked for several design versions or variants to choose between, a side-by-side comparison of layouts, a page you can drag elements around in or draw notes on, or when iterating on a design from feedback marked directly on it rather than described in prose
 allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Skill, Artifact
 ---
