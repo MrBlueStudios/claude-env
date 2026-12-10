@@ -1,6 +1,18 @@
 { config, pkgs, lib, ... }:
 
 let
+  # Reads the hook's stdin JSON with jq; the source lives in ./scripts so tests.sh can run it.
+  notifyAttention = pkgs.writeShellApplication {
+    name = "notify-attention";
+    runtimeInputs = [
+      pkgs.jq
+      pkgs.coreutils
+    ];
+    # no errexit: the script must exit 0 on every path (a Notification hook cannot block)
+    bashOptions = [ "nounset" ];
+    text = builtins.readFile ./scripts/notify-attention.sh;
+  };
+
   # 25.05: pkgs.nixfmt is the old Haskell 0.6 formatter (and an alias that warns); the RFC one is
   # nixfmt-rfc-style. 26.05: nixfmt-rfc-style is the alias that warns and pkgs.nixfmt is 1.x.
   # Touching the wrong attribute prints a warning on every eval, so pick by nixpkgs release.
@@ -62,6 +74,16 @@ in
       ${pkgs.libnotify}/bin/notify-send -a "Claude Code" \
         "Claude Code" "Task completed" \
         -i dialog-information 2>/dev/null || true
+    '';
+  };
+
+  # ── Notification (permission_prompt): flag for the cmode tasks pane ──
+  # The pane, not this hook, sends the desktop notification, so a prompt never notifies twice.
+  home.file.".claude/hooks/notify-attention.sh" = {
+    executable = true;
+    text = ''
+      #!/usr/bin/env bash
+      exec ${notifyAttention}/bin/notify-attention
     '';
   };
 }

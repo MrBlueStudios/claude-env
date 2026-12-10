@@ -787,6 +787,63 @@ atbuild 'a._alert = True' >/dev/null
 assert_contains "cmode attention: title restored when nothing is blocked" "set-tab-title --match window_id:5 tasks" "$(cat "$AT/log")"
 assert_contains "cmode attention: no session id does nothing" "[]" "$(ctpy '' 'print(c.attention([{"id":"9","subject":"x","status":"blocked"}]))')"
 
+# ── permission prompt: notify-attention.sh (Notification hook) -> cmode-attention-<session-id> ──
+# Interface: the flag file is written by hooks.nix notify-attention.sh and read by cmode.py attention().
+NA="$TMP/na"; mkdir -p "$NA/run"
+nah() { XDG_RUNTIME_DIR="${NA_RUN-$NA/run}" PATH="$(dirname "$(command -v jq)"):$PATH" bash "$HERE/notify-attention.sh" <<<"$1"; }
+nah '{"session_id":"s-1_A","message":"Claude needs your permission to use Bash","notification_type":"permission_prompt"}'; rc=$?
+assert_rc       "attention hook: exits 0" 0 "$rc"
+assert_contains "attention hook: flag holds the message" "Claude needs your permission to use Bash" "$(cat "$NA/run/cmode-attention-s-1_A")"
+assert_contains "attention hook: flag is one line" "1" "$(wc -l < "$NA/run/cmode-attention-s-1_A")"
+nah '{"session_id":"s-2","message":"line one\nline two\u0007"}'
+assert_contains "attention hook: newlines and control characters flattened" "line one line two " "$(cat "$NA/run/cmode-attention-s-2")"
+nah '{"session_id":"s-3"}'; rc=$?
+assert_rc       "attention hook: missing message still exits 0" 0 "$rc"
+[[ -f "$NA/run/cmode-attention-s-3" && -z "$(tr -d '\n' < "$NA/run/cmode-attention-s-3")" ]] && ok || bad "attention hook: missing message writes an empty line" "empty file" "$(cat "$NA/run/cmode-attention-s-3" 2>&1)"
+for bad_id in '../evil' 'a/b' 'a b' '' '.hidden' 'x;y'; do
+  nah "{\"session_id\":\"$bad_id\",\"message\":\"m\"}"; rc=$?
+  assert_rc "attention hook: bad session_id '$bad_id' exits 0" 0 "$rc"
+done
+nah '{"message":"no id"}'; nah 'not json'; nah ''; nah '{"session_id":["a"],"message":"m"}'
+assert_contains "attention hook: bad or missing ids write nothing" "cmode-attention-s-1_A cmode-attention-s-2 cmode-attention-s-3" "$(cd "$NA/run" && ls -A | tr '\n' ' ' | sed 's/ $//')"
+NA_RUN="$NA/nodir" nah '{"session_id":"s-9","message":"m"}'; rc=$?
+assert_rc       "attention hook: no runtime dir exits 0" 0 "$rc"
+SETTINGS="$(cat "$HERE/../settings.nix")"
+assert_contains "settings: Notification hook only for permission_prompt" 'matcher = "permission_prompt";' "$SETTINGS"
+assert_contains "settings: Notification hook runs notify-attention.sh" 'hook "notify-attention.sh"' "$SETTINGS"
+
+# attention() with the flag: same effects as a blocked task; a new prompt (new mtime) notifies again.
+printf 'Claude needs your permission to use Bash\n' > "$CTRUN/cmode-attention-att"
+touch -d '2001-01-01' "$CTRUN/cmode-attention-att" "$CT/.claude/tasks/att" "$CT/.claude/tasks/att/1.json"
+rm -f "$CTRUN/cmode-notified-att"
+assert_contains "cmode attention flag: found, subject is the message" "['Claude needs your permission to use Bash']" "$(atpy ls-dash.json)"
+ATLOG="$(cat "$AT/log")"
+assert_contains "cmode attention flag: dash tab comes to the front" "kitten focus-tab --match window_id:5" "$ATLOG"
+assert_contains "cmode attention flag: notify-send once" "notify-send -a Claude Code -u normal Needs you Claude needs your permission to use Bash" "$ATLOG"
+assert_contains "cmode attention flag: one notification" "1" "$(grep -c notify-send "$AT/log")"
+assert_contains "cmode attention flag: same prompt does not renotify" "[]" "$(atpy ls-dash.json)"
+printf 'again\n' > "$CTRUN/cmode-attention-att"; touch -d '2001-01-02' "$CTRUN/cmode-attention-att"
+assert_contains "cmode attention flag: a new prompt notifies again" "['again']" "$(atpy ls-dash.json)"
+printf '\n' > "$CTRUN/cmode-attention-att"; touch -d '2001-01-03' "$CTRUN/cmode-attention-att"
+assert_contains "cmode attention flag: empty message says waiting" "['waiting for you']" "$(atpy ls-docked.json)"
+assert_lacks    "cmode attention flag: docked pane never calls focus-tab" "focus-tab" "$(cat "$AT/log")"
+assert_contains "cmode attention flag: docked pane notified" "Needs you waiting for you" "$(cat "$AT/log")"
+# The tab title follows the flag too.
+atbuild 'pass' >/dev/null
+assert_contains "cmode attention flag: tab title marked" "set-tab-title --match window_id:5 ▲ tasks" "$(cat "$AT/log")"
+# Clear rules: task dir changed after the flag -> deleted; the flag is left alone otherwise.
+assert_contains "cmode attention flag: kept while the task dir is older" "True" "$(ctpy att 'print(c.attention_flag() is not None)')"
+touch "$CT/.claude/tasks/att/1.json"
+assert_contains "cmode attention flag: task dir changed after it -> cleared" "None" "$(ctpy att 'print(c.attention_flag())')"
+[[ ! -e "$CTRUN/cmode-attention-att" ]] && ok || bad "cmode attention flag: file deleted by the task-dir rule" "gone" "present"
+printf 'q\n' > "$CTRUN/cmode-attention-att"
+assert_contains "cmode attention flag: newer than the task dir -> kept" "True" "$(ctpy att 'print(c.attention_flag() is not None)')"
+ctpy att 'c.clear_attention_flag()'
+[[ ! -e "$CTRUN/cmode-attention-att" ]] && ok || bad "cmode attention flag: r clears it" "gone" "present"
+assert_contains "cmode attention flag: r is wired to the clear" "clear_attention_flag()
+        await super().action_force()" "$(cat "$HERE/cmode.py")"
+assert_contains "cmode attention flag: no session id, no flag" "None" "$(ctpy '' 'print(c.attention_flag())')"
+
 # ── claude-mode dash: monitor choice, tab env and teardown (stubs only, no real windows) ──
 CMS="$(cat "$HERE/claude-mode.sh")"
 assert_contains "claude-mode: pane passes PATH" '--env "PATH=$PATH"' "$CMS"

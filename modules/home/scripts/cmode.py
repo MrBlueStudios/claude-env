@@ -313,11 +313,45 @@ def tab_match() -> list:
     return ["--match", f"window_id:{os.environ.get('KITTY_WINDOW_ID', '')}"]
 
 
-def attention(tasks):
-    """Announce blocked tasks not announced before; returns them.
+def attention_flag():
+    """The permission-prompt flag, or None. Owner of the file: hooks.nix notify-attention.sh.
 
-    Each blocked task notifies once per session: the ids live in STATE_DIR so a restarted pane
-    does not repeat itself. In the dash the tasks tab also comes to the front.
+    Cleared when the session's task dir changed after the flag was written (Claude moved on), and
+    by `r`. Returns (path, mtime_ns, message).
+    """
+    sid = Path(os.environ.get("CMODE_SESSION_ID", "")).name
+    if not sid:
+        return None
+    flag = STATE_DIR / f"cmode-attention-{sid}"
+    try:
+        mtime = flag.stat().st_mtime_ns
+        message = flag.read_text().strip()
+    except OSError:
+        return None
+    d = session_task_dir()
+    if d is not None:
+        try:
+            newest = max(p.stat().st_mtime_ns for p in [d, *d.glob("*.json")])
+        except (OSError, ValueError):
+            newest = 0
+        if newest > mtime:
+            flag.unlink(missing_ok=True)
+            return None
+    return flag, mtime, message
+
+
+def clear_attention_flag():
+    f = attention_flag()
+    if f:
+        f[0].unlink(missing_ok=True)
+
+
+def attention(tasks):
+    """Announce blocked tasks and permission prompts not announced before; returns them.
+
+    Each item notifies once per session: the keys live in STATE_DIR so a restarted pane does not
+    repeat itself (a prompt is keyed by its flag file's mtime, so a new prompt notifies again).
+    In the dash the tasks tab also comes to the front.
     """
     sid = Path(os.environ.get("CMODE_SESSION_ID", "")).name
     if not sid:
@@ -327,8 +361,12 @@ def attention(tasks):
         seen = set(seen_f.read_text().split())
     except OSError:
         seen = set()
+    items = [t for t in tasks if t.get("status") == "blocked"]
     key = lambda t: str(t.get("id") or t["subject"])  # noqa: E731
-    new = [t for t in tasks if t.get("status") == "blocked" and key(t) not in seen]
+    flag = attention_flag()
+    if flag:
+        items.append({"id": f"prompt-{flag[1]}", "subject": flag[2] or "waiting for you"})
+    new = [t for t in items if key(t) not in seen]
     if not new:
         return []
     try:
@@ -350,18 +388,26 @@ class TasksApp(PaneApp):
     BINDINGS = PaneApp.BINDINGS + [Binding("enter", "detail", "detail", show=False)]
 
     def signature(self):
+        flag = attention_flag()
         d = session_task_dir()
         if d is None:
-            return ("none", no_tasks_msg())
+            return ("none", no_tasks_msg(), flag and flag[1])
         return (
             str(d),
             tuple(sorted((f.name, f.stat().st_mtime) for f in d.glob("*.json"))),
+            flag and flag[1],
         )
+
+    async def action_force(self) -> None:
+        clear_attention_flag()
+        await super().action_force()
 
     def build(self):
         self._tasks = load_tasks()
         attention(self._tasks)
-        alert = any(t.get("status") == "blocked" for t in self._tasks)
+        alert = any(t.get("status") == "blocked" for t in self._tasks) or bool(
+            attention_flag()
+        )
         if alert != getattr(self, "_alert", False) and in_dash():
             run(["kitten", "@", "set-tab-title"] + tab_match() + ["▲ tasks" if alert else "tasks"])
         self._alert = alert

@@ -130,6 +130,13 @@ let
         }
       ];
       Stop = [ { hooks = [ (hook "notify-done.sh") ]; } ];
+      # permission_prompt only: idle_prompt must not trigger anything. Flag file for the cmode pane.
+      Notification = [
+        {
+          matcher = "permission_prompt";
+          hooks = [ (hook "notify-attention.sh") ];
+        }
+      ];
     };
 
     # The marketplaces these come from are above; the sources themselves are written to a
