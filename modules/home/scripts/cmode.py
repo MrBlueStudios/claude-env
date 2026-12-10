@@ -577,8 +577,27 @@ class BrainApp(PaneApp):
     BINDINGS = PaneApp.BINDINGS + [
         Binding("o", "open_note", "open in obsidian", show=False),
         Binding("g", "open_graph", "graph", show=False),
+        Binding("h", "open_hud", "brain HUD window", show=False),
         Binding("s", "send_note", "send path to claude", show=False),
     ]
+
+    def action_open_hud(self) -> None:
+        """Open the Brain HUD (claude-mode hud: brain-graph data + a Firefox window)."""
+        exe = shutil.which("claude-mode")
+        if not exe:
+            self.set_head(self.TITLE_TEXT, "claude-mode not on PATH")
+            return
+        try:
+            subprocess.Popen(
+                [exe, "hud"],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            self.set_head(self.TITLE_TEXT, "opening HUD")
+        except OSError:
+            self.set_head(self.TITLE_TEXT, "could not start claude-mode")
 
     def action_send_note(self) -> None:
         """Put the highlighted note's path into Claude's prompt, for Léon to build a line around."""
@@ -1331,7 +1350,7 @@ STALL_COLOUR = {"WORKING": CYAN, "WAITING": WARN, "STALLED": ERR, "IDLE": DIM}
 TIPS = [
     "ctrl+alt+d dashboard · ctrl+alt+g roblox · ctrl+alt+n normal",
     "ctrl+alt+z maximises a pane, again restores",
-    "BRAIN: enter → guide · o obsidian · g graph · s → claude",
+    "BRAIN: enter → guide · o obsidian · g graph · h HUD window · s → claude",
     "TODO: space ticks/folds · d done · tab/g guide · s → claude",
     "ARTIFACTS: enter opens · s → claude · S other session",
 ]

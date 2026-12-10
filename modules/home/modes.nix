@@ -15,6 +15,7 @@
 #   claude-mode  layout engine (bash + kitten @)
 #   cmode        the panes themselves (one Textual app per subcommand)
 #   brain-sync   projects + their docs -> Obsidian vault, which the brain pane reads
+#   brain-graph  the vault -> graph-data.js, the data of the Brain HUD page (claude-mode hud)
 let
   # Same pattern as tools.nix: sources live in ./scripts so they are testable outside Nix.
   py =
@@ -31,6 +32,16 @@ let
   cmodeRaw = py "cmode" [ pkgs.python3Packages.textual ] ./scripts/cmode.py;
   # pyyaml reads the optional brain-map.yaml (groups, links, status per repo).
   brainSyncRaw = py "brain-sync" [ pkgs.python3Packages.pyyaml ] ./scripts/brain_sync.py;
+
+  # Standard library only. The wrapper tells it where the page and its vendored force-graph
+  # (MIT, licence text beside it) live in the store; it copies them next to graph-data.js, because
+  # the page must load that file by <script src> from the same directory (file:// blocks fetch).
+  brainGraph = pkgs.symlinkJoin {
+    name = "brain-graph";
+    paths = [ (py "brain-graph" [ ] ./scripts/brain_graph.py) ];
+    nativeBuildInputs = [ pkgs.makeWrapper ];
+    postBuild = "wrapProgram $out/bin/brain-graph --set BRAIN_HUD_ASSETS ${./scripts/hud}";
+  };
 
   # Both shell out, and a Python writer gets no PATH of its own: cmode needs curl for the
   # USD→EUR rate, git/jj for repo state and xdg-open for Obsidian; brain-sync needs git.
@@ -70,6 +81,7 @@ let
       pkgs.kitty
       pkgs.jq
       cmode
+      brainGraph
     ];
     # No errexit: the script is full of probes where a non-zero exit is a normal answer.
     bashOptions = [
@@ -85,6 +97,7 @@ lib.mkIf config.claude-env.modes.enable {
     claudeMode
     cmode
     brainSync
+    brainGraph
   ];
 
   # Keep the vault's graph current without anyone remembering to run brain-sync. It only rewrites
@@ -103,6 +116,28 @@ lib.mkIf config.claude-env.modes.enable {
       OnCalendar = "daily";
       Persistent = true; # a laptop that was asleep at midnight catches up on wake
       RandomizedDelaySec = "15m";
+    };
+    Install.WantedBy = [ "timers.target" ];
+  };
+
+  # The HUD shows "updated N s ago", so something has to keep the data fresh while it is open.
+  # Only once claude-mode hud has created the runtime directory in this boot; otherwise a no-op.
+  systemd.user.services.brain-graph = {
+    Unit = {
+      Description = "Refresh the Brain HUD data (graph-data.js)";
+      ConditionPathExists = "%t/brain-hud";
+    };
+    Service = {
+      Type = "oneshot";
+      ExecStart = "${brainGraph}/bin/brain-graph";
+      Nice = 10;
+    };
+  };
+  systemd.user.timers.brain-graph = {
+    Unit.Description = "Refresh the Brain HUD data every two minutes";
+    Timer = {
+      OnBootSec = "2min";
+      OnUnitActiveSec = "2min";
     };
     Install.WantedBy = [ "timers.target" ];
   };

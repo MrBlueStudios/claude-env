@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BRAIN HUD</title>
+<!-- Offline by construction: nothing but local files and inline code may load, nothing may connect. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src file: 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#04080b;--panel:#060c10;--line:rgba(56,232,255,.30);--cyan:#38e8ff;--text:#bfeaf2;--dim:#5d7f8a;--amber:#ffb02e;--red:#ff4d5e;
+  --mono:ui-monospace,"JetBrains Mono","DejaVu Sans Mono",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:12px/1.45 var(--mono);overflow:hidden}
+body{display:grid;grid-template-columns:260px 1fr 300px;grid-template-rows:auto 1fr auto;gap:8px;padding:8px}
+button,input{font:inherit;color:inherit}
+/* One hairline frame per panel: the outer shape is the line, ::before is the fill, 1px apart.
+   Chamfered top-left and bottom-right; the bracket pair (added by script) sits on those corners. */
+.panel{position:relative;--c:12px;background:var(--line);min-height:0;min-width:0;
+  clip-path:polygon(var(--c) 0,100% 0,100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,0 100%,0 var(--c))}
+.panel::before{content:"";position:absolute;inset:1px;background:var(--panel);
+  clip-path:polygon(calc(var(--c) - .4px) 0,100% 0,100% calc(100% - var(--c) + .4px),calc(100% - var(--c) + .4px) 100%,0 100%,0 calc(var(--c) - .4px))}
+.panel>*{position:relative}
+.br{position:absolute;width:24px;height:24px;left:0;top:0;pointer-events:none;filter:drop-shadow(0 0 2px var(--cyan))}
+.br.end{left:auto;top:auto;right:0;bottom:0;transform:rotate(180deg)}
+.br path{fill:none;stroke:var(--cyan);stroke-width:1.5}
+#top{grid-column:1/4;display:flex;align-items:center;gap:16px;padding:6px 18px}
+#top h1{margin:0;font-size:14px;letter-spacing:.3em;color:var(--cyan);font-weight:600}
+#top .sp{flex:1}
+#left,#right{overflow:auto;padding:14px 14px 18px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+h2{margin:14px 0 6px;font-size:10px;letter-spacing:.25em;font-weight:400;color:var(--dim)}
+h2:first-child{margin-top:0}
+.num{font-variant-numeric:tabular-nums}
+#stage{overflow:hidden}
+#graph{position:absolute;inset:0;z-index:1}
+#scan{position:absolute;left:0;right:0;top:0;height:1px;background:var(--cyan);box-shadow:0 0 6px var(--cyan);opacity:0;pointer-events:none;z-index:2}
+#legend{list-style:none;margin:0;padding:0}
+#legend button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;width:100%;padding:2px 4px;cursor:pointer}
+#legend button:hover,#legend button[aria-pressed=true]{background:rgba(56,232,255,.10)}
+#legend i{width:8px;height:8px;border-radius:50%;flex:none}
+#legend span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#legend em{font-style:normal;color:var(--dim)}
+#heat{height:3px;margin:8px 0 2px;background:linear-gradient(90deg,#5ff0ff,#284654)}
+#heatl{display:flex;justify-content:space-between;color:var(--dim);font-size:10px}
+#gauges{display:grid;grid-template-columns:1fr 1fr;gap:12px 8px}
+.g{position:relative;text-align:center}
+.g svg{width:56px;height:56px;transform:rotate(-90deg)}
+.g circle{fill:none;stroke-width:2}
+.g .trk{stroke:rgba(56,232,255,.14)}
+.g .arc{stroke:var(--cyan);stroke-dashoffset:var(--c);filter:drop-shadow(0 0 2px var(--cyan))}
+.g.alert .arc{stroke:var(--amber);filter:drop-shadow(0 0 2px var(--amber))}
+.g b{position:absolute;left:0;right:0;top:17px;font-weight:600;font-variant-numeric:tabular-nums}
+.g span{display:block;font-size:10px;letter-spacing:.15em;color:var(--dim)}
+.g small{display:block;font-size:10px;color:var(--dim)}
+body.booted .g .arc{stroke-dashoffset:var(--off);transition:stroke-dashoffset 1.2s ease-out}
+#card .t{font-size:14px;color:var(--cyan);word-break:break-word;margin-bottom:6px}
+#card dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:2px 10px}
+#card dt{color:var(--dim)} #card dd{margin:0;word-break:break-word}
+#card .alert{color:var(--amber)}
+.empty{color:var(--dim)}
+#bar{grid-column:1/4;display:flex;align-items:center;gap:14px;padding:6px 18px}
+#q{background:transparent;border:0;border-bottom:1px solid var(--line);outline:0;width:240px;padding:2px 4px}
+#q:focus{border-bottom-color:var(--cyan)}
+#bar button{background:transparent;border:1px solid var(--line);padding:1px 10px;cursor:pointer}
+#bar button:hover,#bar button:focus-visible{border-color:var(--cyan);outline:0}
+#msg{flex:1;text-align:right;color:var(--dim)}
+.hint{color:var(--dim)}
+.alert-text{color:var(--amber)}
+@media (prefers-reduced-motion:no-preference){
+  /* The one boot animation: panels come up in sequence, one scan line crosses the graph. */
+  .panel{animation:boot .6s ease-out both;animation-delay:calc(var(--i,0)*100ms)}
+  @keyframes boot{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  #scan{animation:sweep 1.6s ease-in-out .4s 1 both}
+  @keyframes sweep{from{top:0;opacity:1}to{top:100%;opacity:0}}
+}
+@media (max-width:900px){body{grid-template-columns:1fr;grid-template-rows:auto 60vh auto auto auto}#top,#bar{grid-column:1}html,body{overflow:auto}}
+</style>
+</head>
+<body>
+<header class="panel" id="top" style="--i:0">
+  <h1>BRAIN&middot;HUD</h1><span id="vault" class="hint"></span><span class="sp"></span><span id="ago" class="num" aria-live="off"></span>
+</header>
+<aside class="panel" id="left" style="--i:1" aria-label="Legend and vault numbers">
+  <h2>GROUPS</h2><ul id="legend"></ul>
+  <div id="heatbox" hidden><div id="heat"></div><div id="heatl"><span>today</span><span>180 d</span></div></div>
+  <h2>VAULT</h2><div id="gauges"></div>
+</aside>
+<main class="panel" id="stage" style="--i:2">
+  <div id="graph" role="img" aria-label="Force graph of the project-brain vault. Use the search box and the lists beside it to read the same data as text."></div>
+  <div id="scan" aria-hidden="true"></div>
+</main>
+<aside class="panel" id="right" style="--i:3" aria-label="Selected note">
+  <h2>TARGET</h2><div id="card" aria-live="polite"><span class="empty">hover a node</span></div>
+</aside>
+<footer class="panel" id="bar" style="--i:4">
+  <input id="q" type="search" placeholder="search ( / )" aria-label="Search notes" autocomplete="off" spellcheck="false">
+  <span id="qn" class="hint num"></span>
+  <button id="mode" type="button" aria-pressed="false">colour: recency</button>
+  <span class="hint">hover = neighbours &middot; click = open in Obsidian &middot; double-click group = zoom &middot; c = colour</span>
+  <span id="msg" role="status"></span>
+</footer>
+<noscript>This page needs JavaScript (no network, local data only).</noscript>
+<script src="force-graph.min.js"></script>
+<script src="graph-data.js"></script>
+<script>
+(function () {
+'use strict';
+const $ = (id) => document.getElementById(id);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Decorative brackets: one pair per panel, on the two chamfered corners.
+const BRACKET = '<svg class="br%S" viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 22V13.5L13.5 1.5H22"/></svg>';
+document.querySelectorAll('.panel').forEach((p) => p.insertAdjacentHTML('beforeend', BRACKET.replace('%S', '') + BRACKET.replace('%S', ' end')));
+
+let B = window.BRAIN;
+if (!B || !window.ForceGraph) {
+  $('card').textContent = 'no data: run brain-graph (or claude-mode hud) and reload';
+  return;
+}
+const PALETTE = ['#38e8ff', '#2fd9b0', '#4f8cff', '#9a7bff', '#d36bd8', '#a6e05a', '#cdb87a', '#7aa5c4', '#6fd6e8', '#8a9ba6', '#5b6b75'];
+const DAY = 864e5;
+const HEAT_DAYS = 180;
+let mode = 'heat'; // 'heat' | 'group'
+let nodes = [], links = [], adj = new Map(), gcolor = {}, anchors = {};
+let hoverNode = null, focusSet = null, searchSet = null, groupSel = null;
+let decorPhase = 0, aliveUntil = 0, paused = false, engineRunning = true, fitted = false, touched = false;
+let last = 0, acc = 0, idleTimer = 0, tickTimer = 0, loading = false;
+
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const ageDays = (n) => Math.max(0, Math.floor((Date.parse(B.generated) - Date.parse(n.updated)) / DAY));
+const ageText = (d) => (d < 1 ? 'today' : d < 60 ? d + ' d ago' : Math.round(d / 30) + ' mo ago');
+function heat(d) { // recent = bright cyan, stale = dim slate
+  const t = clamp(d / HEAT_DAYS, 0, 1), m = (a, b) => Math.round(a + (b - a) * t);
+  return 'rgb(' + m(95, 40) + ',' + m(240, 70) + ',' + m(255, 85) + ')';
+}
+
+function prepare(data, old) {
+  B = data;
+  const prev = new Map((old || []).map((n) => [n.id, n]));
+  nodes = B.nodes.map((n) => {
+    const o = prev.get(n.id) || {};
+    return Object.assign(n, { x: o.x, y: o.y, vx: o.vx, vy: o.vy,
+      age: ageDays(n), r: n.kind === 'cluster' ? 10 : clamp(2.2 + Math.sqrt(n.degree) * 1.5, 2.2, 14) });
+  });
+  links = B.links.map((l) => ({ source: l.source, target: l.target }));
+  adj = new Map(nodes.map((n) => [n.id, new Set()]));
+  links.forEach((l) => { adj.get(l.source).add(l.target); adj.get(l.target).add(l.source); });
+  B.groups.forEach((g, i) => { gcolor[g.name] = PALETTE[i % PALETTE.length]; });
+  B.groups.forEach((g, i) => {
+    const a = (i / B.groups.length) * Math.PI * 2;
+    anchors[g.name] = { x: Math.cos(a) * 170, y: Math.sin(a) * 170 };
+  });
+}
+
+const colorOf = (n) => (mode === 'heat' ? heat(n.age) : gcolor[n.group] || '#8a9ba6');
+const isDim = (n) => focusSet !== null && !focusSet.has(n.id);
+
+function computeFocus() {
+  if (hoverNode) focusSet = new Set([hoverNode.id, ...adj.get(hoverNode.id)]);
+  else if (searchSet) focusSet = searchSet;
+  else if (groupSel) focusSet = new Set(nodes.filter((n) => n.group === groupSel).map((n) => n.id));
+  else focusSet = null;
+}
+
+function drawNode(n, ctx, k) {
+  const dim = isDim(n), c = colorOf(n);
+  ctx.globalAlpha = dim ? 0.1 : 1;
+  ctx.beginPath();
+  if (n.kind === 'cluster') {
+    for (let i = 0; i < 6; i++) ctx.lineTo(n.x + n.r * Math.cos(i * Math.PI / 3), n.y + n.r * Math.sin(i * Math.PI / 3));
+    ctx.closePath();
+  } else ctx.arc(n.x, n.y, n.r, 0, 6.2832);
+  ctx.fillStyle = c;
+  ctx.fill();
+  const lit = (hoverNode && hoverNode.id === n.id) || (searchSet && searchSet.has(n.id));
+  if (!dim && (lit || n.status === 'blocked' || n.kind === 'group')) {
+    ctx.lineWidth = 1 / k;
+    ctx.strokeStyle = n.status === 'blocked' ? '#ffb02e' : '#e8fcff';
+    ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 2 + (lit ? 1 : 0), 0, 6.2832); ctx.stroke();
+  }
+  if (!dim && decorPhase && n.age <= B.fresh_days && n.kind !== 'cluster') { // pulse: edited in the last two weeks
+    ctx.globalAlpha = 1 - decorPhase;
+    ctx.lineWidth = 1 / k;
+    ctx.strokeStyle = '#38e8ff';
+    ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 2 + decorPhase * 6, 0, 6.2832); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  if (!dim && (lit || n.kind === 'group' || n.kind === 'cluster' || (k > 2.2 && n.degree >= 8) || k > 5)) {
+    ctx.font = (lit ? 11 : 9) / Math.min(k, 3) + 'px ' + getComputedStyle(document.body).fontFamily;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.fillStyle = lit ? '#ffffff' : '#9fd8e4';
+    ctx.fillText(n.kind === 'cluster' ? n.title + ' x' + n.count : n.title, n.x, n.y + n.r + 3);
+  }
+  ctx.globalAlpha = 1;
+}
+
+const linkColor = (l) => !focusSet ? 'rgba(80,210,230,.20)'
+  : focusSet.has(l.source.id) && focusSet.has(l.target.id) ? 'rgba(120,240,255,.65)' : 'rgba(80,210,230,.03)';
+
+// Pull every node gently toward its group's anchor so the vault's groups read as clusters.
+function groupForce(alpha) {
+  nodes.forEach((n) => { const a = anchors[n.group]; if (a && n.x !== undefined) { n.vx += (a.x - n.x) * 0.04 * alpha; n.vy += (a.y - n.y) * 0.04 * alpha; } });
+}
+groupForce.initialize = () => {};
+
+// --- the one loop: force-graph's own requestAnimationFrame cycle ----------------------------
+// Everything decorative rides on its frame callback; nothing here schedules a frame. The cycle is
+// cancelled (pauseAnimation) when the tab is hidden or when the layout has settled and nobody is
+// touching the page, and woken by input. Reduced motion: layout is computed up front, one still
+// frame is drawn, no pulses; the cycle only runs while the pointer is used.
+const Graph = new ForceGraph($('graph'))
+  .backgroundColor('rgba(0,0,0,0)')
+  .nodeId('id').nodeLabel(() => '')
+  .nodeCanvasObjectMode(() => 'replace').nodeCanvasObject(drawNode)
+  .nodePointerAreaPaint((n, color, ctx) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 3, 0, 6.2832); ctx.fill(); })
+  .linkColor(linkColor).linkWidth(0.6)
+  .d3AlphaDecay(0.03).d3VelocityDecay(0.4)
+  .warmupTicks(reduced ? 300 : 60).cooldownTicks(reduced ? 0 : Infinity).cooldownTime(7000)
+  .autoPauseRedraw(true)
+  .onNodeHover(onHover).onNodeClick(onClick)
+  .onEngineTick(() => { if (!fitted) { fitted = true; Graph.zoomToFit(0, 50); } })
+  .onEngineStop(() => { engineRunning = false; if (!touched) Graph.zoomToFit(reduced ? 0 : 500, 50); scheduleIdle(); })
+  .onRenderFramePost(() => {
+    const now = performance.now();
+    if (!last) last = now;
+    acc += now - last; last = now;
+    if (!reduced && now < aliveUntil && acc >= 33) { // ~30 fps for decoration, however fast frames come
+      acc %= 33; decorPhase = (now % 1400) / 1400; redraw();
+    } else if (now >= aliveUntil) decorPhase = 0;
+  });
+Graph.d3Force('group', groupForce);
+Graph.d3Force('charge').strength(-26);
+Graph.d3Force('link').distance(24);
+$('graph').querySelector('canvas').setAttribute('aria-hidden', 'true');
+
+function redraw() { Graph.nodeRelSize(Graph.nodeRelSize()); } // setter flags needsRedraw while auto-pausing
+function wake(ms) {
+  aliveUntil = Math.max(aliveUntil, performance.now() + (ms || 3000));
+  if (paused && !document.hidden) { paused = false; last = 0; Graph.resumeAnimation(); }
+  redraw(); scheduleIdle();
+}
+function scheduleIdle() { clearTimeout(idleTimer); idleTimer = setTimeout(maybeSleep, 1200); }
+function maybeSleep() {
+  if (engineRunning || performance.now() < aliveUntil) return scheduleIdle();
+  paused = true; Graph.pauseAnimation();
+}
+
+// --- panels -------------------------------------------------------------------------------
+function renderLegend() {
+  const ul = $('legend'); ul.replaceChildren();
+  B.groups.forEach((g) => {
+    const b = el('button', { type: 'button', title: 'highlight ' + g.name }, el('i'), el('span', { textContent: g.name }), el('em', { className: 'num', textContent: g.count }));
+    b.firstChild.style.background = gcolor[g.name];
+    b.setAttribute('aria-pressed', String(groupSel === g.name));
+    b.onclick = () => { groupSel = groupSel === g.name ? null : g.name; renderLegend(); computeFocus(); wake(); };
+    ul.append(el('li', {}, b));
+  });
+  $('heatbox').hidden = mode !== 'heat';
+}
+
+function gauge(label, value, frac, caption, alert) {
+  const C = 2 * Math.PI * 22, f = clamp(frac, 0, 1);
+  return '<div class="g' + (alert ? ' alert' : '') + '"><svg viewBox="0 0 56 56" aria-hidden="true"><circle class="trk" cx="28" cy="28" r="22"/>' +
+    '<circle class="arc" cx="28" cy="28" r="22" stroke-dasharray="' + C.toFixed(1) + '" style="--c:' + C.toFixed(1) + ';--off:' + (C * (1 - f)).toFixed(1) + '"/></svg>' +
+    '<b>' + value + '</b><span>' + label + '</span><small>' + caption + '</small></div>';
+}
+function renderGauges() {
+  const s = B.stats, ratio = (a, b) => (b ? a / b : 0);
+  $('gauges').innerHTML =
+    gauge('NOTES', s.notes, ratio(s.notes - s.orphans, s.notes), 'ring: linked') +
+    gauge('PROJECTS', s.projects, ratio(s.fresh_projects, s.projects), 'ring: edited ' + B.fresh_days + ' d') +
+    gauge('OPEN LINKS', s.unresolved, ratio(s.unresolved, s.links + s.unresolved), 'ring: no target', ratio(s.unresolved, s.links + s.unresolved) > 0.15) +
+    gauge('STALE', s.stale, ratio(s.stale, s.notes), 'ring: > ' + B.stale_days + ' d', ratio(s.stale, s.notes) > 0.5);
+}
+
+function showCard(n) {
+  const c = $('card'); c.replaceChildren();
+  if (!n) { c.append(el('span', { className: 'empty', textContent: 'hover a node' })); return; }
+  const rows = n.kind === 'cluster'
+    ? [['notes', n.count], ['links', n.degree], ['updated', ageText(n.age) + ' (newest)']]
+    : [['project', n.project || '-'], ['status', n.status || '-'], ['updated', ageText(n.age) + ' (' + n.updated + ')'], ['links', n.degree], ['folder', n.path.split('/').length > 1 ? n.path.split('/')[0] : '(root)'], ['group', n.group]];
+  const dl = el('dl');
+  rows.forEach(([k, v]) => { const dd = el('dd', { textContent: String(v) }); if (k === 'status' && v === 'blocked') dd.className = 'alert'; dl.append(el('dt', { textContent: k }), dd); });
+  c.append(el('div', { className: 't', textContent: n.title }), dl);
+}
+
+function tickAgo() {
+  const s = Math.max(0, Math.round((Date.now() - Date.parse(B.generated)) / 1000));
+  const t = s < 90 ? s + ' s' : s < 5400 ? Math.round(s / 60) + ' min' : Math.round(s / 3600) + ' h';
+  $('ago').textContent = 'updated ' + t + ' ago';
+  $('ago').className = 'num' + (s > 900 ? ' alert-text' : ''); // data older than 15 min is an alert
+}
+
+// --- interaction --------------------------------------------------------------------------
+function onHover(n) { hoverNode = n || null; showCard(hoverNode); computeFocus(); wake(1500); }
+let pending = null, lastClick = { id: null, t: 0 };
+const noteUrl = (path) => 'obsidian://open?vault=' + encodeURIComponent(B.vault.name) + '&file=' + encodeURIComponent(path.replace(/\.md$/, ''));
+function say(t) { $('msg').textContent = t; }
+function openNote(path, title) {
+  if (!B.vault.registered) return say('vault not registered with Obsidian: run brain-sync');
+  say('opening in Obsidian: ' + title);
+  location.href = noteUrl(path);
+}
+function onClick(n) {
+  const now = performance.now(), dbl = lastClick.id === n.id && now - lastClick.t < 350;
+  lastClick = { id: n.id, t: now };
+  const big = n.kind === 'group' || n.kind === 'cluster';
+  if (dbl && big) { clearTimeout(pending); return zoomTo(n); }
+  if (n.kind === 'cluster') return;
+  if (big) { clearTimeout(pending); pending = setTimeout(() => openNote(n.path, n.title), 350); } // a second click may follow
+  else openNote(n.path, n.title);
+}
+function zoomTo(n) {
+  touched = true; wake(1500);
+  const ids = new Set([n.id, ...adj.get(n.id)]);
+  Graph.zoomToFit(600, 60, (m) => ids.has(m.id));
+}
+
+$('q').addEventListener('input', () => {
+  const q = $('q').value.trim().toLowerCase();
+  searchSet = q ? new Set(nodes.filter((n) => (n.title + ' ' + n.project + ' ' + n.path + ' ' + n.group).toLowerCase().includes(q)).map((n) => n.id)) : null;
+  $('qn').textContent = q ? searchSet.size + ' match' + (searchSet.size === 1 ? '' : 'es') : '';
+  computeFocus(); wake();
+});
+$('q').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && searchSet && searchSet.size) { touched = true; Graph.zoomToFit(500, 80, (n) => searchSet.has(n.id)); wake(1500); }
+  if (e.key === 'Escape') { $('q').value = ''; $('q').dispatchEvent(new Event('input')); $('q').blur(); }
+});
+function toggleMode() {
+  mode = mode === 'heat' ? 'group' : 'heat';
+  $('mode').textContent = 'colour: ' + (mode === 'heat' ? 'recency' : 'group');
+  $('mode').setAttribute('aria-pressed', String(mode === 'group'));
+  $('heatbox').hidden = mode !== 'heat';
+  wake();
+}
+$('mode').onclick = toggleMode;
+addEventListener('keydown', (e) => {
+  if (e.target === $('q') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === '/') { e.preventDefault(); $('q').focus(); }
+  if (e.key === 'c') toggleMode();
+});
+['pointermove', 'pointerdown', 'wheel'].forEach((t) => $('stage').addEventListener(t, () => { if (t !== 'pointermove') touched = true; wake(1200); }, { passive: true }));
+new ResizeObserver(() => { const r = $('stage').getBoundingClientRect(); Graph.width(r.width).height(r.height); wake(800); }).observe($('stage'));
+
+// --- data refresh: re-read graph-data.js by script tag (fetch is blocked on file://) -------------
+function refresh() {
+  if (loading || document.hidden) return;
+  loading = true;
+  const s = document.createElement('script');
+  s.src = 'graph-data.js?t=' + Date.now();
+  const done = () => { loading = false; s.remove(); };
+  s.onerror = done;
+  s.onload = () => {
+    const fresh = window.BRAIN;
+    done();
+    if (!fresh || fresh.generated === B.generated) return;
+    prepare(fresh, nodes);
+    Graph.graphData({ nodes, links }); engineRunning = true;
+    renderLegend(); renderGauges(); computeFocus(); wake(2500);
+  };
+  document.head.append(s);
+}
+let n30 = 0;
+function startTick() { clearInterval(tickTimer); tickAgo(); tickTimer = setInterval(() => { tickAgo(); if (++n30 % 30 === 0) refresh(); }, 1000); }
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { clearInterval(tickTimer); clearTimeout(idleTimer); clearTimeout(pending); paused = true; Graph.pauseAnimation(); }
+  else { last = 0; acc = 0; startTick(); refresh(); wake(2000); } // reset the frame timestamp: no huge first delta
+});
+
+// --- go -----------------------------------------------------------------------------------
+prepare(B);
+$('vault').textContent = B.vault.name + (B.vault.registered ? '' : ' (not registered in Obsidian)');
+Graph.graphData({ nodes, links });
+renderLegend(); renderGauges(); showCard(null);
+setTimeout(() => document.body.classList.add('booted'), 50); // starts the gauge fill transition
+if (document.hidden) { paused = true; Graph.pauseAnimation(); } else { aliveUntil = performance.now() + 5000; scheduleIdle(); startTick(); }
+})();
+</script>
+</body>
+</html>

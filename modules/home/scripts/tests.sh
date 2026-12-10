@@ -695,7 +695,7 @@ printf '{"id":"1","subject":"newer task","status":"pending"}' > "$CT/.claude/tas
 # ctpy SESSION_ID 'python': import cmode with textual stubbed, as session SESSION_ID, run the snippet.
 # XDG_RUNTIME_DIR holds the global state files (council, selection) the panes must scope.
 CTRUN="$CT/run"; mkdir -p "$CTRUN"
-ctpy() { PYTHONDONTWRITEBYTECODE=1 HOME="$CT" XDG_RUNTIME_DIR="$CTRUN" CMODE_SESSION_ID="$1" CMODE_CLAUDE_WIN="${CT_WIN:-7}" python3 -I - "$HERE" "$2" <<'PY' 2>&1
+ctpy() { PYTHONDONTWRITEBYTECODE=1 HOME="$CT" XDG_RUNTIME_DIR="$CTRUN" CMODE_SESSION_ID="$1" CMODE_CLAUDE_WIN="${CT_WIN:-7}" python3 -B -I - "$HERE" "$2" <<'PY' 2>&1
 import sys, types, importlib.util
 class _M(types.ModuleType):
     def __getattr__(self, n): return type(n, (), {"__init__": lambda s, *a, **k: None})
@@ -1267,6 +1267,178 @@ print(head, len(w))")"
 assert_contains "cmode sites: footer says what the checks cannot do" "cannot alert when the laptop is off; visits need a Cloudflare read-only token (not set up)" "$(ctpy x 'print(c.SITES_NOTE)')"
 assert_contains "cmode sites: registered as a pane" "True" "$(ctpy x 'print(c.APPS["sites"] is c.SitesApp)')"
 assert_contains "claude-mode: dash has a sites tab" "for label in todo brain status artifacts sites; do" "$CMS"
+
+# ── brain-graph: vault -> graph-data.js (Brain HUD data) ─────────────────────
+# Interface: reads the vault described in ~/project-brain/CLAUDE.md (frontmatter type/project/group/
+# status/updated, [[wikilinks]], markdown links; Keep/ and dot-folders never read) and writes the
+# `window.BRAIN` object that hud/brain-hud.html loads. These tests break if either side changes.
+BG="$TMP/bg"; BGV="$BG/vault"; mkdir -p "$BGV"/{Groups,Projects/proj-a,Guides,Keep,.obsidian} "$BG/cfg/obsidian"
+printf -- '---\ntype: index\n---\n# Project brain\n\n[[Alpha (group)|Alpha]] [[Parked (group)]]\n' > "$BGV/Index.md"
+printf -- '---\ntype: group\n---\n# Alpha\n\n- [[proj-a|Proj A]]\n' > "$BGV/Groups/Alpha (group).md"
+printf -- '---\ntype: group\n---\n# Parked\n\n- [[proj-b]]\n' > "$BGV/Groups/Parked (group).md"
+cat > "$BGV/Projects/proj-a.md" <<'MD'
+---
+type: project
+name: "Proj \"A\" é</script>"
+aliases:
+  - Proj A
+group: Alpha
+status: blocked
+---
+
+# Proj A
+
+- **last commit** 2026-12-01 fix thing
+- **group** [[Alpha (group)|Alpha]]
+
+- [[Projects/proj-a/README|README]]
+- [[Guides/g1|g1]]
+MD
+cat > "$BGV/Projects/proj-a/README.md" <<'MD'
+---
+project: "[[proj-a]]"
+source: /nonexistent/README.md
+---
+
+> part of [[proj-a]]
+
+[back](../proj-a.md) and [[missing note]] and [web](https://example.com/a.md)
+
+```text
+[[nofm]]
+```
+inline `[[nofm]]` code
+MD
+printf -- '---\ntype: project\nname: proj-b\ngroup: Parked\nstatus: active\n---\n- **last commit** 2026-06-01 old\n[[Parked (group)]]\n' > "$BGV/Projects/proj-b.md"
+printf -- '---\ntype: guide\nproject: proj-a\nupdated: "2026-11-28"\n---\n# G1\n[[proj-a]]\n' > "$BGV/Guides/g1.md"
+printf -- '---\ntype: guide\nupdated: "2026-11-27"\n---\n# G2\n[[g3]]\n' > "$BGV/Guides/g2.md"
+printf -- '---\ntype: guide\nupdated: "2026-12-05"\n---\n# G3\n' > "$BGV/Guides/g3.md"
+printf 'no frontmatter, links [[Proj A]] and [[proj-b]]\n' > "$BGV/nofm.md"
+printf 'nothing links here and it links nowhere\n' > "$BGV/loose.md"
+printf '[see](Projects/proj-b.md)\n' > "$BGV/mdonly.md"
+printf '[[proj-a]] secret-token-xyz\n' > "$BGV/Keep/secret.md"
+printf '[[proj-a]]\n' > "$BGV/.obsidian/x.md"
+find "$BGV" -type f -exec touch -d '2026-12-09 12:00' {} +
+touch -d '2026-01-02 12:00' "$BGV/nofm.md"; touch -d '2026-11-01 12:00' "$BGV/Projects/proj-a/README.md"
+before="$(find "$BGV" -printf '%p %T@ %s\n' | sort | md5sum)"
+bg() { HOME="$BG" XDG_CONFIG_HOME="$BG/cfg" python3 -B -I "$HERE/brain_graph.py" "$@" 2>&1; }
+BGO="$BG/out"
+out="$(bg --vault "$BGV" --out "$BGO" --now 2026-12-10)"; rc=$?
+assert_rc       "brain-graph: runs on the fixture vault" 0 "$rc"
+assert_contains "brain-graph: prints the page URL" "file://$BGO/brain-hud.html" "$out"
+for f in brain-hud.html force-graph.min.js LICENSE THIRD-PARTY.md graph-data.js; do
+  [[ -s "$BGO/$f" ]] && ok || bad "brain-graph: $f next to the page" "present" "missing"
+done
+[[ "$before" == "$(find "$BGV" -printf '%p %T@ %s\n' | sort | md5sum)" ]] && ok || bad "brain-graph: the vault is read-only" "unchanged" "changed"
+bgj() { sed '1s/^window.BRAIN = //;s/;$//' "$BGO/graph-data.js" | jq -r "$1"; }
+assert_contains "brain-graph: starts with window.BRAIN" "window.BRAIN = {" "$(head -c 20 "$BGO/graph-data.js")"
+assert_rc       "brain-graph: no raw </script> in the file" 0 "$(grep -c '</script>' "$BGO/graph-data.js")"
+assert_contains "brain-graph: < is escaped" '\u003c/script>' "$(cat "$BGO/graph-data.js")"
+assert_rc       "brain-graph: ASCII only (unicode escaped)" 0 "$(LC_ALL=C grep -cP '[^\x00-\x7F]' "$BGO/graph-data.js")"
+if command -v node >/dev/null; then
+  nodej() { node -e 'const vm=require("vm"),fs=require("fs"),w={};vm.runInNewContext(fs.readFileSync(process.argv[1],"utf8"),{window:w});console.log('"$1"')' "$BGO/graph-data.js"; }
+  assert_contains "brain-graph: valid JS, quotes/unicode/</script> survive in a title" 'Proj "A" é</script>' "$(nodej 'w.BRAIN.nodes.find(n=>n.id==="Projects/proj-a").title')"
+else ok; fi
+assert_contains "brain-graph: Guides collapse into one cluster node" "1 3 Guides" "$(bgj '[[.nodes[]|select(.kind=="cluster")] | length, (.[0].count), (.[0].title)] | join(" ")')"
+assert_contains "brain-graph: no guide stays a node of its own" "0" "$(bgj '[.nodes[]|select(.path|startswith("Guides/"))]|length')"
+assert_contains "brain-graph: Keep/ is never read" "0" "$(grep -c 'secret' "$BGO/graph-data.js")"
+assert_contains "brain-graph: Keep/ and dot-folders are not notes" "12" "$(bgj '.stats.notes')"
+assert_contains "brain-graph: orphans are left out but counted" "1 9" "$(bgj '[.stats.orphans, (.nodes|length)]|join(" ")')"
+assert_contains "brain-graph: link counts" "13" "$(bgj '.links|length')"
+assert_contains "brain-graph: unresolved wikilink counted, code and urls ignored" "1" "$(bgj '.stats.unresolved')"
+assert_contains "brain-graph: link inside a code fence is not an edge" "0" "$(bgj '[.links[]|select(.source=="Projects/proj-a/README" and .target=="nofm")]|length')"
+assert_contains "brain-graph: alias and markdown links resolve" "1 1" "$(bgj '[([.links[]|select(.source=="nofm" and .target=="Projects/proj-a")]|length), ([.links[]|select(.source=="mdonly" and .target=="Projects/proj-b")]|length)]|join(" ")')"
+assert_contains "brain-graph: degree counts neighbours" "4" "$(bgj '.nodes[]|select(.id=="Projects/proj-a")|.degree')"
+assert_contains "brain-graph: project keeps group/status/kind" "Alpha blocked project" "$(bgj '.nodes[]|select(.id=="Projects/proj-a")|[.group,.status,.kind]|join(" ")')"
+assert_contains "brain-graph: updated from the last-commit line" "2026-12-01" "$(bgj '.nodes[]|select(.id=="Projects/proj-a")|.updated')"
+assert_contains "brain-graph: mirrored doc follows its project's group" "Alpha proj-a doc 2026-11-01" "$(bgj '.nodes[]|select(.id=="Projects/proj-a/README")|[.group,.project,.kind,.updated]|join(" ")')"
+assert_contains "brain-graph: missing frontmatter -> stem title, Other, mtime day" "nofm Other note 2026-01-02" "$(bgj '.nodes[]|select(.id=="nofm")|[.title,.group,.kind,.updated]|join(" ")')"
+assert_contains "brain-graph: cluster dated by its newest guide" "2026-12-05" "$(bgj '.nodes[]|select(.kind=="cluster")|.updated')"
+assert_contains "brain-graph: groups from Groups/, Other and Guides last, with counts" "Alpha:3 Parked:2 Other:4 Guides:3" "$(bgj '[.groups[]|"\(.name):\(.count)"]|join(" ")')"
+assert_contains "brain-graph: stale and fresh numbers" "2 1 2" "$(bgj '[.stats.stale,.stats.fresh_projects,.stats.projects]|join(" ")')"
+assert_contains "brain-graph: not registered in Obsidian -> flagged" "project-brain false" "$(mkdir -p "$BG/pb" && cp -r "$BGV/." "$BG/pb/" && bg --vault "$BG/pb" --out "$BG/out-pb" --now 2026-12-10 >/dev/null; sed '1s/^window.BRAIN = //;s/;$//' "$BG/out-pb/graph-data.js" | jq -r '.vault|"\(.name|sub("^pb$";"project-brain")) \(.registered)"')"
+printf '{"vaults":{"a1":{"path":"%s"}}}' "$BGV" > "$BG/cfg/obsidian/obsidian.json"
+bg --vault "$BGV" --out "$BGO" --now 2026-12-10 >/dev/null
+assert_contains "brain-graph: registered vault carries the name for obsidian://" "vault true" "$(bgj '.vault|"\(.name) \(.registered)"')"
+cp "$BGO/graph-data.js" "$BG/first.js"; bg --vault "$BGV" --out "$BGO" --now 2026-12-10 >/dev/null
+cmp -s "$BG/first.js" "$BGO/graph-data.js" && ok || bad "brain-graph: output is deterministic" "identical" "differs"
+out="$(bg --vault "$BG/nope" --out "$BG/o2")"; rc=$?
+assert_rc       "brain-graph: missing vault is an error" 2 "$rc"
+assert_contains "brain-graph: missing vault says brain-sync" "brain-sync" "$out"
+
+# The page itself: its rules are checked as text, because nothing here may run a real browser.
+HUD="$(cat "$HERE/hud/brain-hud.html")"
+assert_rc       "hud page: no http(s) URL anywhere" 0 "$(grep -cE 'https?://' "$HERE/hud/brain-hud.html")"
+assert_rc       "hud page: no fetch/XHR (file:// blocks them)" 0 "$(grep -cE 'fetch\(|XMLHttpRequest' "$HERE/hud/brain-hud.html")"
+assert_contains "hud page: CSP forbids connections" "connect-src 'none'" "$HUD"
+assert_contains "hud page: data by <script src>" '<script src="graph-data.js">' "$HUD"
+assert_contains "hud page: vendored force-graph, local" '<script src="force-graph.min.js">' "$HUD"
+assert_rc       "hud page: no requestAnimationFrame of its own (force-graph's is the one loop)" 0 "$(grep -c 'requestAnimationFrame(' "$HERE/hud/brain-hud.html")"
+assert_contains "hud page: pauses the loop when hidden" "document.hidden" "$HUD"
+assert_contains "hud page: stops the loop when idle" "Graph.pauseAnimation()" "$HUD"
+assert_contains "hud page: reduced motion honoured" "prefers-reduced-motion" "$HUD"
+assert_contains "hud page: obsidian link format" "'obsidian://open?vault=' + encodeURIComponent(B.vault.name) + '&file=' + encodeURIComponent(path.replace(/\\.md\$/, ''))" "$HUD"
+assert_contains "hud page: boot animation plays once" ".4s 1 both" "$HUD"
+assert_contains "hud vendor: force-graph licence is MIT" "MIT License" "$(head -1 "$HERE/hud/LICENSE")"
+assert_contains "hud vendor: third-party licences listed" "ISC (Mike Bostock)" "$(cat "$HERE/hud/THIRD-PARTY.md")"
+if command -v node >/dev/null; then
+  assert_rc "hud page: inline script parses" 0 "$(node -e 'const fs=require("fs");const h=fs.readFileSync(process.argv[1],"utf8");const m=[...h.matchAll(/<script>([\s\S]*?)<\/script>/g)];new (require("vm").Script)(m[0][1]);' "$HERE/hud/brain-hud.html" >/dev/null 2>&1; echo $?)"
+else ok; fi
+
+# ── claude-mode hud (stubs only: no real window, browser or Kitty) ──
+printf '#!/usr/bin/env bash\necho "brain-graph" >> "$DASH_LOG"\n[ -n "${BG_FAIL:-}" ] && exit 1\necho file:///run/brain-hud/brain-hud.html\n' > "$DB/bin/brain-graph"
+# Firefox stub: logs argv, and "maps" the HUD window the way Hyprland would once Firefox shows it.
+printf '#!/usr/bin/env bash\necho "firefox $*" >> "$DASH_LOG"\ncp "$DASH_CLIENTS_HUD" "$DASH_CLIENTS"\n' > "$DB/bin/firefox"
+chmod +x "$DB/bin/brain-graph" "$DB/bin/firefox"
+printf '[{"pid":42,"class":"kitty","monitor":1,"focusHistoryID":0},{"pid":9,"class":"firefox","title":"Work Desk — Mozilla Firefox","address":"0xff1","monitor":0,"focusHistoryID":3}]' > "$DB/clients-nohud.json"
+printf '[{"pid":42,"class":"kitty","monitor":1,"focusHistoryID":1},{"pid":9,"class":"firefox","title":"Work Desk — Mozilla Firefox","address":"0xff1","monitor":0,"focusHistoryID":3},{"pid":9,"class":"cmode-hud","title":"BRAIN HUD — Mozilla Firefox","address":"0xhud","monitor":1,"focusHistoryID":0}]' > "$DB/clients-hud.json"
+printf '[{"pid":42,"class":"kitty","monitor":1,"focusHistoryID":1},{"pid":9,"class":"firefox","title":"Work Desk — Mozilla Firefox","address":"0xff1","monitor":0,"focusHistoryID":3},{"pid":9,"class":"firefox","title":"BRAIN HUD — Mozilla Firefox","address":"0xtitle","monitor":1,"focusHistoryID":0}]' > "$DB/clients-hudtitle.json"
+hudrun() { # $1 = clients before launch, $2 = clients Firefox "creates"; rest = claude-mode args; kitty vars as for a pane
+  local before="$1" after="$2"; shift 2
+  : > "$DB/log"; cp "$DB/$before" "$DB/clients.json"
+  env -i PATH="$DB/bin:$PATH" HOME="$DB/run" XDG_RUNTIME_DIR="$DB/run" KITTY_WINDOW_ID=1 KITTY_LISTEN_ON=x KITTY_PID=42 \
+    DASH_LOG="$DB/log" DASH_LS="$DB/ls0.json" DASH_N="$DB/n" ${HUD_NOKITTY:+-u KITTY_PID} \
+    DASH_CLIENTS="$DB/clients.json" DASH_CLIENTS_HUD="$DB/$after" DASH_MONITORS="$DB/monitors.json" BG_FAIL="${BG_FAIL:-}" bash "$HERE/claude-mode.sh" "$@" 2>&1
+}
+rm -f "$DB/run/claude-mode-42.hud"
+out="$(hudrun clients-nohud.json clients-hud.json hud)"; rc=$?; LOG="$(cat "$DB/log")"
+assert_rc       "hud: opens" 0 "$rc"
+assert_contains "hud: regenerates the data first" "brain-graph" "$LOG"
+assert_contains "hud: firefox gets class, name and the page in a new window" "firefox --class cmode-hud --name cmode-hud --new-window file:///run/brain-hud/brain-hud.html" "$LOG"
+assert_contains "hud: sent to the monitor the chat is not on" "hyprctl dispatch movetoworkspacesilent 2,address:0xhud" "$LOG"
+assert_contains "hud: address recorded for normal" "0xhud" "$(cat "$DB/run/claude-mode-42.hud")"
+out="$(hudrun clients-hud.json clients-hud.json hud)"; LOG="$(cat "$DB/log")"
+assert_lacks    "hud: second call opens no second window" "firefox" "$LOG"
+assert_contains "hud: second call refreshes the data" "brain-graph" "$LOG"
+assert_contains "hud: second call focuses it" "hyprctl dispatch focuswindow address:0xhud" "$LOG"
+hudrun clients-nohud.json clients-hudtitle.json hud >/dev/null; LOG="$(cat "$DB/log")"
+assert_contains "hud: found by title when Firefox ignores --class" "movetoworkspacesilent 2,address:0xtitle" "$LOG"
+assert_lacks    "hud: other Firefox windows are left alone" "0xff1" "$LOG"
+hudrun clients-hudtitle.json clients-hudtitle.json hud >/dev/null; LOG="$(cat "$DB/log")"
+assert_contains "hud: title match makes it idempotent too" "focuswindow address:0xtitle" "$LOG"
+assert_lacks    "hud: no new window when the title matches" "firefox" "$LOG"
+out="$(BG_FAIL=1 hudrun clients-nohud.json clients-hud.json hud)"; rc=$?
+assert_rc       "hud: a failing brain-graph is an error" 1 "$rc"
+assert_contains "hud: failure points at brain-sync" "brain-sync" "$out"
+assert_lacks    "hud: no window opened after a failure" "firefox" "$(cat "$DB/log")"
+# normal closes the HUD (only the recorded, still-live HUD window) and never the chat.
+printf '0xhud\n' > "$DB/run/claude-mode-42.hud"
+hudrun clients-hud.json clients-hud.json normal >/dev/null; LOG="$(cat "$DB/log")"
+assert_contains "normal: closes the HUD window" "hyprctl dispatch closewindow address:0xhud" "$LOG"
+assert_lacks    "normal: leaves other Firefox windows" "0xff1" "$LOG"
+[[ ! -e "$DB/run/claude-mode-42.hud" ]] && ok || bad "normal: HUD state file removed" "gone" "present"
+printf '0xgone\n' > "$DB/run/claude-mode-42.hud"
+hudrun clients-hud.json clients-hud.json normal >/dev/null
+assert_lacks    "normal: a recorded address that is no longer the HUD is not closed" "closewindow" "$(cat "$DB/log")"
+hudrun clients-hud.json clients-hud.json normal >/dev/null
+assert_lacks    "normal: no HUD recorded -> nothing closed" "closewindow" "$(cat "$DB/log")"
+# BRAIN pane key: h runs `claude-mode hud` detached; without claude-mode it says so.
+assert_contains "cmode brain: h key bound" 'Binding("h", "open_hud"' "$(cat "$HERE/cmode.py")"
+printf '#!/usr/bin/env bash\n:\n' > "$DB/bin/claude-mode"; chmod +x "$DB/bin/claude-mode"
+HP='calls=[]; heads=[]; c.subprocess.Popen = lambda *a, **k: calls.append(a[0]); app = c.BrainApp.__new__(c.BrainApp); app.set_head = lambda *a: heads.append(a[1]); app.action_open_hud(); print(calls, heads)'
+assert_contains "cmode brain: h runs claude-mode hud" "[['$DB/bin/claude-mode', 'hud']] ['opening HUD']" "$(PATH="$DB/bin:$PATH" ctpy s "$HP")"
+rm "$DB/bin/claude-mode"
+assert_contains "cmode brain: h without claude-mode says so" "[] ['claude-mode not on PATH']" "$(ctpy s "c.shutil.which = lambda n: None; $HP")"
 
 printf 'claude helper script tests: %d passed, %d failed\n' "$pass" "$fail"
 [[ "$fail" -eq 0 ]]

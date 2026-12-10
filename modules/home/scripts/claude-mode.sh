@@ -10,11 +10,20 @@
 # Pop-out dashboard: `dash` opens ONE separate Kitty OS window (class cmode-dash) holding one tab
 # per pane (tasks, todo, brain, status, artifacts, sites), on the monitor the chat is not on (Hyprland); Kitty's tab
 # bar is the strip. `dock` swaps it for the slim task strip beside the chat, `undock` swaps back.
-# Usage: claude-mode <mode>|dash|dock|undock|status|panes
+# `hud` opens the Brain HUD (one offline page from brain-graph) in its own Firefox window on the
+# same other monitor; `normal` closes it again. It is independent of the Kitty windows above.
+# Usage: claude-mode <mode>|dash|dock|undock|hud|status|panes
 
-MODES="normal dashboard rapid council roblox dash dock undock"
+MODES="normal dashboard rapid council roblox dash dock undock hud"
 
 DASH_CLASS="cmode-dash"
+HUD_CLASS="cmode-hud"
+# Firefox may ignore --class when it hands the URL to an already running instance, so the HUD is
+# also recognised by its page title (<title> in brain-hud.html, shown as "BRAIN HUD — Mozilla Firefox").
+HUD_TITLE="BRAIN HUD"
+# The HUD is not a Kitty window, so the state file cannot list it: its Hyprland address goes in a
+# file of its own, which lets `normal` close only the window this Kitty opened.
+HUD_STATE="${XDG_RUNTIME_DIR:-/tmp}/claude-mode-${KITTY_PID:-0}.hud"
 
 # Kitty gives every window an id; ours is the one this script's shell runs in.
 CLAUDE_WIN="${KITTY_WINDOW_ID:-}"
@@ -256,26 +265,48 @@ dash_target_ws() {
   hyprctl monitors -j 2>/dev/null | other_monitor_ws "$mon"
 }
 
-dash_address() {
-  hyprctl clients -j 2>/dev/null | jq -r --arg c "$DASH_CLASS" '[.[] | select(.class == $c)] | (first // {}) | .address // empty'
+# Hyprland addresses of windows with class $1 (and, when $2 is set, firefox windows whose title
+# starts with $2), the class match first.
+window_addresses() {
+  hyprctl clients -j 2>/dev/null | jq -r --arg c "$1" --arg t "${2:-}" '
+    [.[] | select(.class == $c or ($t != "" and .class == "firefox" and (.title | startswith($t))))]
+    | sort_by(if .class == $c then 0 else 1 end) | .[].address'
 }
 
-# `--os-window-position` does nothing on Wayland, so move the window once Hyprland has mapped it.
-place_dash() {
-  [ -n "$1" ] || return 0
-  for _ in 1 2 3 4 5 6 7 8 9 10; do
-    addr=$(dash_address)
-    [ -n "$addr" ] && break
+# Wait for Hyprland to map the window (class $2, title prefix $3), send it to workspace $1 when
+# there is one, and leave its address in WIN_ADDR. `--os-window-position` and Firefox's own
+# placement do nothing on Wayland, so the window is moved once it exists. $4 = tries of 0.2 s.
+place_window() {
+  WIN_ADDR=""
+  command -v hyprctl >/dev/null 2>&1 || return 0
+  for _ in $(seq 1 "${4:-10}"); do
+    WIN_ADDR=$(window_addresses "$2" "${3:-}" | head -1)
+    [ -n "$WIN_ADDR" ] && break
     sleep 0.2
   done
-  [ -n "${addr:-}" ] && hyprctl dispatch movetoworkspacesilent "$1,address:$addr" >/dev/null 2>&1
+  if [ -n "$WIN_ADDR" ] && [ -n "$1" ]; then
+    hyprctl dispatch movetoworkspacesilent "$1,address:$WIN_ADDR" >/dev/null 2>&1
+  fi
   return 0
 }
 
 # --- modes -------------------------------------------------------------------
 
+# Close the HUD window this Kitty opened, if it is still there. The recorded address is checked
+# against the live HUD windows first, so a reused address can never close somebody's browser.
+hud_close() {
+  [ -s "$HUD_STATE" ] || return 0
+  addr=$(cat "$HUD_STATE")
+  rm -f "$HUD_STATE"
+  if window_addresses "$HUD_CLASS" "$HUD_TITLE" | grep -qxF "$addr"; then
+    hyprctl dispatch closewindow "address:$addr" >/dev/null 2>&1
+  fi
+  return 0
+}
+
 mode_normal() {
   teardown
+  hud_close
   kitten @ goto-layout fat >/dev/null 2>&1
   finish
   echo "mode: normal — just the chat."
@@ -340,9 +371,34 @@ mode_dash() {
   done
   # shellcheck disable=SC2086 # ids is a space-separated list on purpose
   state_write dash $ids
-  place_dash "$ws"
+  place_window "$ws" "$DASH_CLASS"
   finish
   echo "mode: dash — tasks, todo, brain, status, artifacts as tabs in their own window. dock = strip beside the chat."
+}
+
+# The Brain HUD: regenerate the graph data, open the page in its own Firefox window, put it on the
+# monitor the chat is not on. Idempotent: an open HUD only gets focus (the page re-reads the data
+# when it becomes visible). Needs no Claude session and no Kitty, only brain-graph and a browser.
+mode_hud() {
+  command -v brain-graph >/dev/null 2>&1 || die "brain-graph is not on PATH — run \`nh os switch .\` to install it"
+  url=$(brain-graph) || die "brain-graph failed (is the vault built? run brain-sync)"
+  addr=$(window_addresses "$HUD_CLASS" "$HUD_TITLE" | head -1)
+  if [ -n "$addr" ]; then
+    hyprctl dispatch focuswindow "address:$addr" >/dev/null 2>&1
+    printf '%s\n' "$addr" >"$HUD_STATE"
+    echo "hud: already open, data refreshed, focused."
+    return 0
+  fi
+  ws=$(dash_target_ws)
+  if command -v firefox >/dev/null 2>&1; then
+    firefox --class "$HUD_CLASS" --name "$HUD_CLASS" --new-window "$url" >/dev/null 2>&1 &
+  else
+    xdg-open "$url" >/dev/null 2>&1 & # default browser: found by title only, no class
+  fi
+  disown 2>/dev/null
+  place_window "$ws" "$HUD_CLASS" "$HUD_TITLE" 40 # a cold Firefox start takes a few seconds
+  [ -n "$WIN_ADDR" ] && printf '%s\n' "$WIN_ADDR" >"$HUD_STATE"
+  echo "hud: opened $url"
 }
 
 # The old slim task strip beside the chat, in place of the dash window.
@@ -459,6 +515,7 @@ case "${1:-status}" in
     require_cmode
     mode_dock
     ;;
+  hud) mode_hud ;;
   chat-monitor) chat_monitor "${2:-0}" ;; # stdin: hyprctl clients -j (tests)
   monitor-ws) other_monitor_ws "${2:-0}" ;; # stdin: hyprctl monitors -j (tests)
   *) die "unknown mode '$1' (want one of: $MODES status panes verify)" ;;
