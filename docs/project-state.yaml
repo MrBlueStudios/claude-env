@@ -1132,6 +1132,14 @@ claude_todos:
       mechanism would both have to be installed imperatively, which is the thing this repo exists
       to stop. Decide whether that is worth an exception before spending a fortnight on it;
       research/context-budget.md finding 9 is the argument that it is not.
+    progress: >-
+      2026-12-10, Léon's decisions after reading the two launcher sessions' reports. Claude HUD:
+      approved to try (machine-scoped, so after the repo-scoped trials; install it through
+      ct-plugin-channel, not by hand). Serena: acceptable as an external-only tool, never
+      vendored, because the application half is GPL-3.0; first re-check that it is still good
+      enough for this crew before spending a trial on it. RTK/Headroom: q-compressors is
+      reopened, see there. Beads stays dropped (q-beads-exemption, 2026-11-24). wshobson/agents:
+      never the catalogue. Codegraph/Graphify: still unvetted, pick one and run `just vet` first.
   - id: ct-measure-command-output
     text: >-
       Measure how many tokens command output actually costs across recent sessions, so
@@ -2209,7 +2217,12 @@ questions:
       No longer gates ct-tool-trials, which can close with the compressor pair recorded as
       "deferred pending measurement" rather than unjudged. It now gates only
       ct-measure-command-output, which is the thing that answers it.
-    answer: >-
+    reopened: >-
+      2026-12-10, by Léon. The measurement the first answer asked for exists (finding 15: tool
+      results are a median 39 % of a session, about 56k tokens, three quarters Bash and Read
+      output), so the question is open again. The recommendation above (package one in the flake
+      if either survives a vet) is the one to confirm or change.
+    previous_answer: >-
       Measure first, 2026-11-24. Léon's instinct was option three, package both ourselves,
       on the grounds that they cut tokens; that premise is the part we cannot confirm, so it was
       put back to him and he chose the measurement. The correction matters and is worth keeping:
