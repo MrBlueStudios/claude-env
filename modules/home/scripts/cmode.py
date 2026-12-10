@@ -39,6 +39,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import quote
 
+import yaml
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Vertical, VerticalScroll
@@ -867,6 +868,162 @@ def toggle_todo(lineno: int) -> None:
     TODO_FILE.write_text("\n".join(lines) + "\n")
 
 
+# --- claude backlog ------------------------------------------------------------
+# `claude_todos` in a repo's docs/project-state.yaml (owner: the project-state convention, read
+# by state-render.py too) are Claude's own backlog. Each may carry `kind`; the kind picks the
+# model, effort, tools and opening prompt of the session `launch_session` starts for it.
+# Panes stay read-only: the launched session is the one told to close the todo in the yaml.
+
+PROJECTS_DIR = HOME / "Projects"
+BACKLOG_DEPTH = 4  # how far under PROJECTS_DIR to look for repos
+BACKLOG_SKIP = {"node_modules", "venv", "target", "dist", "build", "result", "vendor", "__pycache__"}
+# next/later/in_progress are what claude_todos really use ("open" is the my_todos word); blocked
+# waits on something and done is closed, so neither is offered for launching.
+BACKLOG_OPEN = ("open", "in_progress", "next", "later")
+BACKLOG_TTL = 30.0  # seconds a repo scan is reused
+NO_KIND = "no kind on this task - add `kind: research|plan|build|review` in docs/project-state.yaml"
+CLOSING = (
+    "When this is finished and verified, set status: done and closed: {today} on claude_todos "
+    "id {id} in docs/project-state.yaml, in the same change. If it is not fully done, leave it "
+    "open and say what is left."
+)
+# Interface: the `claude` CLI flags (--model, --effort, --allowedTools, --permission-mode, --name).
+# `tools` is one comma-joined argument: --allowedTools is variadic and would swallow the prompt.
+# `lead` opens the prompt, so it never starts with a dash and review can start with `/review`.
+LAUNCH_PRESETS = {
+    "research": {
+        "model": "sonnet",
+        "effort": "medium",
+        "tools": "Read,Grep,Glob,WebSearch,WebFetch,Bash(rg:*),Bash(fd:*)",
+        "lead": "Research this and give a written finding with sources (URLs or file paths). "
+        "Do not edit code. Task: ",
+    },
+    "plan": {
+        "model": "opus",
+        "effort": "high",
+        "mode": "plan",
+        "lead": "Plan this, do not implement it. Task: ",
+    },
+    "build": {
+        "model": "sonnet",
+        "effort": "medium",
+        "mode": "auto",
+        "lead": "Build this. The tests must be green before it counts as done. Task: ",
+    },
+    "review": {
+        "model": "opus",
+        "effort": "high",
+        "tools": "Read,Grep,Glob,Bash(jj diff:*),Bash(jj log:*),Bash(git diff:*),Bash(git log:*)",
+        "lead": "/review ",
+    },
+}
+
+
+def launch_argv(todo, project_dir):
+    """The `claude` command line for one backlog item, or None when its kind is not a preset.
+
+    Pure, and an argv rather than a shell string, so quotes, `$()` and newlines in the task text
+    stay inside the one prompt argument.
+    """
+    preset = LAUNCH_PRESETS.get(todo.get("kind"))
+    if preset is None:
+        return None
+    name = todo.get("project") or Path(project_dir).name
+    prompt = [preset["lead"] + todo["text"]]
+    for label, key in (("Done when", "done_when"), ("Relevant paths", "paths"), ("Note", "note")):
+        val = todo.get(key)
+        if isinstance(val, list):
+            val = ", ".join(str(v) for v in val)
+        if val:
+            prompt.append(f"{label}: {str(val).strip()}")
+    prompt.append(CLOSING.format(today=time.strftime("%Y-%m-%d"), id=todo["id"]))
+    argv = ["claude", "--model", preset["model"], "--effort", preset["effort"]]
+    if "tools" in preset:
+        argv += ["--allowedTools", preset["tools"]]
+    if "mode" in preset:
+        argv += ["--permission-mode", preset["mode"]]
+    return argv + ["--name", f"{name}: {todo['id']}", "\n".join(prompt)]
+
+
+def launch_session(todo, project_dir) -> bool:
+    """Open the item as a new Claude Code tab in its project, through the kitty remote control."""
+    argv = launch_argv(todo, project_dir)
+    if argv is None:
+        return False
+    title = argv[argv.index("--name") + 1]
+    # the kitty server's PATH is not ours: without --env the tab cannot find `claude`
+    env = f"PATH={os.environ.get('PATH', '')}"
+    cmd = ["kitten", "@", "launch", "--type=tab", "--cwd", str(project_dir)]
+    cmd += ["--tab-title", title, "--env", env, "--"]
+    try:
+        done = subprocess.run(
+            cmd + argv,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return done.returncode == 0
+
+
+def backlog_dirs(root: Path = PROJECTS_DIR) -> list:
+    """Repos under root with a docs/project-state.yaml, one per project.
+
+    Same walk as brain_sync.find_repos (separate Nix package, so not importable). A jj secondary
+    workspace has a `.jj/repo` FILE and a git worktree a `.git` FILE: both are copies of a repo
+    listed elsewhere, so they are skipped rather than shown once per copy.
+    """
+    found = []
+    for dirpath, dirnames, _ in os.walk(root):
+        here = Path(dirpath)
+        dirnames[:] = [d for d in dirnames if not d.startswith(".") and d not in BACKLOG_SKIP]
+        if len(here.parts) - len(root.parts) >= BACKLOG_DEPTH:
+            dirnames[:] = []
+        if (here / "docs/project-state.yaml").is_file() and not (
+            (here / ".jj/repo").is_file() or (here / ".git").is_file()
+        ):
+            found.append(here)
+    return sorted(found)
+
+
+def read_backlog(dirs) -> list:
+    """[{"project", "dir", "items"}] of open claude_todos; a repo whose yaml is bad shows nothing."""
+    groups = []
+    for d in dirs:
+        try:
+            state = yaml.safe_load((d / "docs/project-state.yaml").read_text())
+            todos = state["claude_todos"]
+            name = state.get("project")
+        except (OSError, ValueError, yaml.YAMLError, TypeError, KeyError, AttributeError):
+            continue  # unreadable, not a mapping, or no backlog
+        items = []
+        for t in todos if isinstance(todos, list) else []:
+            if not (isinstance(t, dict) and t.get("id") and isinstance(t.get("text"), str)):
+                continue
+            if t.get("status") in BACKLOG_OPEN:
+                items.append({**t, "id": str(t["id"]), "project": str(name or d.name)})
+        if items:
+            groups.append({"project": str(name or d.name), "dir": d, "items": items})
+    return groups
+
+
+def backlog_rows(groups) -> list:
+    """("head", project, group) then ("item", "<dir>:<id>", item), like todo_rows."""
+    rows = []
+    for g in groups:
+        rows.append(("head", g["project"], g))
+        rows += [("item", f"{g['dir']}:{it['id']}", {**it, "dir": g["dir"]}) for it in g["items"]]
+    return rows
+
+
+def backlog_item_lines(it, width: int) -> list:
+    """A backlog item as todo_item_lines draws it, with its kind as a leading badge."""
+    badge = it.get("kind") if it.get("kind") in LAUNCH_PRESETS else "?"
+    return todo_item_lines({"state": " ", "text": f"[{badge}] {it['text']}", "guides": []}, width)
+
+
 class TodoApp(PaneApp):
     """My list, grouped by project, and the step-by-step guide Claude wrote for me."""
 
@@ -881,11 +1038,14 @@ class TodoApp(PaneApp):
         Binding("tab", "swap", "guide/list", show=False, priority=True),
         Binding("g", "swap", "guide/list", show=False),
         Binding("s", "send_todo", "send to claude", show=False),
+        Binding("b", "backlog", "claude backlog", show=False),
+        Binding("l", "launch", "launch", show=False),
     ]
 
     async def on_mount(self) -> None:
         self._view = "list"
         self._rows = []
+        self._dirs, self._dirs_at = [], 0.0
         self._collapsed, self._show_done = todo_view()
         await super().on_mount()
 
@@ -903,7 +1063,34 @@ class TodoApp(PaneApp):
         else:
             self.set_head("MY TODO", "no session to send to")
 
+    def _projects(self) -> list:
+        """Repos with a backlog, rescanned at most every BACKLOG_TTL seconds."""
+        if time.time() - self._dirs_at > BACKLOG_TTL:
+            self._dirs, self._dirs_at = backlog_dirs(), time.time()
+        return self._dirs
+
+    async def action_backlog(self) -> None:
+        self._view = "list" if self._view == "backlog" else "backlog"
+        self._dirs_at = 0.0  # entering the view starts from a fresh scan
+        await self.refresh_pane(force=True)
+
+    async def action_launch(self) -> None:
+        """Start a Claude session for the highlighted backlog item, or say why not."""
+        row = self._cursor_row()
+        if self._view != "backlog" or row is None or row[0] != "item":
+            return
+        item = row[2]
+        if launch_argv(item, item["dir"]) is None:
+            self.set_head("CLAUDE BACKLOG", NO_KIND)
+        elif launch_session(item, item["dir"]):
+            self.set_head("CLAUDE BACKLOG", "→ launched")
+        else:
+            self.set_head("CLAUDE BACKLOG", "launch failed")
+
     def signature(self):
+        if self._view == "backlog":
+            files = [d / "docs/project-state.yaml" for d in self._projects()]
+            return ("backlog", self.cols(), *[(f, f.stat().st_mtime) for f in files if f.is_file()])
         sel = SELECTION
         return (
             self._view,
@@ -922,7 +1109,28 @@ class TodoApp(PaneApp):
         await self.refresh_pane(force=True)
 
     def build(self):
+        if self._view == "backlog":
+            return self._build_backlog()
         return self._build_guide() if self._view == "guide" else self._build_list()
+
+    def _build_backlog(self):
+        cur = self._cursor_row()
+        self._keep = (cur[:2] if cur else None, self._list_index())
+        groups = read_backlog(self._projects())
+        self._rows = backlog_rows(groups)
+        if not groups:
+            msg = f"no open claude_todos under [{DIM}]{PROJECTS_DIR}[/]\nb → my todo"
+            return [Static(msg, classes="empty")], ("CLAUDE BACKLOG", "empty")
+        items = []
+        for i, (kind, _, obj) in enumerate(self._rows):
+            if kind == "head":
+                n = len(obj["items"])
+                text = f"[{LAV}][b]{esc(obj['project'])}[/b][/]  [{TEXT}]open {n}[/]"
+                items.append(ListItem(Label(text), classes="grp first" if i == 0 else "grp"))
+            else:
+                items.append(ListItem(Label("\n".join(backlog_item_lines(obj, self.cols())))))
+        n_open = sum(len(g["items"]) for g in groups)
+        return [ListView(*items)], ("CLAUDE BACKLOG", f"open {n_open} · enter launches · b back")
 
     def _build_guide(self):
         sel = SELECTION
@@ -1000,7 +1208,10 @@ class TodoApp(PaneApp):
         await self.refresh_pane(force=True)
 
     async def on_list_view_selected(self, event) -> None:
-        """Enter folds or unfolds the project block under the cursor."""
+        """Enter folds or unfolds the project block under the cursor; in the backlog it launches."""
+        if self._view == "backlog":
+            await self.action_launch()
+            return
         row = self._cursor_row()
         if self._view == "list" and row is not None and row[0] == "head":
             await self._fold(row[1])
@@ -1361,7 +1572,7 @@ TIPS = [
     "ctrl+alt+d dashboard · ctrl+alt+g roblox · ctrl+alt+n normal",
     "ctrl+alt+z maximises a pane, again restores",
     "BRAIN: enter → guide · o obsidian · g graph · h HUD window · s → claude",
-    "TODO: space ticks/folds · d done · tab/g guide · s → claude",
+    "TODO: space ticks/folds · d done · tab/g guide · s → claude · b claude backlog (enter launches)",
     "ARTIFACTS: enter opens · s → claude · S other session",
 ]
 

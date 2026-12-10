@@ -755,6 +755,9 @@ facts:
       fresh cookies, LinkedIn shows an auth wall. Weibo reads fine through yt-dlp. These shares now
       get needs-you and a caption box on the share page.
 
+# claude_todos[].kind (optional): research | plan | build | review. The cmode TODO tab's backlog
+# (key b) launches a Claude session per kind (model, effort, tools, opening prompt); a todo
+# without a kind is shown but launches nothing.
 claude_todos:
   - id: ct-coverage
     text: >-
@@ -1022,6 +1025,7 @@ claude_todos:
       Give plugins and third-party skills a declarative channel, so what is installed is visible in
       the repo and reaches all four laptops
     status: in_progress
+    kind: build
     done_when: >-
       Every skill and plugin a crew laptop loads is either declared in this repo or deliberately
       listed as personal, and a fresh laptop that builds the flake gets the same set as Léon's
@@ -1080,6 +1084,7 @@ claude_todos:
     text: >-
       Run the six time-boxed trials from the 40-repo review and record each verdict here
     status: later
+    kind: research
     done_when: >-
       Each of Beads, one of Codegraph/Graphify, Serena, one of RTK/Headroom, Claude HUD and the
       raid on wshobson/agents has a dated verdict in this file, and anything that survived is
@@ -1332,6 +1337,7 @@ claude_todos:
       Measure logged-out fetching for Xiaohongshu, Douyin, Weibo, WeChat, Zhihu and Bilibili and
       replace the UNVERIFIED notes in the fetch recipes with what was measured
     status: next
+    kind: research
     done_when: >-
       fetch.md names, per platform, which path worked (oEmbed, meta tags, Jina, share text only)
       and how much text it returned, from real shares and not from guesses

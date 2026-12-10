@@ -202,6 +202,13 @@ If you run Kitty, `claude-env.modes.enable = true` adds five terminal-layout ski
 `/dashboard`, `/council`, `/rapid`, `/roblox` and `/normal` to collapse them. They do nothing
 useful in another terminal, which is why they are opt-in.
 
+In the dashboard's TODO tab, `b` switches to **CLAUDE BACKLOG**: the open `claude_todos` of every
+project under `~/Projects`, with their `kind` as a badge. `enter` (or `l`) on a row opens a new
+Kitty tab in that project running a Claude session set up for the kind (`research`, `plan`,
+`build` or `review`: model, effort, tools and an opening prompt), and `b` again goes back. A task
+without a `kind` in `docs/project-state.yaml` launches nothing and says so. The pane spends no tokens, but the launched session starts
+working on its prompt at once, and is told to mark the todo done itself.
+
 ### Agents
 
 Claude hands work to these itself; you can also ask for one by name.

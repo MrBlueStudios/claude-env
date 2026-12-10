@@ -29,7 +29,11 @@ let
       ];
     } (lib.removePrefix "#!/usr/bin/env python3\n" (builtins.readFile file));
 
-  cmodeRaw = py "cmode" [ pkgs.python3Packages.textual ] ./scripts/cmode.py;
+  # pyyaml (MIT) reads docs/project-state.yaml for the TODO tab's Claude backlog.
+  cmodeRaw = py "cmode" [
+    pkgs.python3Packages.textual
+    pkgs.python3Packages.pyyaml
+  ] ./scripts/cmode.py;
   # pyyaml reads the optional brain-map.yaml (groups, links, status per repo).
   brainSyncRaw = py "brain-sync" [ pkgs.python3Packages.pyyaml ] ./scripts/brain_sync.py;
 
@@ -61,7 +65,7 @@ let
       git
       jujutsu
       xdg-utils
-      kitty # `kitten @ send-text`: how a pane types into the session's prompt
+      kitty # `kitten @ send-text` types into the prompt; `kitten @ launch` starts a backlog session
       libnotify # the tasks pane's "Needs you" notification
     ]
   );

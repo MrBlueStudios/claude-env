@@ -1042,6 +1042,92 @@ assert_contains "cmode todo: no file says so" "'empty'" "$(ctpy mine 'c.TODO_FIL
 assert_contains "cmode panes: ago() formats seconds, minutes, hours, days" "0s 59s 2m 3h 2d" "$(tdpy 'print(*[c.ago(x) for x in (-5, 59, 150, 3 * 3600 + 5, 2 * 86400)])')"
 assert_contains "cmode todo: d is wired to show done" 'Binding("d", "toggle_done"' "$(cat "$HERE/cmode.py")"
 
+# ── cmode claude backlog (TODO tab, key b): claude_todos -> a configured `claude` session ──
+# Interfaces: docs/project-state.yaml `claude_todos[].kind` (project-state convention, also read by
+# state-render.py; cmode only reads it) and the `claude` CLI flags in LAUNCH_PRESETS (--model, --effort,
+# --allowedTools, --permission-mode, --name, then the prompt). The kitten stub records its argv NUL-separated.
+BL="$CT/Projects"; mkdir -p "$BL/App/.git" "$BL/App/docs" "$BL/App-ws/.jj" "$BL/App-ws/docs" "$BL/wt/docs" "$BL/broken/docs" \
+  "$BL/Zen/inner/.git" "$BL/Zen/inner/docs" "$BL/lists/docs" "$BL/node_modules/x/docs" "$CT/bin"
+touch "$BL/App-ws/.jj/repo" "$BL/wt/.git"  # a jj secondary workspace and a git worktree: both are copies of a repo
+cat > "$BL/App/docs/project-state.yaml" <<'YML'
+project: App
+claude_todos:
+  - {id: a-res, text: "find out X", status: next, kind: research}
+  - id: a-build
+    text: "build it"
+    status: in_progress
+    kind: build
+    done_when: "tests pass"
+    paths: [src/a.py, src/b.py]
+    note: "careful"
+  - {id: a-plan, text: "plan it", status: later, kind: plan}
+  - {id: a-rev, text: "review it", status: open, kind: review}
+  - {id: a-nokind, text: "no kind here", status: next}
+  - {id: a-bad, text: "weird", status: next, kind: yolo}
+  - {id: a-evil, text: "say \"hi\" it's $(touch /tmp/pwn) `id`\nline two; echo done", status: next, kind: build}
+  - {id: a-done, text: "finished", status: done, kind: build}
+  - {id: a-blocked, text: "waiting", status: blocked, kind: build}
+  - {text: "no id", status: next, kind: build}
+YML
+for r in App-ws wt node_modules/x; do cp "$BL/App/docs/project-state.yaml" "$BL/$r/docs/"; done
+printf 'claude_todos: [unclosed\n  - {{{' > "$BL/broken/docs/project-state.yaml"
+printf -- '- just\n- a list\n' > "$BL/lists/docs/project-state.yaml"
+printf 'claude_todos:\n  - {id: z-1, text: "nested one", status: next, kind: plan}\n' > "$BL/Zen/inner/docs/project-state.yaml"
+cat > "$CT/bin/kitten" <<'SH'
+#!/usr/bin/env bash
+printf '%s\0' "$@" > "$BL_LOG"
+[ -z "${BL_FAIL:-}" ]
+SH
+chmod +x "$CT/bin/kitten"
+BLP='import asyncio, json, os; g = c.read_backlog(c.backlog_dirs()); it = {i["id"]: i for x in g for i in x["items"]}; d = g[0]["dir"]; plain = lambda t: re.sub(r"\[[^\[\]]*\]", "", t.replace("\\[", "\x00")).replace("\x00", "[")'
+blpy() { BL_LOG="$CT/kitten.log" PATH="$CT/bin:$PATH" ctpy mine "import re; $BLP; $1"; }
+assert_contains "backlog: one entry per project; workspace, worktree, node_modules and bad yaml skipped" "['App', 'inner']" "$(blpy 'print([x["dir"].name for x in g])')"
+assert_contains "backlog: project name from the yaml, else the directory" "['App', 'inner']" "$(blpy 'print([x["project"] for x in g])')"
+assert_contains "backlog: open, in_progress, next and later listed" "['a-res', 'a-build', 'a-plan', 'a-rev', 'a-nokind', 'a-bad', 'a-evil']" "$(blpy 'print([i["id"] for i in g[0]["items"]])')"
+assert_lacks    "backlog: a done task is not listed" "a-done" "$(blpy 'print(list(it))')"
+assert_lacks    "backlog: a blocked task is not listed" "a-blocked" "$(blpy 'print(list(it))')"
+assert_contains "backlog: an entry without an id is not listed" "False" "$(blpy 'print("no id" in [i["text"] for i in g[0]["items"]])')"
+assert_contains "backlog: rows are a head per project, then its items" "['head', 'item', 'item', 'item', 'item', 'item', 'item', 'item', 'head', 'item']" "$(blpy 'print([r[0] for r in c.backlog_rows(g)])')"
+assert_contains "backlog: kind shown as a badge, no or unknown kind as ?" "[research] find out X|[?] no kind here|[?] weird" "$(blpy 'print(*[plain(c.backlog_item_lines(it[k], 80)[0]).split("○ ")[1] for k in ("a-res", "a-nokind", "a-bad")], sep="|")')"
+TODAY="$(date +%F)"
+CLOSE="When this is finished and verified, set status: done and closed: $TODAY on claude_todos id %s in docs/project-state.yaml, in the same change. If it is not fully done, leave it open and say what is left."
+assert_eq "backlog: research argv" '["claude", "--model", "sonnet", "--effort", "medium", "--allowedTools", "Read,Grep,Glob,WebSearch,WebFetch,Bash(rg:*),Bash(fd:*)", "--name", "App: a-res"]' "$(blpy 'print(json.dumps(c.launch_argv(it["a-res"], d)[:-1]))')"
+assert_eq "backlog: plan argv" '["claude", "--model", "opus", "--effort", "high", "--permission-mode", "plan", "--name", "App: a-plan"]' "$(blpy 'print(json.dumps(c.launch_argv(it["a-plan"], d)[:-1]))')"
+assert_eq "backlog: build argv" '["claude", "--model", "sonnet", "--effort", "medium", "--permission-mode", "auto", "--name", "App: a-build"]' "$(blpy 'print(json.dumps(c.launch_argv(it["a-build"], d)[:-1]))')"
+assert_eq "backlog: review argv" '["claude", "--model", "opus", "--effort", "high", "--allowedTools", "Read,Grep,Glob,Bash(jj diff:*),Bash(jj log:*),Bash(git diff:*),Bash(git log:*)", "--name", "App: a-rev"]' "$(blpy 'print(json.dumps(c.launch_argv(it["a-rev"], d)[:-1]))')"
+assert_eq "backlog: prompt carries task, done when, paths, note and the closing instruction" "Build this. The tests must be green before it counts as done. Task: build it
+Done when: tests pass
+Relevant paths: src/a.py, src/b.py
+Note: careful
+$(printf "$CLOSE" a-build)" "$(blpy 'print(c.launch_argv(it["a-build"], d)[-1])')"
+assert_eq "backlog: absent done_when, paths and note leave no empty lines" "Research this and give a written finding with sources (URLs or file paths). Do not edit code. Task: find out X
+$(printf "$CLOSE" a-res)" "$(blpy 'print(c.launch_argv(it["a-res"], d)[-1])')"
+assert_contains "backlog: review prompt starts with /review" "/review review it" "$(blpy 'print(c.launch_argv(it["a-rev"], d)[-1].splitlines()[0])')"
+assert_contains "backlog: quotes, \$(), backticks and newlines stay inside one argv element" "10 True False" "$(blpy 'a = c.launch_argv(it["a-evil"], d); print(len(a), "say \"hi\" it'"'"'s $(touch /tmp/pwn) `id`\nline two; echo done" in a[-1], any("touch" in x for x in a[:-1]))')"
+assert_contains "backlog: a todo with no kind has no argv" "None" "$(blpy 'print(c.launch_argv(it["a-nokind"], d))')"
+assert_contains "backlog: an unknown kind has no argv" "None" "$(blpy 'print(c.launch_argv(it["a-bad"], d))')"
+rm -f "$CT/kitten.log"
+assert_contains "backlog: no kind launches nothing, kitten never runs" "False False" "$(blpy 'print(c.launch_session(it["a-nokind"], d), os.path.exists(os.environ["BL_LOG"]))')"
+assert_eq "backlog: kitten @ launch gets tab, cwd, title, PATH and the argv after --" "OK" "$(blpy 'ok = c.launch_session(it["a-build"], d); got = open(os.environ["BL_LOG"], "rb").read().decode().split("\0")[:-1]; want = ["@", "launch", "--type=tab", "--cwd", str(d), "--tab-title", "App: a-build", "--env", "PATH=" + os.environ["PATH"], "--"] + c.launch_argv(it["a-build"], d); print("OK" if ok and got == want else (ok, got, want))')"
+assert_contains "backlog: a failing kitten reports failure" "False" "$(BL_FAIL=1 blpy 'print(c.launch_session(it["a-build"], d))')"
+assert_contains "backlog: b toggles the backlog view and back" "backlog list" "$(blpy 'a = c.TodoApp(); a._view = "list"; a._dirs, a._dirs_at = [], 0.0
+async def rp(force=False): pass
+a.refresh_pane = rp
+asyncio.run(a.action_backlog()); v = a._view; asyncio.run(a.action_backlog()); print(v, a._view)')"
+assert_contains "backlog: b is bound" 'Binding("b", "backlog"' "$(cat "$HERE/cmode.py")"
+assert_contains "backlog: l is bound" 'Binding("l", "launch"' "$(cat "$HERE/cmode.py")"
+BLA='a = c.TodoApp(); a._view = "backlog"; a._dirs, a._dirs_at = [], 0.0; a.set_head = lambda *x: print(*x); a._rows = c.backlog_rows(g); at = lambda k: (lambda: [i for i, r in enumerate(a._rows) if r[1].endswith(":" + k)][0])'
+assert_contains "backlog: build() heads the view CLAUDE BACKLOG with the open count" "CLAUDE BACKLOG open 8 " "$(blpy 'a = c.TodoApp(); a._view = "backlog"; a._dirs, a._dirs_at = [], 0.0; w, h = a.build(); print(*h)')"
+assert_contains "backlog: a row with no kind shows the one-line hint" "CLAUDE BACKLOG no kind on this task - add \`kind: research|plan|build|review\` in docs/project-state.yaml" "$(blpy "$BLA"'; a._list_index = at("a-nokind"); asyncio.run(a.action_launch())')"
+rm -f "$CT/kitten.log"
+assert_contains "backlog: ...and starts nothing" "False" "$(blpy "$BLA"'; a._list_index = at("a-nokind"); asyncio.run(a.action_launch()); print(os.path.exists(os.environ["BL_LOG"]))')"
+assert_contains "backlog: enter on a row launches it" "CLAUDE BACKLOG → launched" "$(blpy "$BLA"'; a._list_index = at("a-plan"); asyncio.run(a.on_list_view_selected(None))')"
+assert_contains "backlog: l on a row launches it" "CLAUDE BACKLOG → launched" "$(blpy "$BLA"'; a._list_index = at("a-plan"); asyncio.run(a.action_launch())')"
+assert_contains "backlog: a failed launch says so" "CLAUDE BACKLOG launch failed" "$(BL_FAIL=1 blpy "$BLA"'; a._list_index = at("a-plan"); asyncio.run(a.action_launch())')"
+rm -f "$CT/kitten.log"
+assert_contains "backlog: a project header launches nothing" "False" "$(blpy "$BLA"'; a._list_index = lambda: 0; asyncio.run(a.action_launch()); print(os.path.exists(os.environ["BL_LOG"]))')"
+assert_contains "backlog: l outside the backlog does not launch" "False" "$(blpy "$BLA"'; a._view = "list"; a._list_index = at("a-plan"); asyncio.run(a.action_launch()); print(os.path.exists(os.environ["BL_LOG"]))')"
+
 # ── cmode artifacts pane (fifth dash tab): claude-artifacts --json rows, grouped by kind ──
 # Interfaces: `claude-artifacts --all --session <id> --limit 200 --json` (owner claude-artifacts.py; rows
 # {path, kind, last_ts, edits, sessions, exists}) and the `events` table of claude-artifact-hook.py, which the
