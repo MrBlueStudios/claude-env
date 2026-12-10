@@ -24,6 +24,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import textwrap
 import time
 import traceback
 from pathlib import Path
@@ -90,18 +91,19 @@ def vault_registered() -> bool:
 
 
 # --- palette -----------------------------------------------------------------
-# JARVIS: near-black with a blue cast, one cyan primary, lavender for "mine", muted everything
-# else. Deliberately few colours — colour carries meaning here, not decoration.
-BG = "#070b10"
-PANEL = "#0d1319"
-EDGE = "#1b2733"
-TEXT = "#c6d4e1"
-DIM = "#5b6b7c"
-CYAN = "#38bdf8"
-LAV = "#a78bfa"
-OK = "#50fa7b"
-WARN = "#f1fa8c"
-ERR = "#ff5555"
+# Catppuccin Mocha, the same as Kitty and the rest of the desktop: base for the background, sapphire
+# as the one accent, lavender for "mine", muted overlay for everything else. Colour carries meaning
+# here: peach is a warning and red is an alert, so keep them for that.
+BG = "#1e1e2e"
+PANEL = "#313244"
+EDGE = "#45475a"
+TEXT = "#cdd6f4"
+DIM = "#7f849c"
+CYAN = "#74c7ec"
+LAV = "#b4befe"
+OK = "#a6e3a1"
+WARN = "#fab387"
+ERR = "#f38ba8"
 
 CSS = f"""
 Screen {{ background: {BG}; color: {TEXT}; }}
@@ -114,6 +116,9 @@ ListView {{ background: {BG}; border: none; height: 1fr; }}
 ListView > ListItem {{ background: {BG}; }}
 ListView > ListItem.--highlight {{ background: {PANEL}; }}
 ListView:focus > ListItem.--highlight {{ background: {PANEL}; }}
+/* a blank line before every project block, none above the first */
+ListView > ListItem.grp {{ padding-top: 1; }}
+ListView > ListItem.grp.first {{ padding-top: 0; }}
 Tree {{ background: {BG}; height: 1fr; }}
 #body {{ height: 1fr; }}
 Tree > .tree--cursor {{ background: {PANEL}; color: {CYAN}; }}
@@ -164,6 +169,33 @@ def run(cmd, cwd=None, timeout: float = 2.0) -> str:
         return ""
 
 
+def esc(text: str) -> str:
+    """Make free text safe inside Rich markup: a literal `[` must not open a tag."""
+    return str(text).replace("[", r"\[")
+
+
+def wrap_hang(text: str, width: int, hang: int = 2) -> list:
+    """Wrap `text` to `width` columns; continuation lines carry a hanging indent of `hang`.
+
+    Plain text in, plain lines out (the caller escapes and colours). The first line is assumed to
+    sit after a glyph of `hang` columns, so every line has `width - hang` columns of text.
+    """
+    room = max(10, width - hang)
+    return textwrap.wrap(str(text), room, break_on_hyphens=False) or [""]
+
+
+def ago(seconds) -> str:
+    """'12s', '5m', '3h', '2d': how long ago, for the 'updated ... ago' on panels."""
+    s = max(0, int(seconds))
+    if s < 60:
+        return f"{s}s"
+    if s < 3600:
+        return f"{s // 60}m"
+    if s < 86400:
+        return f"{s // 3600}h"
+    return f"{s // 86400}d"
+
+
 class PaneApp(App):
     """Shared chrome: a header, a rule, a body, and a poll loop driven by a cheap signature."""
 
@@ -182,13 +214,33 @@ class PaneApp(App):
 
     async def on_mount(self) -> None:
         self._sig = None
+        self._head = (self.TITLE_TEXT, "")
         await self.refresh_pane(force=True)
         self.set_interval(self.POLL, self.refresh_pane)
+        self.set_interval(5.0, self.tick_head)  # keeps 'updated Ns ago' moving between rebuilds
 
     async def action_force(self) -> None:
         await self.refresh_pane(force=True)
 
+    def data_time(self):
+        """Epoch seconds of the data on screen, or None for a pane that is always live."""
+        return None
+
+    def tick_head(self) -> None:
+        self.set_head(*self._head)
+
+    def cols(self) -> int:
+        """Columns available to wrapped text: the pane minus body padding and the scrollbar."""
+        try:
+            return max(24, self.size.width - 3)
+        except Exception:
+            return 80
+
     def set_head(self, title: str, meta: str = "") -> None:
+        stamp = self.data_time()
+        if stamp:
+            age = f"updated {ago(time.time() - stamp)} ago"
+            meta = f"{meta} · {age}" if meta else age
         text = f"{title}  [{DIM}]{meta}[/]" if meta else title
         self.query_one("#head", Static).update(text)
 
@@ -214,6 +266,7 @@ class PaneApp(App):
         await body.remove_children()
         if widgets:
             await body.mount_all(widgets)
+        self._head = head
         self.set_head(*head)
         await self.after_build()
 
@@ -396,7 +449,15 @@ class TasksApp(PaneApp):
             str(d),
             tuple(sorted((f.name, f.stat().st_mtime) for f in d.glob("*.json"))),
             flag and flag[1],
+            self.cols(),
         )
+
+    def data_time(self):
+        d = session_task_dir()
+        try:
+            return max(f.stat().st_mtime for f in d.glob("*.json")) if d else None
+        except (OSError, ValueError):
+            return None
 
     async def action_force(self) -> None:
         clear_attention_flag()
@@ -429,14 +490,14 @@ class TasksApp(PaneApp):
         items = []
         for t in self._tasks:
             glyph, colour = GLYPH.get(t.get("status", "pending"), GLYPH["pending"])
-            items.append(
-                ListItem(
-                    Label(f"{glyph} [{colour}]{(t.get('subject') or '')[:200]}[/]")
-                )
-            )
+            lines = wrap_hang(t.get("subject") or "", self.cols())
+            body = "\n  ".join(esc(ln) for ln in lines)
+            items.append(ListItem(Label(f"{glyph} [{colour}]{body}[/]")))
+        now_lines = "\n  ".join(esc(ln) for ln in wrap_hang(now, self.cols()))
         widgets = [
             Static(f"{bar(done, total)}  [{DIM}]{done}/{total}[/]"),
-            Static(f"[{CYAN}]▸[/] {str(now)[:120]}"),
+            Static(""),
+            Static(f"[{CYAN}]▸[/] {now_lines}"),
             Static(""),
             ListView(*items),
         ]
@@ -620,7 +681,13 @@ class BrainApp(PaneApp):
 # --- todo + guide ------------------------------------------------------------
 
 TODO_FILE = VAULT / "Inbox" / "My Todos.md"
-CHECK = re.compile(r"^(\s*[-*]\s+\[)([ xX])(\]\s*)(.*)$")
+# Which projects are folded and whether done items show: one file per Claude window, like SELECTION.
+TODO_VIEW = STATE_DIR / f"cmode-todo-{CLAUDE_WIN}.json"
+CHECK = re.compile(r"^(\s*[-*]\s+\[)([ xX~])(\]\s*)(.*)$")
+HEADING = re.compile(r"^##+\s+(.*\S)")
+GUIDE_LINK = re.compile(r"\[\[Guides/([^\]|#]+)")
+ANY_LINK = re.compile(r"\s*\[\[[^\]]*\]\]")
+TODO_ORDER = {" ": 0, "~": 1, "x": 2}  # open first, then paused, then done
 
 
 def strip_frontmatter(text: str) -> str:
@@ -635,19 +702,117 @@ def strip_frontmatter(text: str) -> str:
     return text[end + 4 :].lstrip("\n") if end != -1 else text
 
 
-def read_todos():
-    if not TODO_FILE.is_file():
-        return []
-    items = []
-    try:
-        lines = TODO_FILE.read_text(errors="replace").splitlines()
-    except OSError:
-        return []
-    for i, line in enumerate(lines):
+def parse_todos(text: str) -> list:
+    """My Todos.md as [{"project", "items": [{"line", "state", "text", "guides"}]}].
+
+    Owner of the format: brain_sync.py writes the file, Claude appends `## <project>` blocks of
+    `- [ ]` / `- [x]` / `- [~]` (paused) items, each followed by an indented `[[Guides/<slug>]]`
+    line. Other indented lines continue the item's text. Items above any heading go to "inbox".
+    """
+    groups, cur, last = [], None, None
+    for i, line in enumerate(text.splitlines()):
+        head = HEADING.match(line)
+        if head:
+            cur, last = {"project": head.group(1).strip(), "items": []}, None
+            groups.append(cur)
+            continue
         m = CHECK.match(line)
         if m:
-            items.append((i, m.group(2).lower() == "x", m.group(4).strip()))
-    return items
+            if cur is None:
+                cur = {"project": "inbox", "items": []}
+                groups.append(cur)
+            body = m.group(4)
+            last = {
+                "line": i,
+                "state": m.group(2).lower(),
+                "text": ANY_LINK.sub("", body).strip(),
+                "guides": GUIDE_LINK.findall(body),
+            }
+            cur["items"].append(last)
+        elif last is not None and line[:1].isspace() and line.strip():
+            last["guides"] += GUIDE_LINK.findall(line)
+            more = ANY_LINK.sub("", line).strip()
+            if more:
+                last["text"] = f"{last['text']} {more}".strip()
+        else:
+            last = None
+    return groups
+
+
+def read_todo_groups() -> list:
+    try:
+        return parse_todos(TODO_FILE.read_text(errors="replace"))
+    except OSError:
+        return []
+
+
+def todo_view():
+    """(folded projects, show done) for this window."""
+    try:
+        d = json.loads(TODO_VIEW.read_text())
+    except (OSError, ValueError):
+        d = {}
+    d = d if isinstance(d, dict) else {}
+    return set(d.get("collapsed") or []), bool(d.get("done"))
+
+
+def save_todo_view(collapsed, show_done: bool) -> None:
+    try:
+        TODO_VIEW.write_text(json.dumps({"collapsed": sorted(collapsed), "done": show_done}))
+    except OSError:
+        pass  # the view just resets on the next start
+
+
+def todo_counts(items) -> tuple:
+    """(open, paused, done) for one project's items."""
+    return tuple(sum(1 for i in items if i["state"] == s) for s in (" ", "~", "x"))
+
+
+def todo_rows(groups, collapsed, show_done: bool) -> list:
+    """The rows on screen, in order: ("head", project, group) then ("item", line, item)."""
+    rows = []
+    for g in groups:
+        if not g["items"]:
+            continue
+        rows.append(("head", g["project"], g))
+        if g["project"] in collapsed:
+            continue
+        for it in sorted(g["items"], key=lambda i: TODO_ORDER[i["state"]]):
+            if it["state"] != "x" or show_done:
+                rows.append(("item", it["line"], it))
+    return rows
+
+
+def todo_head_text(g, collapsed, show_done: bool) -> str:
+    """`v project  open 3`, with a dim `+2 done` while done items are folded away."""
+    n_open, _, n_done = todo_counts(g["items"])
+    arrow = "▸" if g["project"] in collapsed else "▾"
+    colour = TEXT if n_open else DIM
+    hidden = f"  [{DIM}]+{n_done} done[/]" if n_done and not show_done else ""
+    return (
+        f"[{DIM}]{arrow}[/] [{LAV}][b]{esc(g['project'])}[/b][/]"
+        f"  [{colour}]open {n_open}[/]{hidden}"
+    )
+
+
+def todo_item_lines(it, width: int) -> list:
+    """One item as markup lines: glyph, wrapped text with a hanging indent, dim `guide` tag."""
+    glyph, colour = {
+        " ": (f"[{CYAN}]○[/]", TEXT),
+        "~": (f"[{DIM}]⏸[/]", DIM),
+        "x": (f"[{OK}]✓[/]", DIM),
+    }[it["state"]]
+    plain = wrap_hang(it["text"], width - 2)  # 2 columns of indent under the project header
+    tag = it["guides"] and "guide"
+    extra = []
+    if tag and len(plain[-1]) + 2 + len(tag) <= width - 4:
+        extra = [f"  [{DIM}]{tag}[/]"]
+    lines = [f"[{colour}]{esc(ln)}[/]" for ln in plain]
+    if extra:
+        lines[-1] += extra[0]
+    elif tag:
+        lines.append(f"[{DIM}]{tag}[/]")
+    return [f"  {glyph} {lines[0]}"] + [f"    {ln}" for ln in lines[1:]]
 
 
 def toggle_todo(lineno: int) -> None:
@@ -666,12 +831,14 @@ def toggle_todo(lineno: int) -> None:
 
 
 class TodoApp(PaneApp):
-    """My list, and the step-by-step guide Claude wrote for me."""
+    """My list, grouped by project, and the step-by-step guide Claude wrote for me."""
 
     TITLE_TEXT = "MY TODO"
     POLL = 2.0
     BINDINGS = PaneApp.BINDINGS + [
+        # space ticks an item, or folds the project block when the cursor is on its header
         Binding("space", "toggle", "toggle", show=False),
+        Binding("d", "toggle_done", "show done", show=False),
         # priority, because `tab` is Textual's own focus-next key: a plain binding never fires
         # while the ListView holds focus. `g` is the same action for anyone who expects a letter.
         Binding("tab", "swap", "guide/list", show=False, priority=True),
@@ -679,23 +846,25 @@ class TodoApp(PaneApp):
         Binding("s", "send_todo", "send to claude", show=False),
     ]
 
+    async def on_mount(self) -> None:
+        self._view = "list"
+        self._rows = []
+        self._collapsed, self._show_done = todo_view()
+        await super().on_mount()
+
+    def _cursor_row(self):
+        idx = self._list_index()
+        return self._rows[idx] if idx is not None and 0 <= idx < len(self._rows) else None
+
     async def action_send_todo(self) -> None:
         """Hand the highlighted todo to Claude as the next thing to work on."""
-        if self._view != "list":
+        row = self._cursor_row()
+        if self._view != "list" or row is None or row[0] != "item":
             return
-        idx = self._list_index()
-        if idx is None or not (0 <= idx < len(self._items)):
-            return
-        text = self._items[idx][2]
-        if send_to_claude(f"{text} "):
+        if send_to_claude(f"{row[2]['text']} "):
             self.set_head("MY TODO", "→ sent to claude")
         else:
             self.set_head("MY TODO", "no session to send to")
-
-    async def on_mount(self) -> None:
-        self._view = "list"
-        self._items = []
-        await super().on_mount()
 
     def signature(self):
         sel = SELECTION
@@ -703,7 +872,13 @@ class TodoApp(PaneApp):
             self._view,
             TODO_FILE.stat().st_mtime if TODO_FILE.is_file() else 0,
             sel.read_text(errors="replace") if sel.is_file() else "",
+            self.cols(),
         )
+
+    def data_time(self):
+        if self._view != "list" or not TODO_FILE.is_file():
+            return None
+        return TODO_FILE.stat().st_mtime
 
     async def action_swap(self) -> None:
         self._view = "guide" if self._view == "list" else "list"
@@ -725,19 +900,25 @@ class TodoApp(PaneApp):
         return [VerticalScroll(Markdown())], ("GUIDE", path.stem[:40])
 
     def _build_list(self):
-        self._items = read_todos()
-        self._keep = self._list_index()
-        if not self._items:
+        cur = self._cursor_row()
+        self._keep = (cur[:2] if cur else None, self._list_index())
+        groups = read_todo_groups()
+        self._rows = todo_rows(groups, self._collapsed, self._show_done)
+        if not groups:
             msg = f"no list yet at [{DIM}]{TODO_FILE.name}[/]\nrun [b]brain-sync[/b] to create it"
             return [Static(msg, classes="empty")], ("MY TODO", "empty")
-        items = []
-        for _, is_done, text in self._items:
-            mark = f"[{OK}]✓[/]" if is_done else f"[{DIM}]○[/]"
-            items.append(
-                ListItem(Label(f"{mark} [{DIM if is_done else TEXT}]{text[:200]}[/]"))
-            )
-        done = sum(1 for _, d, _ in self._items if d)
-        return [ListView(*items)], ("MY TODO", f"{done}/{len(self._items)}")
+        items, first = [], True
+        for kind, _, obj in self._rows:
+            if kind == "head":
+                text = todo_head_text(obj, self._collapsed, self._show_done)
+                items.append(ListItem(Label(text), classes="grp first" if first else "grp"))
+                first = False
+            else:
+                items.append(ListItem(Label("\n".join(todo_item_lines(obj, self.cols())))))
+        every = [i for g in groups for i in g["items"]]
+        n_open, _, _ = todo_counts(every)
+        meta = f"open {n_open}/{len(every)}" + (" · done shown" if self._show_done else "")
+        return [ListView(*items)], ("MY TODO", meta)
 
     def _list_index(self):
         try:
@@ -752,23 +933,45 @@ class TodoApp(PaneApp):
             except Exception:
                 pass
             return
-        keep = getattr(self, "_keep", None)
-        if keep is None:
-            return
+        keep, old = getattr(self, "_keep", (None, None))
         try:
             lv = self.query_one(ListView)
         except Exception:
             return
-        if 0 <= keep < len(self._items):
-            lv.index = keep
+        # Follow the row, not the index: folding or ticking shifts everything below the cursor.
+        for i, row in enumerate(self._rows):
+            if keep is not None and row[:2] == keep:
+                lv.index = i
+                return
+        if old is not None and self._rows:
+            lv.index = min(old, len(self._rows) - 1)
+
+    async def _fold(self, project: str) -> None:
+        self._collapsed ^= {project}
+        save_todo_view(self._collapsed, self._show_done)
+        await self.refresh_pane(force=True)
 
     async def action_toggle(self) -> None:
+        row = self._cursor_row()
+        if self._view != "list" or row is None:
+            return
+        if row[0] == "head":
+            await self._fold(row[1])
+            return
+        toggle_todo(row[1])
+        await self.refresh_pane(force=True)
+
+    async def on_list_view_selected(self, event) -> None:
+        """Enter folds or unfolds the project block under the cursor."""
+        row = self._cursor_row()
+        if self._view == "list" and row is not None and row[0] == "head":
+            await self._fold(row[1])
+
+    async def action_toggle_done(self) -> None:
         if self._view != "list":
             return
-        idx = self._list_index()
-        if idx is None or not (0 <= idx < len(self._items)):
-            return
-        toggle_todo(self._items[idx][0])
+        self._show_done = not self._show_done
+        save_todo_view(self._collapsed, self._show_done)
         await self.refresh_pane(force=True)
 
 
@@ -986,7 +1189,7 @@ TIPS = [
     "ctrl+alt+d dashboard · ctrl+alt+g roblox · ctrl+alt+n normal",
     "ctrl+alt+z maximises a pane, again restores",
     "BRAIN: enter → guide · o obsidian · g graph · s → claude",
-    "TODO: space toggles · tab/g guide · s → claude prompt",
+    "TODO: space ticks/folds · d done · tab/g guide · s → claude",
 ]
 
 

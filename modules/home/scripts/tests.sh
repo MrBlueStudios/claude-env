@@ -844,6 +844,65 @@ assert_contains "cmode attention flag: r is wired to the clear" "clear_attention
         await super().action_force()" "$(cat "$HERE/cmode.py")"
 assert_contains "cmode attention flag: no session id, no flag" "None" "$(ctpy '' 'print(c.attention_flag())')"
 
+# ── cmode todo pane: grouped by project, open first, done folded, wrapped, paused ──
+# Interface: VAULT/Inbox/My Todos.md (written by brain_sync.py and Claude): `## <project>` headings,
+# `- [ ]`/`- [x]`/`- [~]` items, an indented `[[Guides/<slug>]]` line after each. The per-window view
+# state (folded projects, show done) is STATE_DIR/cmode-todo-<CMODE_CLAUDE_WIN>.json, owned by cmode.py.
+mkdir -p "$CT/project-brain/Inbox"
+cat > "$CT/project-brain/Inbox/My Todos.md" <<'MD'
+# My Todos
+
+- [ ] loose item above any heading
+
+## alpha
+
+- [x] finished early
+      [[Guides/alpha-done]]
+- [~] paused until the subscription question is settled
+      [[Guides/alpha-paused]]
+- [ ] first open item with a deliberately long description that has to wrap onto several lines in a narrow pane, with a [bracket] in it
+      [[Guides/alpha-first]]
+- [ ] second open item, no guide
+
+## beta
+
+- [x] only done
+MD
+TD='plain=lambda t: re.sub(r"\[[^\[\]]*\]", "", t.replace("\\[", "\x00")).replace("\x00", "[")'
+tdpy() { ctpy mine "import re; $TD; $1"; }
+assert_contains "cmode todo: grouped by project, headings kept" "['inbox', 'alpha', 'beta']" "$(tdpy 'print([g["project"] for g in c.read_todo_groups()])')"
+assert_contains "cmode todo: counts (open, paused, done) per project" "(2, 1, 1) (0, 0, 1)" "$(tdpy 'g = c.read_todo_groups(); print(c.todo_counts(g[1]["items"]), c.todo_counts(g[2]["items"]))')"
+assert_contains "cmode todo: guide links parsed off the item text" "[['alpha-done'], ['alpha-paused'], ['alpha-first'], []]" "$(tdpy 'print([i["guides"] for i in c.read_todo_groups()[1]["items"]])')"
+assert_lacks    "cmode todo: guide link is not part of the text" "[[" "$(tdpy 'print([i["text"] for i in c.read_todo_groups()[1]["items"]])')"
+assert_contains "cmode todo: open first, paused after them, done last" "['first open', 'second ope', 'paused unt', 'finished e']" "$(tdpy 'print([d["text"][:10] for k, _, d in c.todo_rows(c.read_todo_groups(), set(), True) if k == "item"][1:5])')"
+assert_contains "cmode todo: done items hidden by default" "['loose item', 'first open', 'second ope', 'paused unt']" "$(tdpy 'print([d["text"][:10] for k, _, d in c.todo_rows(c.read_todo_groups(), set(), False) if k == "item"])')"
+assert_contains "cmode todo: d shows done items, last in their block" "['loose item', 'first open', 'second ope', 'paused unt', 'finished e', 'only done']" "$(tdpy 'print([d["text"][:10] for k, _, d in c.todo_rows(c.read_todo_groups(), set(), True) if k == "item"])')"
+assert_contains "cmode todo: header says open N, done count folded" "▾ alpha  open 2  +1 done" "$(tdpy 'g = c.read_todo_groups(); print(plain(c.todo_head_text(g[1], set(), False)))')"
+assert_contains "cmode todo: header shows no +done while done is shown" "alpha  open 2" "$(tdpy 'g = c.read_todo_groups(); print(plain(c.todo_head_text(g[1], set(), True)))')"
+assert_lacks    "cmode todo: header drops +done while done is shown" "+1 done" "$(tdpy 'g = c.read_todo_groups(); print(plain(c.todo_head_text(g[1], set(), True)))')"
+assert_contains "cmode todo: folded project shows only its header" "▸ alpha  open 2  +1 done ['loose item']" "$(tdpy 'g = c.read_todo_groups(); print(plain(c.todo_head_text(g[1], {"alpha"}, False)), [d["text"][:10] for k, _, d in c.todo_rows(g, {"alpha"}, False) if k == "item"])')"
+assert_contains "cmode todo: group with only done items keeps a header" "beta" "$(tdpy 'print([p for k, p, _ in c.todo_rows(c.read_todo_groups(), set(), False) if k == "head"])')"
+assert_contains "cmode todo: paused item dim with a pause glyph" "⏸ paused until the subscription question is settled  guide" "$(tdpy 'g = c.read_todo_groups(); print(plain(c.todo_item_lines(g[1]["items"][1], 80)[0]))')"
+assert_contains "cmode todo: paused item is dim, not text-coloured" "[#7f849c]paused until" "$(tdpy 'g = c.read_todo_groups(); print(c.todo_item_lines(g[1]["items"][1], 80)[0])')"
+assert_contains "cmode todo: long item wraps within 40 columns, guide tag last" "True 4 guide" "$(tdpy 'l = [plain(x) for x in c.todo_item_lines(c.read_todo_groups()[1]["items"][2], 40)]; print(all(len(x) <= 40 for x in l), len(l), l[-1].split()[-1])')"
+assert_contains "cmode todo: wrapped lines hang under the text" "True" "$(tdpy 'l = [plain(x) for x in c.todo_item_lines(c.read_todo_groups()[1]["items"][2], 40)]; print(all(x.startswith("    ") for x in l[1:]))')"
+assert_contains "cmode todo: square brackets in text survive" "with a [bracket] in it" "$(tdpy 'print(" ".join(plain(x).strip() for x in c.todo_item_lines(c.read_todo_groups()[1]["items"][2], 200)))')"
+assert_contains "cmode todo: no truncation of long text" "several lines in a narrow pane" "$(tdpy 'print(" ".join(plain(x).strip() for x in c.todo_item_lines(c.read_todo_groups()[1]["items"][2], 40)))')"
+assert_contains "cmode todo: view state starts empty" "set() False" "$(tdpy 'print(*c.todo_view())')"
+tdpy 'c.save_todo_view({"alpha"}, True)'
+assert_contains "cmode todo: folded state is kept" "{'alpha'} True" "$(tdpy 'print(*c.todo_view())')"
+assert_contains "cmode todo: view state is per window" "set() False" "$(CT_WIN=9 tdpy 'print(*c.todo_view())')"
+printf 'not json' > "$CTRUN/cmode-todo-7.json"
+assert_contains "cmode todo: broken view state falls back" "set() False" "$(tdpy 'print(*c.todo_view())')"
+rm -f "$CTRUN"/cmode-todo-*.json
+tdpy 'c.toggle_todo(c.read_todo_groups()[1]["items"][2]["line"]); c.toggle_todo(c.read_todo_groups()[1]["items"][1]["line"])'
+assert_contains "cmode todo: tick works on an open item" "[x] first open item" "$(cat "$CT/project-brain/Inbox/My Todos.md")"
+assert_contains "cmode todo: tick resolves a paused item" "[x] paused until" "$(cat "$CT/project-brain/Inbox/My Todos.md")"
+assert_contains "cmode todo: build() reports open/total" "open 2/6" "$(tdpy 'a = c.TodoApp(); a._view = "list"; a._rows = []; a._collapsed = set(); a._show_done = False; print(a.build()[1])')"
+assert_contains "cmode todo: no file says so" "'empty'" "$(ctpy mine 'c.TODO_FILE = c.TODO_FILE.with_name("none.md"); a = c.TodoApp(); a._view = "list"; a._rows = []; a._collapsed = set(); a._show_done = False; print(a.build()[1])')"
+assert_contains "cmode panes: ago() formats seconds, minutes, hours, days" "0s 59s 2m 3h 2d" "$(tdpy 'print(*[c.ago(x) for x in (-5, 59, 150, 3 * 3600 + 5, 2 * 86400)])')"
+assert_contains "cmode todo: d is wired to show done" 'Binding("d", "toggle_done"' "$(cat "$HERE/cmode.py")"
+
 # ── claude-mode dash: monitor choice, tab env and teardown (stubs only, no real windows) ──
 CMS="$(cat "$HERE/claude-mode.sh")"
 assert_contains "claude-mode: pane passes PATH" '--env "PATH=$PATH"' "$CMS"
