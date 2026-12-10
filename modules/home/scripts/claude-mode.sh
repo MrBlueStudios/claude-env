@@ -8,7 +8,7 @@
 # Modes: normal (just the chat), dashboard (panes), rapid (chat + task feed), council (agent grid),
 # roblox (Studio/MCP/Rojo status + the source tree).
 # Pop-out dashboard: `dash` opens ONE separate Kitty OS window (class cmode-dash) holding one tab
-# per pane (tasks, todo, brain, status), on the monitor the chat is not on (Hyprland); Kitty's tab
+# per pane (tasks, todo, brain, status, artifacts), on the monitor the chat is not on (Hyprland); Kitty's tab
 # bar is the strip. `dock` swaps it for the slim task strip beside the chat, `undock` swaps back.
 # Usage: claude-mode <mode>|dash|dock|undock|status|panes
 
@@ -334,7 +334,7 @@ mode_dash() {
   first=$(pane os-window "$CLAUDE_WIN" tasks "$CMODE_BIN" tasks)
   [ -n "$first" ] || die "could not open the dash window (is \`cmode\` on PATH?)"
   ids="$first"
-  for label in todo brain status; do
+  for label in todo brain status artifacts; do
     id=$(pane "tab:$first" "$CLAUDE_WIN" "$label" "$CMODE_BIN" "$label")
     ids="$ids $id"
   done
@@ -342,7 +342,7 @@ mode_dash() {
   state_write dash $ids
   place_dash "$ws"
   finish
-  echo "mode: dash — tasks, todo, brain, status as tabs in their own window. dock = strip beside the chat."
+  echo "mode: dash — tasks, todo, brain, status, artifacts as tabs in their own window. dock = strip beside the chat."
 }
 
 # The old slim task strip beside the chat, in place of the dash window.

@@ -5,7 +5,8 @@ One binary, one subcommand per pane, so every pane shares a single palette and r
 system. Each pane is a Textual app sized to a Kitty split created by `claude-mode`.
 
 Panes: tasks (what Claude is doing), brain (project/doc map), todo (my list + guide viewer),
-status (spend, repo, tips), council (agent roster), roblox (Studio/MCP/Rojo + the source tree).
+status (spend, repo, tips), artifacts (files this session wrote), council (agent roster),
+roblox (Studio/MCP/Rojo + the source tree).
 
 Design brief: clear, uncluttered, well-structured. One accent per pane, one thin rule under the
 header, generous left padding, no nested boxes.
@@ -22,6 +23,7 @@ import os
 import re
 import shutil
 import signal
+import sqlite3
 import subprocess
 import sys
 import textwrap
@@ -938,6 +940,7 @@ class TodoApp(PaneApp):
             lv = self.query_one(ListView)
         except Exception:
             return
+        lv.focus()  # the list is rebuilt on every change, and a fresh one starts unfocused
         # Follow the row, not the index: folding or ticking shifts everything below the cursor.
         for i, row in enumerate(self._rows):
             if keep is not None and row[:2] == keep:
@@ -1190,6 +1193,7 @@ TIPS = [
     "ctrl+alt+z maximises a pane, again restores",
     "BRAIN: enter → guide · o obsidian · g graph · s → claude",
     "TODO: space ticks/folds · d done · tab/g guide · s → claude",
+    "ARTIFACTS: enter opens · s → claude · S other session",
 ]
 
 
@@ -1722,6 +1726,250 @@ class RobloxApp(PaneApp):
         self.push_screen(DetailScreen("roblox-doctor", body))
 
 
+# --- artifacts ---------------------------------------------------------------
+# The files a session created or edited, from the index claude-artifact-hook.py fills (owner of the
+# `events` table) and claude-artifacts reads. Rows of `claude-artifacts --json` are
+# {path, kind, last_ts, edits, sessions, exists}.
+
+ARTIFACT_DB = (
+    Path(os.environ.get("XDG_STATE_HOME", HOME / ".local/state"))
+    / "claude-artifacts"
+    / "index.sqlite"
+)
+KIND_ORDER = ("doc", "page", "image", "data", "nix", "code")
+
+
+def artifact_rows(sid: str):
+    """This session's files, newest first, or None when the CLI or its index is not there."""
+    bin_ = tool("claude-artifacts")
+    if not bin_ or not sid:
+        return None
+    # --all: without it the CLI keeps only the cwd's project, and a session can write anywhere.
+    out = run([bin_, "--all", "--session", sid, "--limit", "200", "--json"], timeout=5.0)
+    try:
+        rows = json.loads(out)
+    except ValueError:
+        return None
+    if not isinstance(rows, list):
+        return None
+    rows = [r for r in rows if isinstance(r, dict) and r.get("path")]
+    return sorted(rows, key=lambda r: -(r.get("last_ts") or 0))
+
+
+def artifact_sessions(own: str) -> list:
+    """Other sessions that wrote files, newest first: [(session_id, project, last_ts, files)].
+
+    The CLI's JSON rows carry no session id, so the picker reads the index read-only.
+    """
+    sql = (
+        "SELECT session_id, project, MAX(ts), COUNT(DISTINCT path) FROM events"
+        " WHERE COALESCE(session_id, '') NOT IN ('', ?)"
+        " GROUP BY session_id ORDER BY MAX(ts) DESC LIMIT 20"
+    )
+    try:
+        con = sqlite3.connect(f"{ARTIFACT_DB.as_uri()}?mode=ro", uri=True, timeout=2)
+        try:
+            return con.execute(sql, (own,)).fetchall()
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return []
+
+
+def artifact_groups(rows) -> list:
+    """[(kind, rows)] in KIND_ORDER, unknown kinds last; each group keeps newest first."""
+    by = {}
+    for r in rows:
+        by.setdefault(r.get("kind") or "code", []).append(r)
+    kinds = [k for k in KIND_ORDER if k in by] + sorted(k for k in by if k not in KIND_ORDER)
+    return [(k, by[k]) for k in kinds]
+
+
+def short_path(path: str, base: Path, home: Path = HOME) -> str:
+    """Project-relative if under `base`, else ~-relative, else as given."""
+    for root, prefix in ((base, ""), (home, "~/")):
+        try:
+            return prefix + str(Path(path).relative_to(root))
+        except ValueError:
+            pass
+    return path
+
+
+def wrap_path(text: str, room: int) -> list:
+    """Wrap a path at its slashes, so a break never lands inside a name unless it must."""
+    room = max(10, room)
+    lines, cur = [], ""
+    parts = text.split("/")
+    for i, part in enumerate(parts):
+        tok = part + ("/" if i < len(parts) - 1 else "")
+        if cur and len(cur) + len(tok) > room:
+            lines.append(cur)
+            cur = ""
+        cur += tok
+        while len(cur) > room:
+            lines.append(cur[:room])
+            cur = cur[room:]
+    return lines + [cur] if cur else lines or [""]
+
+
+def artifact_item_lines(row, now: float, base: Path, width: int) -> list:
+    """`  3m  docs/plan.md`: right-aligned age, wrapped path hanging under the path column."""
+    age = ago(now - (row.get("last_ts") or now))
+    gone = row.get("exists") is False
+    colour = DIM if gone else TEXT
+    lines = wrap_path(short_path(row["path"], base), width - 7)
+    if gone:
+        lines[-1] += " (gone)"
+    body = [f"[{colour}]{esc(ln)}[/]" for ln in lines]
+    return [f"  [{DIM}]{age:>3}[/]  {body[0]}"] + [f"       {ln}" for ln in body[1:]]
+
+
+class ArtifactsApp(PaneApp):
+    """The files this session wrote, newest first, by kind; open one or send its path to the chat."""
+
+    TITLE_TEXT = "ARTIFACTS"
+    POLL = 5.0
+    BINDINGS = PaneApp.BINDINGS + [
+        Binding("s", "send_path", "send path to claude", show=False),
+        Binding("S", "cycle_session", "other session", show=False),
+    ]
+
+    async def on_mount(self) -> None:
+        self._pick = None  # None = this session, else another session's id
+        self._rows = []
+        self._newest = None
+        await super().on_mount()
+
+    def signature(self):
+        stamps = [
+            p.stat().st_mtime
+            for p in (ARTIFACT_DB, ARTIFACT_DB.with_name(ARTIFACT_DB.name + "-wal"))
+            if p.exists()
+        ]
+        return (self._pick, max(stamps, default=0), self.cols())
+
+    def data_time(self):
+        return self._newest
+
+    def _list_index(self):
+        try:
+            return self.query_one(ListView).index
+        except Exception:
+            return None
+
+    def _cursor_row(self):
+        idx = self._list_index()
+        return self._rows[idx] if idx is not None and 0 <= idx < len(self._rows) else None
+
+    def build(self):
+        own = os.environ.get("CMODE_SESSION_ID", "")
+        sid = self._pick or own
+        cur = self._cursor_row()
+        self._keep = cur[:2] if cur else None
+        self._rows, self._newest = [], None
+        if not sid:
+            return [Static(no_tasks_msg(), classes="empty")], (self.TITLE_TEXT, "idle")
+        if not tool("claude-artifacts"):
+            return [Static("claude-artifacts is not installed", classes="empty")], (
+                self.TITLE_TEXT,
+                "error",
+            )
+        rows = artifact_rows(sid)
+        if rows is None:
+            return [Static("no artifact index yet, it fills as Claude writes files", classes="empty")], (
+                self.TITLE_TEXT,
+                "empty",
+            )
+        widgets = []
+        meta = f"{len(rows)} files"
+        if self._pick:
+            info = next((x for x in artifact_sessions(own) if x[0] == self._pick), None)
+            title = Path(info[1]).name if info else self._pick[:8]
+            when = f" · {ago(time.time() - info[2])} ago" if info else ""
+            widgets += [
+                Static(f"[{LAV}]other session[/]  {esc(title)}{when}  [{DIM}]S next[/]"),
+                Static(""),
+            ]
+            meta = f"{title} · {len(rows)} files"
+        if not rows:
+            widgets.append(Static("no files written in this session yet", classes="empty"))
+            return widgets, (self.TITLE_TEXT, meta)
+        self._newest = max((r.get("last_ts") or 0) for r in rows) or None
+        now, base, items, first = time.time(), Path.cwd(), [], True
+        for kind, group in artifact_groups(rows):
+            self._rows.append(("head", kind, group))
+            items.append(
+                ListItem(
+                    Label(f"[{CYAN}][b]{esc(kind)}[/b][/]  [{DIM}]{len(group)}[/]"),
+                    classes="grp first" if first else "grp",
+                )
+            )
+            first = False
+            for r in group:
+                self._rows.append(("item", r["path"], r))
+                lines = artifact_item_lines(r, now, base, self.cols())
+                items.append(ListItem(Label("\n".join(lines))))
+        widgets.append(ListView(*items))
+        return widgets, (self.TITLE_TEXT, meta)
+
+    async def after_build(self) -> None:
+        try:
+            lv = self.query_one(ListView)
+        except Exception:
+            return
+        lv.focus()  # the list is rebuilt on every change, and a fresh one starts unfocused
+        for i, row in enumerate(self._rows):
+            if self._keep is not None and row[:2] == self._keep:
+                lv.index = i
+                return
+
+    def _item(self):
+        row = self._cursor_row()
+        return row[2] if row is not None and row[0] == "item" else None
+
+    def on_list_view_selected(self, event) -> None:
+        """Enter opens the file with the desktop's default app."""
+        r = self._item()
+        if r is None:
+            return
+        if not os.path.exists(r["path"]):
+            self.set_head(self.TITLE_TEXT, "file is gone")
+            return
+        opener = tool("xdg-open")
+        if not opener:
+            self.set_head(self.TITLE_TEXT, "xdg-open is not installed")
+            return
+        try:
+            subprocess.Popen(
+                [opener, r["path"]],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        except OSError:
+            return
+        self.set_head(self.TITLE_TEXT, f"opened {Path(r['path']).name[:28]}")
+
+    def action_send_path(self) -> None:
+        r = self._item()
+        if r is None:
+            return
+        if send_to_claude(f"{r['path']} "):
+            self.set_head(self.TITLE_TEXT, f"→ sent {Path(r['path']).name[:24]}")
+        else:
+            self.set_head(self.TITLE_TEXT, "no session to send to")
+
+    async def action_cycle_session(self) -> None:
+        """This session, then each other session that has artifacts, then back."""
+        own = os.environ.get("CMODE_SESSION_ID", "")
+        ids = [None] + [x[0] for x in artifact_sessions(own)]
+        if len(ids) == 1:
+            self.set_head(self.TITLE_TEXT, "no other session has artifacts")
+            return
+        self._pick = ids[(ids.index(self._pick) + 1) % len(ids) if self._pick in ids else 0]
+        await self.refresh_pane(force=True)
+
+
 # --- entry -------------------------------------------------------------------
 
 APPS = {
@@ -1729,6 +1977,7 @@ APPS = {
     "brain": BrainApp,
     "todo": TodoApp,
     "status": StatusApp,
+    "artifacts": ArtifactsApp,
     "council": CouncilApp,
     "roblox": RobloxApp,
 }

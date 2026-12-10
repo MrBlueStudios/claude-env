@@ -903,6 +903,66 @@ assert_contains "cmode todo: no file says so" "'empty'" "$(ctpy mine 'c.TODO_FIL
 assert_contains "cmode panes: ago() formats seconds, minutes, hours, days" "0s 59s 2m 3h 2d" "$(tdpy 'print(*[c.ago(x) for x in (-5, 59, 150, 3 * 3600 + 5, 2 * 86400)])')"
 assert_contains "cmode todo: d is wired to show done" 'Binding("d", "toggle_done"' "$(cat "$HERE/cmode.py")"
 
+# ── cmode artifacts pane (fifth dash tab): claude-artifacts --json rows, grouped by kind ──
+# Interfaces: `claude-artifacts --all --session <id> --limit 200 --json` (owner claude-artifacts.py; rows
+# {path, kind, last_ts, edits, sessions, exists}) and the `events` table of claude-artifact-hook.py, which the
+# picker reads read-only because the JSON has no session id. The fixture DB is built from the hook's own SCHEMA,
+# so a schema change breaks the picker test. xdg-open, kitten and claude-artifacts are stubs: no real windows.
+AR="$TMP/art"; mkdir -p "$AR/bin" "$AR/proj/docs"
+echo hi > "$AR/proj/docs/plan.md"; echo '<p>' > "$AR/proj/index.html"
+NOW=$(date +%s)
+printf '[{"path":"%s/proj/index.html","kind":"page","last_ts":%d,"edits":1,"sessions":1,"exists":true},{"path":"%s/proj/docs/plan.md","kind":"doc","last_ts":%d,"edits":3,"sessions":1,"exists":true},{"path":"%s/proj/old/gone.py","kind":"code","last_ts":%d,"edits":1,"sessions":1,"exists":false}]' \
+  "$AR" $((NOW-4000)) "$AR" "$NOW" "$AR" $((NOW-90000)) > "$AR/rows.json"
+printf '#!/usr/bin/env bash\necho "claude-artifacts $*" >> "$AR_LOG"\n[ -n "${AR_EMPTY:-}" ] && exit 1\ncat "$AR/rows.json"\n' > "$AR/bin/claude-artifacts"
+printf '#!/usr/bin/env bash\necho "xdg-open $*" >> "$AR_LOG"\n' > "$AR/bin/xdg-open"
+printf '#!/usr/bin/env bash\nshift\necho "kitten $*" >> "$AR_LOG"\n' > "$AR/bin/kitten"
+chmod +x "$AR/bin/"*
+: > "$AR/log"
+# arpy SID 'python': run the snippet as session SID with the three stubs first on PATH.
+arpy() { AR="$AR" AR_LOG="$AR/log" PATH="$AR/bin:$PATH" ctpy "$1" "import asyncio, time; a = c.ArtifactsApp(); a._pick = None; a._rows = []; a._newest = None; a.set_head = lambda *x: print('head', *x); $2"; }
+assert_contains "cmode artifacts: rows newest first" "['plan.md', 'index.html', 'gone.py']" "$(arpy mine 'print([r["path"].rsplit("/", 1)[1] for r in c.artifact_rows("mine")])')"
+assert_contains "cmode artifacts: asks the CLI for this session across projects" "claude-artifacts --all --session mine --limit 200 --json" "$(cat "$AR/log")"
+assert_contains "cmode artifacts: groups in doc, page, image, data, nix, code order" "['doc', 'page', 'zzz'] ['code']" "$(ctpy mine 'g = c.artifact_groups([{"kind": "zzz"}, {"kind": "page"}, {"kind": "doc"}]); h = c.artifact_groups([{"path": "p"}]); print([k for k, _ in g], [k for k, _ in h])')"
+assert_contains "cmode artifacts: path shortened to the project, else ~, else as is" "docs/plan.md ~/x/y /etc/z" "$(ctpy mine 'from pathlib import Path; print(c.short_path("/p/docs/plan.md", Path("/p"), Path("/h")), c.short_path("/h/x/y", Path("/p"), Path("/h")), c.short_path("/etc/z", Path("/p"), Path("/h")))')"
+assert_contains "cmode artifacts: long path wraps at slashes within the width" "True ['aaaa/bbbb/', 'cccc/file.py']" "$(ctpy mine 'l = c.wrap_path("aaaa/bbbb/cccc/file.py", 12); print(all(len(x) <= 12 for x in l), l)')"
+assert_contains "cmode artifacts: an unbroken name longer than the width is split" "['abcdefghij', 'klm']" "$(ctpy mine 'print(c.wrap_path("abcdefghijklm", 10))')"
+assert_contains "cmode artifacts: item line has age and path, gone is marked" "1h index.html|1d old/gone.py (gone)" "$(arpy mine 'from pathlib import Path; import re; plain = lambda t: " ".join(re.sub(r"\[[^\[\]]*\]", "", t).split()); rows = c.artifact_rows("mine"); now = time.time(); base = Path(c.os.environ["AR"]) / "proj"; print(plain(c.artifact_item_lines(rows[1], now, base, 60)[0]), plain(c.artifact_item_lines(rows[2], now, base, 60)[0]), sep="|")')"
+assert_contains "cmode artifacts: build reports the file count" "3 files" "$(arpy mine 'print(a.build()[1])')"
+assert_contains "cmode artifacts: no session id says so" "'idle'" "$(arpy '' 'print(a.build()[1])')"
+assert_contains "cmode artifacts: no index says so" "'empty'" "$(AR_EMPTY=1 arpy mine 'print(a.build()[1])')"
+assert_contains "cmode artifacts: enter opens the file with xdg-open" "xdg-open $AR/proj/docs/plan.md" "$(arpy mine 'a._rows = [("item", "p", c.artifact_rows("mine")[0])]; a._list_index = lambda: 0; a.on_list_view_selected(None); time.sleep(0.5); print(open(c.os.environ["AR_LOG"]).read())')"
+: > "$AR/log"
+assert_contains "cmode artifacts: a deleted file is not opened" "head ARTIFACTS file is gone" "$(arpy mine 'a._rows = [("item", "p", c.artifact_rows("mine")[2])]; a._list_index = lambda: 0; a.on_list_view_selected(None)')"
+assert_lacks    "cmode artifacts: no xdg-open for a deleted file" "xdg-open" "$(cat "$AR/log")"
+: > "$AR/log"
+assert_contains "cmode artifacts: s sends the path to the chat window" "kitten send-text --match id:7 -- $AR/proj/docs/plan.md " "$(arpy mine 'a._rows = [("item", "p", c.artifact_rows("mine")[0])]; a._list_index = lambda: 0; a.action_send_path(); print(open(c.os.environ["AR_LOG"]).read())')"
+assert_contains "cmode artifacts: s on a group header sends nothing" "None" "$(arpy mine 'a._rows = [("head", "doc", [])]; a._list_index = lambda: 0; print(a._item())')"
+# picker: sessions with artifacts other than this one, newest first, with project title, age and file count
+mkdir -p "$CT/.local/state/claude-artifacts"
+python3 -I - "$HERE/claude-artifact-hook.py" "$CT/.local/state/claude-artifacts/index.sqlite" "$NOW" <<'PY'
+import sqlite3, sys, re
+schema = re.search(r'SCHEMA = """(.*?)"""', open(sys.argv[1]).read(), re.S).group(1)
+now = int(sys.argv[3])
+con = sqlite3.connect(sys.argv[2]); con.executescript(schema)
+for sid, proj, ts, path in (("mine", "/w/self", now, "/a"), ("s-new", "/w/alpha", now - 600, "/b"), ("s-new", "/w/alpha", now - 500, "/c"), ("s-old", "/w/beta", now - 90000, "/d"), (None, "/w/none", now, "/e"), ("", "/w/empty", now, "/f")):
+    con.execute("INSERT INTO events(ts, session_id, project, path, tool, op, kind) VALUES (?, ?, ?, ?, 'Write', 'create', 'doc')", (ts, sid, proj, path, ))
+con.commit()
+PY
+SES='c.ARTIFACT_DB = c.HOME / ".local/state/claude-artifacts/index.sqlite"'
+assert_contains "cmode artifacts: picker lists other sessions newest first with count" "[('s-new', '/w/alpha', 2), ('s-old', '/w/beta', 1)]" "$(arpy mine "$SES; print([(s, p, n) for s, p, t, n in c.artifact_sessions('mine')])")"
+assert_contains "cmode artifacts: picker skips this session, null and empty ids" "2" "$(arpy mine "$SES; print(len(c.artifact_sessions('mine')))")"
+assert_contains "cmode artifacts: picker is empty without an index" "[]" "$(arpy mine 'c.ARTIFACT_DB = c.HOME / "nope.sqlite"; print(c.artifact_sessions("mine"))')"
+assert_contains "cmode artifacts: S cycles own -> other sessions -> own" "s-new s-old None" "$(arpy mine "$SES
+async def rp(force=False): pass
+a.refresh_pane = rp
+out = []
+for _ in range(3):
+    asyncio.run(a.action_cycle_session()); out.append(str(a._pick))
+print(*out)")"
+assert_contains "cmode artifacts: S with no other session says so" "head ARTIFACTS no other session has artifacts" "$(arpy mine 'c.ARTIFACT_DB = c.HOME / "nope.sqlite"; asyncio.run(a.action_cycle_session())')"
+assert_contains "cmode artifacts: registered as a pane" "True" "$(ctpy mine 'print("artifacts" in c.APPS)')"
+assert_contains "claude-mode: dash adds the artifacts tab" "for label in todo brain status artifacts; do" "$(cat "$HERE/claude-mode.sh")"
+
 # ── claude-mode dash: monitor choice, tab env and teardown (stubs only, no real windows) ──
 CMS="$(cat "$HERE/claude-mode.sh")"
 assert_contains "claude-mode: pane passes PATH" '--env "PATH=$PATH"' "$CMS"
@@ -942,7 +1002,7 @@ chmod +x "$DB/bin/"*
 CHAT='{"id":1,"foreground_processes":[{"cmdline":["/bin/claude"]}],"user_vars":{}}'
 printf '[{"tabs":[{"windows":[%s]}]}]' "$CHAT" > "$DB/ls0.json"
 dpane() { printf '{"id":%s,"foreground_processes":[],"user_vars":{"cmode_pane":"x"}}' "$1"; }
-printf '[{"tabs":[{"windows":[%s]},{"windows":[%s,%s,%s,%s]}]}]' "$CHAT" "$(dpane 10)" "$(dpane 11)" "$(dpane 12)" "$(dpane 13)" > "$DB/ls1.json"
+printf '[{"tabs":[{"windows":[%s]},{"windows":[%s,%s,%s,%s,%s]}]}]' "$CHAT" "$(dpane 10)" "$(dpane 11)" "$(dpane 12)" "$(dpane 13)" "$(dpane 14)" > "$DB/ls1.json"
 printf '[{"pid":42,"class":"kitty","monitor":1,"focusHistoryID":0},{"pid":42,"class":"cmode-dash","address":"0xabc","monitor":1,"focusHistoryID":1}]' > "$DB/clients.json"
 printf '%s' "$MON2" > "$DB/monitors.json"
 dashrun() { # $1 = ls fixture, rest = claude-mode args
@@ -961,18 +1021,20 @@ assert_contains "dash: tab launch passes the session id" "CMODE_SESSION_ID=sess-
 assert_contains "dash: tab launch passes PATH" "--env PATH=" "$LOG"
 assert_contains "dash: tab launch passes the chat window" "CMODE_CLAUDE_WIN=1" "$LOG"
 assert_contains "dash: tab launch sets the pane var" "--var cmode_pane=brain" "$LOG"
+assert_contains "dash: artifacts is the fifth tab" "--var cmode_pane=artifacts" "$LOG"
+assert_contains "dash: artifacts tab runs cmode artifacts" "cmode artifacts" "$LOG"
 assert_contains "dash: moved to the other monitor's workspace" "hyprctl dispatch movetoworkspacesilent 2,address:0xabc" "$LOG"
-assert_contains "dash: state file lists the four panes" "dash 10 11 12 13" "$(cat "$DB/run/claude-mode-42.state")"
+assert_contains "dash: state file lists the five panes" "dash 10 11 12 13 14" "$(cat "$DB/run/claude-mode-42.state")"
 dashrun ls1.json dash >/dev/null
 LOG="$(cat "$DB/log")"
 assert_lacks "dash: second call opens no duplicate" "launch" "$LOG"
 assert_contains "dash: second call focuses it" "focus-window --match id:10" "$LOG"
 dashrun ls1.json normal >/dev/null
 LOG="$(cat "$DB/log")"
-for id in 10 11 12 13; do assert_contains "normal closes dash pane $id" "close-window --match id:$id" "$LOG"; done
+for id in 10 11 12 13 14; do assert_contains "normal closes dash pane $id" "close-window --match id:$id" "$LOG"; done
 assert_lacks "normal never closes the chat" "close-window --match id:1 " "$LOG "
 # dock: dash closed, slim strip beside the chat; key pressed inside the dash resolves the chat via CMODE_CLAUDE_WIN.
-printf 'dash 10 11 12 13\n' > "$DB/run/claude-mode-42.state"
+printf 'dash 10 11 12 13 14\n' > "$DB/run/claude-mode-42.state"
 : > "$DB/log"
 env -i PATH="$DB/bin:$PATH" HOME="$DB/run" XDG_RUNTIME_DIR="$DB/run" KITTY_WINDOW_ID=10 KITTY_LISTEN_ON=x KITTY_PID=42 \
   CMODE_CLAUDE_WIN=1 CMODE_SESSION_ID=sess-2 DASH_LOG="$DB/log" DASH_LS="$DB/ls1.json" DASH_N="$DB/n" \
@@ -981,7 +1043,7 @@ LOG="$(cat "$DB/log")"
 assert_contains "dock closes the dash" "close-window --match id:12" "$LOG"
 assert_contains "dock opens the strip beside the chat" "launch --location=vsplit" "$LOG"
 assert_contains "dock from inside the dash keeps the session id" "CMODE_SESSION_ID=sess-2" "$LOG"
-assert_contains "dock records the strip" "dock 14" "$(cat "$DB/run/claude-mode-42.state")"
+assert_contains "dock records the strip" "dock 15" "$(cat "$DB/run/claude-mode-42.state")"
 
 printf 'claude helper script tests: %d passed, %d failed\n' "$pass" "$fail"
 [[ "$fail" -eq 0 ]]
