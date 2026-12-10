@@ -7,14 +7,21 @@
 #
 # Modes: normal (just the chat), dashboard (panes), rapid (chat + task feed), council (agent grid),
 # roblox (Studio/MCP/Rojo status + the source tree).
-# Usage: claude-mode <mode>|status|panes
+# Pop-out dashboard: `dash` opens ONE separate Kitty OS window (class cmode-dash) holding one tab
+# per pane (tasks, todo, brain, status), on the monitor the chat is not on (Hyprland); Kitty's tab
+# bar is the strip. `dock` swaps it for the slim task strip beside the chat, `undock` swaps back.
+# Usage: claude-mode <mode>|dash|dock|undock|status|panes
 
-MODES="normal dashboard rapid council roblox"
+MODES="normal dashboard rapid council roblox dash dock undock"
+
+DASH_CLASS="cmode-dash"
 
 # Kitty gives every window an id; ours is the one this script's shell runs in.
 CLAUDE_WIN="${KITTY_WINDOW_ID:-}"
 STATE_DIR="${XDG_RUNTIME_DIR:-/tmp}"
 STATE="$STATE_DIR/claude-mode-${KITTY_PID:-0}.state"
+# Dash panes carry the id in CMODE_SESSION_ID, so a key pressed inside the dash still knows it.
+SESSION_ID="${CLAUDE_CODE_SESSION_ID:-${CMODE_SESSION_ID:-}}"
 
 die() {
   printf 'claude-mode: %s\n' "$1" >&2
@@ -55,6 +62,20 @@ require_claude() {
   fi
   # Also fixes the pane-focus case: pressing the key inside a pane would otherwise split that
   # pane and nest the dashboard inside itself.
+  CLAUDE_WIN="$win"
+}
+
+# From a key pressed inside the dash there is no claude in this tab: the dash panes' env names
+# the chat they belong to (CMODE_CLAUDE_WIN, copied by `launch --copy-env`), so use it if it still runs claude.
+require_claude_or_dash() {
+  win=$(claude_win_in_my_tab)
+  if [ -z "$win" ] && [ -n "${CMODE_CLAUDE_WIN:-}" ]; then
+    win=$(kitten @ ls 2>/dev/null | jq -r --arg id "$CMODE_CLAUDE_WIN" '
+      [ .[].tabs[].windows[] | select((.id | tostring) == $id)
+        | select([ .foreground_processes[]? | (.cmdline[0] // "") | sub(".*/"; "") ] | index("claude"))
+        | .id ] | first // empty' 2>/dev/null)
+  fi
+  [ -n "$win" ] || die "no Claude Code session in this tab (or the dash's chat has exited) — start \`claude\` here first"
   CLAUDE_WIN="$win"
 }
 
@@ -138,9 +159,15 @@ pane() {
   anchor="$2"
   label="$3"
   shift 3
-  kitten @ focus-window --match "id:$anchor" >/dev/null 2>&1
+  # `os-window` opens the dash window; `tab:<id>` adds a tab to the OS window holding window <id>.
+  case "$location" in
+    os-window) kind=(--type=os-window --os-window-class "$DASH_CLASS" --tab-title "$label") ;;
+    tab:*) kind=(--type=tab --match "id:${location#tab:}" --tab-title "$label") ;;
+    *) kind=(--location="$location") ;;
+  esac
+  case "$location" in tab:*) ;; *) kitten @ focus-window --match "id:$anchor" >/dev/null 2>&1 ;; esac
   kitten @ launch \
-    --location="$location" \
+    "${kind[@]}" \
     --dont-take-focus \
     --cwd="${CMODE_CWD:-$PWD}" \
     --var "cmode_pane=$label" \
@@ -152,7 +179,7 @@ pane() {
     `# makes these panes usable rather than decorative` \
     --env "CMODE_CLAUDE_WIN=$CLAUDE_WIN" \
     `# the tasks pane shows only this session's task dir; the kitty server's env has no session id` \
-    --env "CMODE_SESSION_ID=${CLAUDE_CODE_SESSION_ID:-}" \
+    --env "CMODE_SESSION_ID=$SESSION_ID" \
     -- "$@" 2>/dev/null
 }
 
@@ -204,6 +231,47 @@ finish() {
   kitten @ focus-window --match "id:$CLAUDE_WIN" >/dev/null 2>&1
 }
 
+# --- pop-out dashboard (Hyprland placement) -----------------------------------
+# Pure jq filters, exposed as `chat-monitor` / `monitor-ws` so tests can feed them fixture JSON.
+
+# stdin: `hyprctl clients -j`. The monitor of the chat: the most recently focused client of our
+# Kitty ($1 = KITTY_PID), ignoring the dash itself.
+chat_monitor() {
+  jq -r --argjson pid "$1" '[.[] | select(.pid == $pid and .class != "'"$DASH_CLASS"'")]
+    | sort_by(.focusHistoryID) | (first // {}) | .monitor // empty'
+}
+
+# stdin: `hyprctl monitors -j`; $1 = the chat's monitor id. Prints the active workspace id of the
+# other monitor, or nothing when there is only one (the dash then stays where it opened).
+other_monitor_ws() {
+  jq -r --argjson chat "$1" 'if length < 2 then empty
+    else ([.[] | select(.id != $chat)] | first | .activeWorkspace.id) // empty end'
+}
+
+# Workspace to send the dash to, or empty (no hyprctl, one monitor, chat monitor unknown).
+dash_target_ws() {
+  command -v hyprctl >/dev/null 2>&1 || return 0
+  mon=$(hyprctl clients -j 2>/dev/null | chat_monitor "${KITTY_PID:-0}")
+  case "$mon" in '' | *[!0-9]*) return 0 ;; esac
+  hyprctl monitors -j 2>/dev/null | other_monitor_ws "$mon"
+}
+
+dash_address() {
+  hyprctl clients -j 2>/dev/null | jq -r --arg c "$DASH_CLASS" '[.[] | select(.class == $c)] | (first // {}) | .address // empty'
+}
+
+# `--os-window-position` does nothing on Wayland, so move the window once Hyprland has mapped it.
+place_dash() {
+  [ -n "$1" ] || return 0
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    addr=$(dash_address)
+    [ -n "$addr" ] && break
+    sleep 0.2
+  done
+  [ -n "${addr:-}" ] && hyprctl dispatch movetoworkspacesilent "$1,address:$addr" >/dev/null 2>&1
+  return 0
+}
+
 # --- modes -------------------------------------------------------------------
 
 mode_normal() {
@@ -248,6 +316,45 @@ mode_dashboard() {
   state_write dashboard "$tasks" "$brain" "$todo" "$status"
   finish
   echo "mode: dashboard — tasks, brain, todo+guide, status. /normal to collapse."
+}
+
+# One OS window, one tab per pane. Idempotent: an open dash is only focused. `undock` is the same
+# call: it first tears down the docked strip (teardown closes whatever the state file lists).
+mode_dash() {
+  if [ "$(state_mode)" = dash ] && [ -n "$(live_panes)" ]; then
+    first=$(live_panes | cut -d' ' -f1)
+    kitten @ focus-window --match "id:$first" >/dev/null 2>&1
+    command -v hyprctl >/dev/null 2>&1 && hyprctl dispatch focuswindow "class:$DASH_CLASS" >/dev/null 2>&1
+    echo "mode: dash — already open, focused."
+    return 0
+  fi
+  ws=$(dash_target_ws)
+  teardown
+  state_write dash # the status pane reads this file on its first frame
+  first=$(pane os-window "$CLAUDE_WIN" tasks "$CMODE_BIN" tasks)
+  [ -n "$first" ] || die "could not open the dash window (is \`cmode\` on PATH?)"
+  ids="$first"
+  for label in todo brain status; do
+    id=$(pane "tab:$first" "$CLAUDE_WIN" "$label" "$CMODE_BIN" "$label")
+    ids="$ids $id"
+  done
+  # shellcheck disable=SC2086 # ids is a space-separated list on purpose
+  state_write dash $ids
+  place_dash "$ws"
+  finish
+  echo "mode: dash — tasks, todo, brain, status as tabs in their own window. dock = strip beside the chat."
+}
+
+# The old slim task strip beside the chat, in place of the dash window.
+mode_dock() {
+  teardown
+  state_write dock
+  kitten @ goto-layout splits >/dev/null 2>&1
+  tasks=$(pane vsplit "$CLAUDE_WIN" tasks "$CMODE_BIN" tasks)
+  [ -n "$tasks" ] || die "could not create the task pane (is \`cmode\` on PATH?)"
+  state_write dock "$tasks"
+  finish
+  echo "mode: dock — chat + slim task strip. undock to pop the dash back out."
 }
 
 # Rapid-fire questions: the chat stays dominant, with only the task feed visible so Léon can see
@@ -340,5 +447,19 @@ case "${1:-status}" in
     MODE_NAME="$1"
     "mode_${1}"
     ;;
-  *) die "unknown mode '$1' (want one of: $MODES status panes)" ;;
+  dash | undock)
+    require_kitty
+    require_claude_or_dash
+    require_cmode
+    mode_dash
+    ;;
+  dock)
+    require_kitty
+    require_claude_or_dash
+    require_cmode
+    mode_dock
+    ;;
+  chat-monitor) chat_monitor "${2:-0}" ;; # stdin: hyprctl clients -j (tests)
+  monitor-ws) other_monitor_ws "${2:-0}" ;; # stdin: hyprctl monitors -j (tests)
+  *) die "unknown mode '$1' (want one of: $MODES status panes verify)" ;;
 esac

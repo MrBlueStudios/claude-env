@@ -710,7 +710,7 @@ assert_contains "cmode tasks: session folder shown" "['mine task']" "$(ct mine)"
 assert_lacks    "cmode tasks: newer other folder ignored" "newer task" "$(ct mine)"
 assert_contains "cmode tasks: missing folder says so" "[] no tasks in this session" "$(ct nope)"
 assert_contains "cmode tasks: no id says so" "[] no session id, run /rapid or claude-mode again" "$(ct '')"
-assert_contains "claude-mode: pane passes the session id" 'CMODE_SESSION_ID=${CLAUDE_CODE_SESSION_ID:-}' "$(cat "$HERE/claude-mode.sh")"
+assert_contains "claude-mode: pane passes the session id" 'CMODE_SESSION_ID=$SESSION_ID' "$(cat "$HERE/claude-mode.sh")"
 
 
 # status pane: limits.json is global (owned by claude-statusline.py save_limits, carries session_id),
@@ -749,6 +749,86 @@ assert_contains "cmode status pane gates on limits_are_mine" "mine = limits_are_
 assert_contains "cmode council pane reads council_state" "data, why = council_state()" "$CM"
 assert_contains "cmode roblox pane scopes rojo to the project" "rojo_serve(proj)" "$CM"
 assert_lacks    "cmode: no global cmode-selection file left" '"cmode-selection"' "$CM"
+
+# ── claude-mode dash: monitor choice, tab env and teardown (stubs only, no real windows) ──
+CMS="$(cat "$HERE/claude-mode.sh")"
+assert_contains "claude-mode: pane passes PATH" '--env "PATH=$PATH"' "$CMS"
+assert_contains "claude-mode: tabs go in the dash OS window" '--type=tab --match "id:${location#tab:}"' "$CMS"
+assert_contains "claude-mode: dash OS window class" 'cmode-dash' "$CMS"
+MON2='[{"id":0,"activeWorkspace":{"id":2}},{"id":1,"activeWorkspace":{"id":5}}]'
+MON1='[{"id":0,"activeWorkspace":{"id":2}}]'
+cmm() { bash "$HERE/claude-mode.sh" "$@"; }
+assert_rc "claude-mode: chat on 1 -> workspace of monitor 0" "2" "$(cmm monitor-ws 1 <<<"$MON2")"
+assert_rc "claude-mode: chat on 0 -> workspace of monitor 1" "5" "$(cmm monitor-ws 0 <<<"$MON2")"
+assert_rc "claude-mode: one monitor -> empty" "" "$(cmm monitor-ws 0 <<<"$MON1")"
+CLI='[{"pid":42,"class":"cmode-dash","monitor":1,"focusHistoryID":0},{"pid":42,"class":"kitty","monitor":0,"focusHistoryID":2},{"pid":42,"class":"kitty","monitor":1,"focusHistoryID":1},{"pid":7,"class":"kitty","monitor":1,"focusHistoryID":0}]'
+assert_rc "claude-mode: chat monitor ignores the dash and other kittys" "1" "$(cmm chat-monitor 42 <<<"$CLI")"
+assert_rc "claude-mode: no client of ours -> empty" "" "$(cmm chat-monitor 99 <<<"$CLI")"
+
+# Flow with a stub kitten (records argv, hands out ids 10..) and a stub hyprctl.
+DB="$TMP/dash"; mkdir -p "$DB/bin" "$DB/run"
+cat > "$DB/bin/kitten" <<'STUB'
+#!/usr/bin/env bash
+shift # the "@"
+echo "$*" >> "$DASH_LOG"
+case "$1" in
+  ls) cat "$DASH_LS" ;;
+  launch) n=$(( $(cat "$DASH_N" 2>/dev/null || echo 9) + 1 )); echo "$n" > "$DASH_N"; echo "$n" ;;
+esac
+STUB
+cat > "$DB/bin/hyprctl" <<'STUB'
+#!/usr/bin/env bash
+echo "hyprctl $*" >> "$DASH_LOG"
+case "$*" in
+  "clients -j") cat "$DASH_CLIENTS" ;;
+  "monitors -j") cat "$DASH_MONITORS" ;;
+esac
+STUB
+printf '#!/usr/bin/env bash\n:\n' > "$DB/bin/cmode"
+chmod +x "$DB/bin/"*
+CHAT='{"id":1,"foreground_processes":[{"cmdline":["/bin/claude"]}],"user_vars":{}}'
+printf '[{"tabs":[{"windows":[%s]}]}]' "$CHAT" > "$DB/ls0.json"
+dpane() { printf '{"id":%s,"foreground_processes":[],"user_vars":{"cmode_pane":"x"}}' "$1"; }
+printf '[{"tabs":[{"windows":[%s]},{"windows":[%s,%s,%s,%s]}]}]' "$CHAT" "$(dpane 10)" "$(dpane 11)" "$(dpane 12)" "$(dpane 13)" > "$DB/ls1.json"
+printf '[{"pid":42,"class":"kitty","monitor":1,"focusHistoryID":0},{"pid":42,"class":"cmode-dash","address":"0xabc","monitor":1,"focusHistoryID":1}]' > "$DB/clients.json"
+printf '%s' "$MON2" > "$DB/monitors.json"
+dashrun() { # $1 = ls fixture, rest = claude-mode args
+  local ls="$1"; shift
+  : > "$DB/log"
+  env -i PATH="$DB/bin:$PATH" HOME="$DB/run" XDG_RUNTIME_DIR="$DB/run" KITTY_WINDOW_ID=1 KITTY_LISTEN_ON=x KITTY_PID=42 \
+    CLAUDE_CODE_SESSION_ID=sess-1 DASH_LOG="$DB/log" DASH_LS="$DB/$ls" DASH_N="$DB/n" \
+    DASH_CLIENTS="$DB/clients.json" DASH_MONITORS="$DB/monitors.json" bash "$HERE/claude-mode.sh" "$@" 2>&1
+}
+rm -f "$DB/n"
+dashrun ls0.json dash >/dev/null
+LOG="$(cat "$DB/log")"
+assert_contains "dash: first pane opens the OS window" "launch --type=os-window --os-window-class cmode-dash" "$LOG"
+assert_contains "dash: later panes are tabs of the first window" "launch --type=tab --match id:10" "$LOG"
+assert_contains "dash: tab launch passes the session id" "CMODE_SESSION_ID=sess-1" "$LOG"
+assert_contains "dash: tab launch passes PATH" "--env PATH=" "$LOG"
+assert_contains "dash: tab launch passes the chat window" "CMODE_CLAUDE_WIN=1" "$LOG"
+assert_contains "dash: tab launch sets the pane var" "--var cmode_pane=brain" "$LOG"
+assert_contains "dash: moved to the other monitor's workspace" "hyprctl dispatch movetoworkspacesilent 2,address:0xabc" "$LOG"
+assert_contains "dash: state file lists the four panes" "dash 10 11 12 13" "$(cat "$DB/run/claude-mode-42.state")"
+dashrun ls1.json dash >/dev/null
+LOG="$(cat "$DB/log")"
+assert_lacks "dash: second call opens no duplicate" "launch" "$LOG"
+assert_contains "dash: second call focuses it" "focus-window --match id:10" "$LOG"
+dashrun ls1.json normal >/dev/null
+LOG="$(cat "$DB/log")"
+for id in 10 11 12 13; do assert_contains "normal closes dash pane $id" "close-window --match id:$id" "$LOG"; done
+assert_lacks "normal never closes the chat" "close-window --match id:1 " "$LOG "
+# dock: dash closed, slim strip beside the chat; key pressed inside the dash resolves the chat via CMODE_CLAUDE_WIN.
+printf 'dash 10 11 12 13\n' > "$DB/run/claude-mode-42.state"
+: > "$DB/log"
+env -i PATH="$DB/bin:$PATH" HOME="$DB/run" XDG_RUNTIME_DIR="$DB/run" KITTY_WINDOW_ID=10 KITTY_LISTEN_ON=x KITTY_PID=42 \
+  CMODE_CLAUDE_WIN=1 CMODE_SESSION_ID=sess-2 DASH_LOG="$DB/log" DASH_LS="$DB/ls1.json" DASH_N="$DB/n" \
+  DASH_CLIENTS="$DB/clients.json" DASH_MONITORS="$DB/monitors.json" bash "$HERE/claude-mode.sh" dock >/dev/null 2>&1
+LOG="$(cat "$DB/log")"
+assert_contains "dock closes the dash" "close-window --match id:12" "$LOG"
+assert_contains "dock opens the strip beside the chat" "launch --location=vsplit" "$LOG"
+assert_contains "dock from inside the dash keeps the session id" "CMODE_SESSION_ID=sess-2" "$LOG"
+assert_contains "dock records the strip" "dock 14" "$(cat "$DB/run/claude-mode-42.state")"
 
 printf 'claude helper script tests: %d passed, %d failed\n' "$pass" "$fail"
 [[ "$fail" -eq 0 ]]
