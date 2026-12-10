@@ -963,6 +963,76 @@ assert_contains "cmode artifacts: S with no other session says so" "head ARTIFAC
 assert_contains "cmode artifacts: registered as a pane" "True" "$(ctpy mine 'print("artifacts" in c.APPS)')"
 assert_contains "claude-mode: dash adds the artifacts tab" "for label in todo brain status artifacts; do" "$(cat "$HERE/claude-mode.sh")"
 
+# ── cmode status pane: limit forecast, context warning, stall labels (pure functions, no clock) ──
+# Interfaces: limits.json (owner claude-statusline.py save_limits: rate_limits.five_hour/seven_day
+# {used_percentage, resets_at}, context_window.used_percentage, session_id, written_at); transcripts
+# ~/.claude/projects/<cwd as ->/<id>.jsonl and ~/.claude/tasks/<id>/ (Claude Code); the permission flag
+# STATE_DIR/cmode-attention-<id> (hooks.nix notify-attention.sh). Times are arguments, TZ is pinned.
+N=1700000000   # Tue 2023-11-14 22:13:20 UTC
+H=3600
+stpy() { TZ=UTC ctpy mine "$1"; }
+FC='W = c.LIMIT_WINDOWS["five_hour"]; N = 1700000000; H = 3600'
+fc() { stpy "$FC; print(c.forecast($1))"; }
+assert_contains "cmode forecast: zero elapsed is unknown" "('unknown', None)" "$(fc '25, N + W, N, W')"
+assert_contains "cmode forecast: 25% in 1h hits the limit in 3h, before the reset" "('before', $((N+3*H)))" "$(fc '25, N + 4 * H, N, W' | sed 's/\.0)/)/')"
+assert_contains "cmode forecast: slow burn lands after the reset, still ok" "('ok', $((N+9*H)))" "$(fc '10, N + 4 * H, N, W' | sed 's/\.0)/)/')"
+assert_contains "cmode forecast: hit exactly at the reset is ok, not before" "'ok'" "$(fc '20, N + 4 * H, N, W')"
+assert_contains "cmode forecast: nothing burned is ok" "('ok', None)" "$(fc '0, N + 4 * H, N, W')"
+assert_contains "cmode forecast: at 100% is over" "('over', None)" "$(fc '100, N + 4 * H, N, W')"
+assert_contains "cmode forecast: above 100% is over" "('over', None)" "$(fc '120, N + 4 * H, N, W')"
+assert_contains "cmode forecast: reset already passed is stale" "('stale', None)" "$(fc '90, N - 5, N, W')"
+assert_contains "cmode forecast: reset exactly now is stale" "('stale', None)" "$(fc '90, N, N, W')"
+assert_contains "cmode forecast: stale wins over 100%" "('stale', None)" "$(fc '100, N - 1, N, W')"
+assert_contains "cmode forecast: reset farther away than the window is unknown" "('unknown', None)" "$(fc '30, N + 6 * H, N, W')"
+assert_contains "cmode forecast: missing numbers are unknown" "('unknown', None)" "$(fc 'None, None, N, W')"
+assert_contains "cmode forecast: 7-day window uses its own length" "before" "$(stpy 'W = c.LIMIT_WINDOWS["seven_day"]; N = 1700000000; print(c.forecast(90, N + 2 * 86400, N, W)[0])')"
+assert_contains "cmode limit line: before reset names the time" "on pace to hit the limit at 23:13 (before reset)" "$(stpy "$FC; print(c.limit_line(50, N + 4 * H, N, W)[1])")"
+assert_contains "cmode limit line: next-day hit shows the weekday" "Wed 01:13 (before reset)" "$(stpy "$FC; print(c.limit_line(25, N + 4 * H, N, W)[1])")"
+assert_contains "cmode limit line: after reset says ok" "ok, pace reaches the limit at 07:13 (after reset)" "$(stpy "$FC; print(c.limit_line(10, N + 4 * H, N, W)[1])" | sed 's/Wed 07:13/07:13/')"
+assert_contains "cmode limit line: nothing to say with no elapsed time" "None" "$(stpy "$FC; print(c.limit_line(25, N + W, N, W))")"
+assert_contains "cmode limit line: over is red" "True limit reached" "$(stpy "$FC; l = c.limit_line(100, N + H, N, W); print(l[0] == c.ERR, l[1])")"
+assert_contains "cmode limit line: before reset is amber below 80%" "True" "$(stpy "$FC; print(c.limit_line(50, N + 4 * H, N, W)[0] == c.WARN)")"
+assert_contains "cmode limit line: red from 95% even when it is only ok" "True" "$(stpy "$FC; print(c.limit_line(96, N + 4 * H, N, W)[0] == c.ERR)")"
+assert_contains "cmode thresholds: 79% none, 80% amber, 94% amber, 95% red" "None True True True" "$(stpy 'print(c.severity(0.79), c.severity(0.80) == c.WARN, c.severity(0.949) == c.WARN, c.severity(0.95) == c.ERR)')"
+assert_contains "cmode thresholds: the meter uses the same cut-offs" "True True" "$(stpy 'print(c.WARN in c.meter(80, 100), c.ERR in c.meter(95, 100))')"
+assert_lacks    "cmode thresholds: no colour alert at 79%" "$(stpy 'print(c.WARN)')" "$(stpy 'print(c.meter(79, 100))')"
+assert_contains "cmode context: below 80% no hint" "None None" "$(stpy 'print(c.context_hint(79), c.context_hint(None))')"
+assert_contains "cmode context: 80% amber with a compaction hint" "True filling up: /compact soon" "$(stpy 'h = c.context_hint(80); print(h[0] == c.WARN, h[1][:25])')"
+assert_contains "cmode context: 95% red, compact now" "True nearly full: /compact now" "$(stpy 'h = c.context_hint(95); print(h[0] == c.ERR, h[1][:25])')"
+assert_contains "cmode context: junk is ignored" "None" "$(stpy 'print(c.context_hint("x"))')"
+sl() { stpy "print(c.stall_label($1))"; }
+assert_contains "cmode stall: written 5s ago is WORKING" "WORKING" "$(sl '5, False, False')"
+assert_contains "cmode stall: 19s is still WORKING" "WORKING" "$(sl '19, False, True')"
+assert_contains "cmode stall: 20s is IDLE" "IDLE" "$(sl '20, False, False')"
+assert_contains "cmode stall: attention flag is WAITING" "WAITING" "$(sl '5, True, False')"
+assert_contains "cmode stall: WAITING beats STALLED" "WAITING" "$(sl '900, True, True')"
+assert_contains "cmode stall: quiet for 5 minutes is IDLE" "IDLE" "$(sl '300, False, False')"
+assert_contains "cmode stall: in-progress task quiet for 181s is STALLED" "STALLED" "$(sl '181, False, True')"
+assert_contains "cmode stall: 180s exactly is not yet STALLED" "IDLE" "$(sl '180, False, True')"
+assert_contains "cmode stall: in-progress but only 100s quiet is IDLE" "IDLE" "$(sl '100, False, True')"
+SR='E = lambda sid, age, w=False, p=False: {"sid": sid, "last_write": 1700000000 - age, "waiting": w, "in_progress": p}; N = 1700000000'
+assert_contains "cmode sessions: this one first, then newest, old ones dropped" "[('mine', 'IDLE'), ('b', 'WORKING'), ('a', 'IDLE')]" "$(stpy "$SR; print([(s, l) for s, l, _, _ in c.session_rows([E('a', 600), E('b', 3), E('mine', 400), E('old', 8000)], 'mine', N)])")"
+assert_contains "cmode sessions: this session stays even when old" "['mine']" "$(stpy "$SR; print([s for s, *_ in c.session_rows([E('mine', 90000)], 'mine', N)])")"
+assert_contains "cmode sessions: at most five" "5" "$(stpy "$SR; print(len(c.session_rows([E(str(i), i) for i in range(9)], 'mine', N)))")"
+assert_contains "cmode sessions: age and own flag come back" "('mine', 'WORKING', 7, True)" "$(stpy "$SR; print(c.session_rows([E('mine', 7)], 'mine', N)[0])")"
+# scan_sessions: transcript mtime, newest task file wins, in-progress task, attention flag
+SD="$CT/.claude/projects/-w-my-proj-x"; mkdir -p "$SD" "$CT/.claude/tasks/s-busy"
+for s in s-busy s-wait s-plain; do printf '{}' > "$SD/$s.jsonl"; done
+touch -d '@1700000000' "$SD"/*.jsonl
+printf '{"id":"1","subject":"x","status":"in_progress"}' > "$CT/.claude/tasks/s-busy/1.json"; touch -d '@1700000050' "$CT/.claude/tasks/s-busy/1.json"
+printf 'wait\n' > "$CTRUN/cmode-attention-s-wait"
+assert_contains "cmode scan: per-session write time, task state and flag" "[('s-busy', 1700000050, False, True), ('s-plain', 1700000000, False, False), ('s-wait', 1700000000, True, False)]" "$(stpy 'print(sorted((e["sid"], int(e["last_write"]), e["waiting"], e["in_progress"]) for e in c.scan_sessions(c.Path("/w/my.proj_x"))))')"
+assert_contains "cmode scan: another project's dir is not read" "[]" "$(stpy 'print(c.scan_sessions(c.Path("/w/other")))')"
+rm -f "$CTRUN/cmode-attention-s-wait"
+# the pane itself: build() runs against limits fixtures (network rate lookup stubbed) and reports its mode
+mkdir -p "$CT/.local/state/claude-cost"
+printf '{"rate_limits":{"five_hour":{"used_percentage":60,"resets_at":%d},"seven_day":{"used_percentage":86,"resets_at":%d}},"context_window":{"used_percentage":96,"context_window_size":1000000,"total_input_tokens":960000},"session_id":"mine","written_at":%d}' $((N+2*H)) $((N+3*86400)) "$N" > "$CT/.local/state/claude-cost/limits.json"
+STB='c.usd_to_eur = lambda: 0.92; c.LIMITS_FILE = c.HOME / ".local/state/claude-cost/limits.json"; a = c.StatusApp()'
+assert_contains "cmode status: build() runs with forecast, hint and activity" "('STATUS', 'normal')" "$(stpy "$STB; print(a.build()[1])")"
+assert_contains "cmode status: 'updated ago' follows limits.json written_at" "1700000000" "$(stpy "$STB; print(int(a.data_time()))")"
+assert_contains "cmode status: pane calls the forecast and the hint" "pace = limit_line(pct, block.get(\"resets_at\"), now, LIMIT_WINDOWS[key])" "$(cat "$HERE/cmode.py")"
+assert_contains "cmode status: context hint stays behind the session check" "hint = context_hint(pct)" "$(cat "$HERE/cmode.py")"
+
 # ── claude-mode dash: monitor choice, tab env and teardown (stubs only, no real windows) ──
 CMS="$(cat "$HERE/claude-mode.sh")"
 assert_contains "claude-mode: pane passes PATH" '--env "PATH=$PATH"' "$CMS"

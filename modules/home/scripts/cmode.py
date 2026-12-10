@@ -1162,13 +1162,18 @@ def repo_state(cwd: Path):
     return rows
 
 
+def severity(frac: float):
+    """Alert colour for a used fraction: peach from 80%, red from 95%, else None."""
+    return ERR if frac >= 0.95 else (WARN if frac >= 0.80 else None)
+
+
 def meter(used: float, budget: float, width: int = 14) -> str:
     """A proportion bar that turns amber then red as the budget is approached."""
     if budget <= 0:
         return f"[{EDGE}]{'━' * width}[/]"
     frac = max(0.0, min(1.0, used / budget))
     fill = round(width * frac)
-    colour = ERR if frac >= 0.9 else (WARN if frac >= 0.7 else CYAN)
+    colour = severity(frac) or CYAN
     return (
         f"[{colour}]{'━' * fill}[/][{EDGE}]{'━' * (width - fill)}[/]"
         f" [{colour}]{frac * 100:3.0f}%[/]"
@@ -1188,6 +1193,135 @@ def toks(n) -> str:
     return f"{n:.0f}"
 
 
+# --- status: limit forecast, context warning, session stall labels ------------
+# Pure functions: every time is an argument, so the tests feed fixtures and never read the clock.
+
+LIMIT_WINDOWS = {"five_hour": 5 * 3600, "seven_day": 7 * 86400}
+WORKING_S, STALLED_S, RECENT_S = 20, 180, 2 * 3600
+
+
+def clock(epoch, now) -> str:
+    """'14:20' for a time today, 'Thu 14:20' for another day."""
+    t = time.localtime(epoch)
+    same_day = time.strftime("%Y%m%d", t) == time.strftime("%Y%m%d", time.localtime(now))
+    return time.strftime("%H:%M" if same_day else "%a %H:%M", t)
+
+
+def forecast(pct, resets_at, now, window):
+    """Burn-rate projection for one rate-limit window: (state, hit).
+
+    The window started at resets_at - window, so the rate is pct / time elapsed since then and
+    `hit` is the epoch at which that rate reaches 100%. State is "over" (already at the limit),
+    "stale" (resets_at has passed, pct belongs to the previous window), "unknown" (no usable
+    numbers, or no time elapsed to measure a rate from), "before" (hit lands before the reset)
+    or "ok" (nothing burned, or hit lands after the reset, which then comes first).
+    """
+    try:
+        pct, resets = float(pct), float(resets_at)
+    except (TypeError, ValueError):
+        return "unknown", None
+    if resets <= now:
+        return "stale", None
+    if pct >= 100:
+        return "over", None
+    elapsed = now - (resets - window)
+    if elapsed <= 0:
+        return "unknown", None
+    if pct <= 0:
+        return "ok", None
+    hit = now + (100 - pct) * elapsed / pct
+    return ("before" if hit < resets else "ok"), hit
+
+
+def limit_line(pct, resets_at, now, window):
+    """(colour, text) for the line under a limit's meter, or None when there is nothing to say."""
+    state, hit = forecast(pct, resets_at, now, window)
+    if state == "unknown":
+        return None
+    if state == "over":
+        return ERR, "limit reached"
+    if state == "stale":
+        return DIM, "window has reset since the last update"
+    alert = severity(float(pct) / 100)
+    if state == "before":
+        return (alert or WARN), f"on pace to hit the limit at {clock(hit, now)} (before reset)"
+    if hit is not None:
+        return (alert or DIM), f"ok, pace reaches the limit at {clock(hit, now)} (after reset)"
+    return (alert or DIM), "ok"
+
+
+def context_hint(pct):
+    """(colour, text) once the context window is 80% used, red from 95%; else None."""
+    try:
+        pct = float(pct)
+    except (TypeError, ValueError):
+        return None
+    if pct >= 95:
+        return ERR, "nearly full: /compact now, or start a fresh session"
+    if pct >= 80:
+        return WARN, "filling up: /compact soon, or finish this task first"
+    return None
+
+
+def stall_label(age, waiting: bool, in_progress: bool) -> str:
+    """WAITING (permission flag up), WORKING (<20s), STALLED (task in progress, >180s), else IDLE."""
+    if waiting:
+        return "WAITING"
+    if age < WORKING_S:
+        return "WORKING"
+    if in_progress and age > STALLED_S:
+        return "STALLED"
+    return "IDLE"
+
+
+def session_rows(entries, own: str, now, limit: int = 5) -> list:
+    """Up to `limit` sessions as (sid, label, age, is_own): this one first, then newest first.
+
+    entries: [{"sid", "last_write", "waiting", "in_progress"}]. Sessions untouched for two hours
+    drop out, so an abandoned in-progress task does not read STALLED forever.
+    """
+    live = [e for e in entries if e["sid"] == own or now - e["last_write"] <= RECENT_S]
+    live.sort(key=lambda e: (e["sid"] != own, -e["last_write"]))
+    rows = []
+    for e in live[:limit]:
+        age = max(0, now - e["last_write"])
+        rows.append((e["sid"], stall_label(age, e["waiting"], e["in_progress"]), age, e["sid"] == own))
+    return rows
+
+
+def scan_sessions(cwd: Path) -> list:
+    """Sessions of the project at `cwd` for session_rows.
+
+    Reads ~/.claude/projects/<cwd with / and . as ->/<id>.jsonl mtimes and ~/.claude/tasks/<id>/
+    mtimes (Claude Code owns both layouts); the permission flag is STATE_DIR/cmode-attention-<id>
+    (owner hooks.nix notify-attention.sh).
+    """
+    out = []
+    try:
+        files = list((PROJECTS_DIR / re.sub(r"[^A-Za-z0-9]", "-", str(cwd))).glob("*.jsonl"))
+    except OSError:
+        return out
+    for f in files:
+        try:
+            last = f.stat().st_mtime
+        except OSError:
+            continue
+        busy, td = False, TASKS_DIR / f.stem
+        if td.is_dir():
+            for t in td.glob("*.json"):
+                try:
+                    last = max(last, t.stat().st_mtime)
+                    busy = busy or json.loads(t.read_text()).get("status") == "in_progress"
+                except (OSError, ValueError, AttributeError):
+                    continue
+        waiting = (STATE_DIR / f"cmode-attention-{f.stem}").exists()
+        out.append({"sid": f.stem, "last_write": last, "waiting": waiting, "in_progress": busy})
+    return out
+
+
+STALL_COLOUR = {"WORKING": CYAN, "WAITING": WARN, "STALLED": ERR, "IDLE": DIM}
+
+
 TIPS = [
     "ctrl+alt+d dashboard · ctrl+alt+g roblox · ctrl+alt+n normal",
     "ctrl+alt+z maximises a pane, again restores",
@@ -1203,7 +1337,18 @@ class StatusApp(PaneApp):
     TITLE_TEXT = "STATUS"
     POLL = 15.0  # the usage scan reads transcript tails; no need to do it every few seconds
 
+    def signature(self):
+        return (time.time() // self.POLL, self.cols())
+
+    def data_time(self):
+        lim = real_limits() or {}
+        try:
+            return lim.get("written_at") or LIMITS_FILE.stat().st_mtime
+        except OSError:
+            return None
+
     def build(self):
+        now = time.time()
         cwd = Path.cwd()
         state = STATE_DIR / f"claude-mode-{os.environ.get('KITTY_PID', '0')}.state"
         mode = "normal"
@@ -1222,6 +1367,11 @@ class StatusApp(PaneApp):
         def row(label, body):
             widgets.append(Static(f"[{DIM}]{label:<8}[/]{body}"))
 
+        def note(colour, text):
+            """A coloured sentence under a row, wrapped to hang under the value column."""
+            for ln in wrap_hang(text, self.cols(), 8):
+                row("", f"[{colour}]{esc(ln)}[/]")
+
         # --- the limits Claude actually throttles on ---------------------------
         # These come from the status-line payload, mirrored to limits.json: they exist nowhere
         # else on disk. Without them the pane falls back to rolling windows measured from the
@@ -1238,6 +1388,9 @@ class StatusApp(PaneApp):
                 label,
                 f"{meter(pct, 100)}  [{DIM}]{'resets ' + left if left else ''}[/]",
             )
+            pace = limit_line(pct, block.get("resets_at"), now, LIMIT_WINDOWS[key])
+            if pace:
+                note(*pace)
             shown = True
         if not shown:
             win = usage_windows()
@@ -1260,6 +1413,9 @@ class StatusApp(PaneApp):
             row("", f"[{DIM}]{NO_SESSION_DATA}[/]")
         elif pct is not None:
             row("window", meter(pct, 100))
+            hint = context_hint(pct)
+            if hint:
+                note(*hint)
         if mine and size and used is not None:
             row(
                 "",
@@ -1290,14 +1446,26 @@ class StatusApp(PaneApp):
         widgets.append(Static(f"  [{DIM}]plan-equivalent value, not billed[/]"))
 
         widgets.append(Static(""))
+        head("ACTIVITY")
+        own = Path(os.environ.get("CMODE_SESSION_ID", "")).name
+        rows = session_rows(scan_sessions(cwd), own, now)
+        for sid, label, age, is_own in rows:
+            tag = f"  [{LAV}]this session[/]" if is_own else ""
+            row("", f"[{STALL_COLOUR[label]}]{label:<8}[/]{sid[:8]}  [{DIM}]{ago(age)} ago[/]{tag}")
+        if not rows:
+            row("", f"[{DIM}]no recent session in this project[/]")
+
+        widgets.append(Static(""))
         head("REPO")
         for key, val in [("dir", cwd.name)] + repo_state(cwd):
-            row(key, str(val)[:72])
+            for i, ln in enumerate(wrap_hang(str(val), self.cols(), 8)):
+                row(key if i == 0 else "", esc(ln))
 
         widgets.append(Static(""))
         head("KEYS")
         for tip in TIPS:
-            widgets.append(Static(f"[{DIM}]·[/] {tip}"))
+            first, *rest = wrap_hang(tip, self.cols())
+            widgets.append(Static("\n".join([f"[{DIM}]·[/] {esc(first)}"] + [f"  {esc(r)}" for r in rest])))
         return widgets, ("STATUS", mode)
 
 
