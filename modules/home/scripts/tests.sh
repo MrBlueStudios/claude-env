@@ -812,6 +812,17 @@ SETTINGS="$(cat "$HERE/../settings.nix")"
 assert_contains "settings: Notification hook only for permission_prompt" 'matcher = "permission_prompt";' "$SETTINGS"
 assert_contains "settings: Notification hook runs notify-attention.sh" 'hook "notify-attention.sh"' "$SETTINGS"
 
+# TEMPORARY notify-log.sh (remove with the hook): one line per payload, valid or not.
+NL="$TMP/nl"; mkdir -p "$NL"
+XDG_RUNTIME_DIR="$NL" bash "$HERE/notify-log.sh" <<<'{"session_id":"s","notification_type":"x",
+"message":"m"}'; rc=$?
+XDG_RUNTIME_DIR="$NL" bash "$HERE/notify-log.sh" <<<'not json'
+assert_rc       "notify-log: exits 0" 0 "$rc"
+assert_contains "notify-log: one flattened line per payload" '{"session_id":"s","notification_type":"x", "message":"m"} 
+not json' "$(cat "$NL/cmode-notification.log")"
+assert_rc       "notify-log: no runtime dir exits 0" 0 "$(XDG_RUNTIME_DIR="$NL/none" bash "$HERE/notify-log.sh" <<<'x'; echo $?)"
+assert_contains "settings: notify-log.sh is a Notification hook without matcher" '{ hooks = [ (hook "notify-log.sh") ]; }' "$SETTINGS"
+
 # attention() with the flag: same effects as a blocked task; a new prompt (new mtime) notifies again.
 printf 'Claude needs your permission to use Bash\n' > "$CTRUN/cmode-attention-att"
 touch -d '2001-01-01' "$CTRUN/cmode-attention-att" "$CT/.claude/tasks/att" "$CT/.claude/tasks/att/1.json"

@@ -136,6 +136,8 @@ let
           matcher = "permission_prompt";
           hooks = [ (hook "notify-attention.sh") ];
         }
+        # TEMPORARY: remove after we know which notification_type fires for AskUserQuestion
+        { hooks = [ (hook "notify-log.sh") ]; }
       ];
     };
 

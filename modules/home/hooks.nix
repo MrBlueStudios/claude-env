@@ -13,6 +13,14 @@ let
     text = builtins.readFile ./scripts/notify-attention.sh;
   };
 
+  # TEMPORARY: remove after we know which notification_type fires for AskUserQuestion
+  notifyLog = pkgs.writeShellApplication {
+    name = "notify-log";
+    runtimeInputs = [ pkgs.coreutils ];
+    bashOptions = [ "nounset" ];
+    text = builtins.readFile ./scripts/notify-log.sh;
+  };
+
   # 25.05: pkgs.nixfmt is the old Haskell 0.6 formatter (and an alias that warns); the RFC one is
   # nixfmt-rfc-style. 26.05: nixfmt-rfc-style is the alias that warns and pkgs.nixfmt is 1.x.
   # Touching the wrong attribute prints a warning on every eval, so pick by nixpkgs release.
@@ -84,6 +92,15 @@ in
     text = ''
       #!/usr/bin/env bash
       exec ${notifyAttention}/bin/notify-attention
+    '';
+  };
+
+  # TEMPORARY: remove after we know which notification_type fires for AskUserQuestion
+  home.file.".claude/hooks/notify-log.sh" = {
+    executable = true;
+    text = ''
+      #!/usr/bin/env bash
+      exec ${notifyLog}/bin/notify-log
     '';
   };
 }
