@@ -21,6 +21,7 @@ HUD_CLASS="cmode-hud"
 # Firefox may ignore --class when it hands the URL to an already running instance, so the HUD is
 # also recognised by its page title (<title> in brain-hud.html, shown as "BRAIN HUD — Mozilla Firefox").
 HUD_TITLE="BRAIN HUD"
+HUD_WS="cmode-hud" # the Hyprland workspace the fullscreen HUD lives on
 # The HUD is not a Kitty window, so the state file cannot list it: its Hyprland address goes in a
 # file of its own, which lets `normal` close only the window this Kitty opened.
 HUD_STATE="${XDG_RUNTIME_DIR:-/tmp}/claude-mode-${KITTY_PID:-0}.hud"
@@ -265,6 +266,33 @@ dash_target_ws() {
   hyprctl monitors -j 2>/dev/null | other_monitor_ws "$mon"
 }
 
+# stdin: `hyprctl monitors -j`; $1 = the chat's monitor id. Prints the name of the other monitor, or
+# nothing when there is only one.
+other_monitor_name() {
+  jq -r --argjson chat "$1" 'if length < 2 then empty
+    else ([.[] | select(.id != $chat)] | first | .name) // empty end'
+}
+
+# Name of the monitor the HUD goes to, or empty (no hyprctl, one monitor, chat monitor unknown).
+hud_target_monitor() {
+  command -v hyprctl >/dev/null 2>&1 || return 0
+  mon=$(hyprctl clients -j 2>/dev/null | chat_monitor "${KITTY_PID:-0}")
+  case "$mon" in '' | *[!0-9]*) return 0 ;; esac
+  hyprctl monitors -j 2>/dev/null | other_monitor_name "$mon"
+}
+
+# The HUD gets its own workspace on the other monitor and goes fullscreen there, so Firefox's bars
+# are gone and the dash keeps its workspace. Focus goes back to where it was.
+hud_fullscreen() {
+  prev=$(hyprctl activewindow -j 2>/dev/null | jq -r '.address // empty')
+  hyprctl dispatch movetoworkspacesilent "name:$HUD_WS,address:$1" >/dev/null 2>&1
+  hyprctl dispatch moveworkspacetomonitor "name:$HUD_WS $2" >/dev/null 2>&1
+  hyprctl dispatch focuswindow "address:$1" >/dev/null 2>&1
+  hyprctl dispatch fullscreen 0 >/dev/null 2>&1
+  [ -n "$prev" ] && hyprctl dispatch focuswindow "address:$prev" >/dev/null 2>&1
+  return 0
+}
+
 # Hyprland addresses of windows with class $1 (and, when $2 is set, firefox windows whose title
 # starts with $2), the class match first.
 window_addresses() {
@@ -389,15 +417,16 @@ mode_hud() {
     echo "hud: already open, data refreshed, focused."
     return 0
   fi
-  ws=$(dash_target_ws)
+  monname=$(hud_target_monitor)
   if command -v firefox >/dev/null 2>&1; then
     firefox --class "$HUD_CLASS" --name "$HUD_CLASS" --new-window "$url" >/dev/null 2>&1 &
   else
     xdg-open "$url" >/dev/null 2>&1 & # default browser: found by title only, no class
   fi
   disown 2>/dev/null
-  place_window "$ws" "$HUD_CLASS" "$HUD_TITLE" 40 # a cold Firefox start takes a few seconds
+  place_window "" "$HUD_CLASS" "$HUD_TITLE" 40 # a cold Firefox start takes a few seconds
   [ -n "$WIN_ADDR" ] && printf '%s\n' "$WIN_ADDR" >"$HUD_STATE"
+  [ -n "$WIN_ADDR" ] && [ -n "$monname" ] && hud_fullscreen "$WIN_ADDR" "$monname"
   echo "hud: opened $url"
 }
 
@@ -517,6 +546,7 @@ case "${1:-status}" in
     ;;
   hud) mode_hud ;;
   chat-monitor) chat_monitor "${2:-0}" ;; # stdin: hyprctl clients -j (tests)
+  monitor-name) other_monitor_name "${2:-0}" ;; # stdin: hyprctl monitors -j (tests)
   monitor-ws) other_monitor_ws "${2:-0}" ;; # stdin: hyprctl monitors -j (tests)
   *) die "unknown mode '$1' (want one of: $MODES status panes verify)" ;;
 esac
