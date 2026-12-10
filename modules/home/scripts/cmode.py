@@ -298,6 +298,50 @@ def bar(done: int, total: int, width: int = 20) -> str:
     return f"[{CYAN}]{'━' * fill}[/][{EDGE}]{'━' * (width - fill)}[/]"
 
 
+def in_dash() -> bool:
+    """Whether this pane runs in the cmode-dash OS window (not docked beside the chat)."""
+    win = os.environ.get("KITTY_WINDOW_ID", "")
+    try:
+        ls = json.loads(run(["kitten", "@", "ls", "--match", f"id:{win}"]) or "[]")
+        return bool(win) and ls[0].get("wm_class") == "cmode-dash"
+    except (ValueError, IndexError, AttributeError):
+        return False
+
+
+def tab_match() -> list:
+    # window_id, not id: for tabs `id:` is the tab id, which is not the window id.
+    return ["--match", f"window_id:{os.environ.get('KITTY_WINDOW_ID', '')}"]
+
+
+def attention(tasks):
+    """Announce blocked tasks not announced before; returns them.
+
+    Each blocked task notifies once per session: the ids live in STATE_DIR so a restarted pane
+    does not repeat itself. In the dash the tasks tab also comes to the front.
+    """
+    sid = Path(os.environ.get("CMODE_SESSION_ID", "")).name
+    if not sid:
+        return []
+    seen_f = STATE_DIR / f"cmode-notified-{sid}"
+    try:
+        seen = set(seen_f.read_text().split())
+    except OSError:
+        seen = set()
+    key = lambda t: str(t.get("id") or t["subject"])  # noqa: E731
+    new = [t for t in tasks if t.get("status") == "blocked" and key(t) not in seen]
+    if not new:
+        return []
+    try:
+        seen_f.write_text("\n".join(seen | {key(t) for t in new}))
+    except OSError:
+        pass  # still notify; worst case a restart repeats it
+    if in_dash():
+        run(["kitten", "@", "focus-tab"] + tab_match())
+    for t in new:
+        run(["notify-send", "-a", "Claude Code", "-u", "normal", "Needs you", t["subject"][:200]])
+    return new
+
+
 class TasksApp(PaneApp):
     """What Claude is doing, and how far along it is."""
 
@@ -316,6 +360,11 @@ class TasksApp(PaneApp):
 
     def build(self):
         self._tasks = load_tasks()
+        attention(self._tasks)
+        alert = any(t.get("status") == "blocked" for t in self._tasks)
+        if alert != getattr(self, "_alert", False) and in_dash():
+            run(["kitten", "@", "set-tab-title"] + tab_match() + ["▲ tasks" if alert else "tasks"])
+        self._alert = alert
         self._keep = self._list_index()
         total = len(self._tasks)
         done = sum(1 for t in self._tasks if t.get("status") == "completed")

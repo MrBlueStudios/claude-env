@@ -51,6 +51,7 @@ let
       jujutsu
       xdg-utils
       kitty # `kitten @ send-text`: how a pane types into the session's prompt
+      libnotify # the tasks pane's "Needs you" notification
     ]
   );
   # procps for the pgrep that checks whether Obsidian is running before editing its config.

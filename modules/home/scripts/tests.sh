@@ -750,6 +750,43 @@ assert_contains "cmode council pane reads council_state" "data, why = council_st
 assert_contains "cmode roblox pane scopes rojo to the project" "rojo_serve(proj)" "$CM"
 assert_lacks    "cmode: no global cmode-selection file left" '"cmode-selection"' "$CM"
 
+# ── cmode tasks pane: attention (blocked task -> tab title, focus-tab, notify-send) ──
+# Interface: STATE_DIR/cmode-notified-<session-id> (ids already announced) is owned by cmode.py.
+AT="$TMP/att"; mkdir -p "$AT/bin" "$CT/.claude/tasks/att"
+printf '#!/usr/bin/env bash\nshift\necho "kitten $*" >> "$AT_LOG"\n[ "$1" = ls ] && cat "$AT_LS"\nexit 0\n' > "$AT/bin/kitten"
+printf '#!/usr/bin/env bash\necho "notify-send $*" >> "$AT_LOG"\n' > "$AT/bin/notify-send"
+chmod +x "$AT/bin/"*
+printf '[{"wm_class":"cmode-dash"}]' > "$AT/ls-dash.json"
+printf '[{"wm_class":"kitty"}]' > "$AT/ls-docked.json"
+printf '{"id":"1","subject":"ok","status":"pending"}' > "$CT/.claude/tasks/att/1.json"
+printf '{"id":"2","subject":"need a key","status":"blocked"}' > "$CT/.claude/tasks/att/2.json"
+atpy() { # $1 = ls fixture; runs attention() on the att session and prints the new subjects
+  : > "$AT/log"
+  AT_LOG="$AT/log" AT_LS="$AT/$1" KITTY_WINDOW_ID=5 PATH="$AT/bin:$PATH" ctpy att 'print([t["subject"] for t in c.attention(c.load_tasks())])'
+}
+assert_contains "cmode attention: new blocked task found" "['need a key']" "$(atpy ls-dash.json)"
+ATLOG="$(cat "$AT/log")"
+assert_contains "cmode attention: dash tab comes to the front" "kitten focus-tab --match window_id:5" "$ATLOG"
+assert_contains "cmode attention: notify-send args" "notify-send -a Claude Code -u normal Needs you need a key" "$ATLOG"
+assert_lacks    "cmode attention: never uses -A" " -A " "$ATLOG"
+assert_contains "cmode attention: state file keyed by session" "2" "$(cat "$CTRUN/cmode-notified-att")"
+assert_contains "cmode attention: restart does not renotify" "[]" "$(atpy ls-dash.json)"
+assert_lacks    "cmode attention: restart calls nothing" "notify-send" "$(cat "$AT/log")"
+printf '{"id":"3","subject":"second block","status":"blocked"}' > "$CT/.claude/tasks/att/3.json"
+assert_contains "cmode attention: only the new one is returned" "['second block']" "$(atpy ls-dash.json)"
+rm -f "$CTRUN/cmode-notified-att"
+assert_contains "cmode attention: docked pane still notifies" "['need a key', 'second block']" "$(atpy ls-docked.json)"
+assert_lacks    "cmode attention: docked pane never calls focus-tab" "focus-tab" "$(cat "$AT/log")"
+assert_contains "cmode attention: docked pane notified" "notify-send -a Claude Code -u normal Needs you need a key" "$(cat "$AT/log")"
+atbuild() { : > "$AT/log"; AT_LOG="$AT/log" AT_LS="$AT/ls-dash.json" KITTY_WINDOW_ID=5 PATH="$AT/bin:$PATH" ctpy att "a = c.TasksApp(); a.build(); $1; a.build()"; }
+atbuild 'pass' >/dev/null
+assert_contains "cmode attention: tab title marks a blocked task, once" "kitten set-tab-title --match window_id:5 ▲ tasks" "$(cat "$AT/log")"
+assert_contains "cmode attention: title set once, not per poll" "1" "$(grep -c set-tab-title "$AT/log")"
+rm "$CT/.claude/tasks/att/2.json" "$CT/.claude/tasks/att/3.json"
+atbuild 'a._alert = True' >/dev/null
+assert_contains "cmode attention: title restored when nothing is blocked" "set-tab-title --match window_id:5 tasks" "$(cat "$AT/log")"
+assert_contains "cmode attention: no session id does nothing" "[]" "$(ctpy '' 'print(c.attention([{"id":"9","subject":"x","status":"blocked"}]))')"
+
 # ── claude-mode dash: monitor choice, tab env and teardown (stubs only, no real windows) ──
 CMS="$(cat "$HERE/claude-mode.sh")"
 assert_contains "claude-mode: pane passes PATH" '--env "PATH=$PATH"' "$CMS"
