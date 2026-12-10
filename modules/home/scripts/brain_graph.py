@@ -43,6 +43,7 @@ NEXT_COUNT = 8
 COLD_CAP_DAYS = 90  # staleness saturates here: a note cold for a year is not 4x more urgent
 TODO_FILE = "Inbox/My Todos.md"
 OUT_OF_PLAY = {"archived", "done", "dropped"}  # frontmatter status
+NOT_NEXT_GROUPS = {"Parked", "Other people's code"}  # never suggested as "what next"
 OTHER = "Other"
 
 WIKI = re.compile(r"\[\[([^\]\n]+?)\]\]")
@@ -386,7 +387,7 @@ def build(vault: Path, now: date) -> dict:
         n
         for n in out_nodes
         if n["kind"] in ("project", "doc", "note")
-        and n["group"] != "Parked"
+        and n["group"] not in NOT_NEXT_GROUPS
         and "archive" not in n["group"].lower()
         and n["status"].lower() not in OUT_OF_PLAY
         and not any(seg.lower() == "archive" for seg in n["path"].split("/"))
