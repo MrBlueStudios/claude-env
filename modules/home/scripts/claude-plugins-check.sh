@@ -159,6 +159,14 @@ done < <(jq -rs '
 if [ -d "$CLAUDE_DIR/skills" ]; then
   echo "skills"
   declared=0
+  personal=()
+  # claude-env.skills.personal: skills someone decided are theirs alone. A missing or unreadable
+  # file means none are, so everything machine-only is still reported.
+  personal_json="$CLAUDE_DIR/claude-env-personal-skills.json"
+  if [ ! -s "$personal_json" ] || ! jq -e type "$personal_json" > /dev/null 2>&1; then personal_json=""; fi
+  is_personal() {
+    [ -n "$personal_json" ] && jq -e --arg n "$1" 'has($n)' "$personal_json" > /dev/null 2>&1
+  }
   loading=()
   inert=()
   elsewhere=()
@@ -175,6 +183,11 @@ if [ -d "$CLAUDE_DIR/skills" ]; then
       target="$(readlink "$dir")"
     elif [ -L "$dir/SKILL.md" ]; then
       target="$(readlink "$dir/SKILL.md")"
+    fi
+
+    if is_personal "$name"; then
+      personal+=("$name")
+      continue
     fi
 
     if [ -n "$target" ]; then
@@ -200,6 +213,9 @@ if [ -d "$CLAUDE_DIR/skills" ]; then
   done < <(find "$CLAUDE_DIR/skills" -mindepth 1 -maxdepth 1 \( -type d -o -type l \) | sort)
 
   printf '  %d declared by the module\n' "$declared"
+  if [ "${#personal[@]}" -gt 0 ]; then
+    printf '  %d deliberately personal: %s\n' "${#personal[@]}" "${personal[*]}"
+  fi
 
   if [ "${#loading[@]}" -gt 0 ]; then
     note "${#loading[@]} skill(s) load on this machine and reach no other laptop: ${loading[*]}"

@@ -1080,6 +1080,15 @@ claude_todos:
       than whether: Claude_testing's remote is the *private* claude-lab, the local checkout is 8
       commits ahead of it on a detached HEAD with one of the seven edited since, and claude-env
       is public, so vendoring site-analytics publishes the three Blitsol domains it measures.
+    progress: >-
+      2026-12-10: the "deliberately personal" channel exists. claude-env.skills.personal (name to
+      reason) is written to ~/.claude/claude-env-personal-skills.json and claude-plugins-check
+      reports those skills as "deliberately personal" instead of drift; just test is green.
+      Left, and why this stays open: Léon's own home config (outside this repo) must set the list
+      (the nine HyperFrames skills, my-todo, project-status, prompt-optimizer, site-analytics)
+      and switch, then `just plugins-check` should show no skill finding; the three inert
+      directories (anthropic-skills, obsidian-skills, superpowers) are still to delete or wire up
+      (obsidian-bases recommended); the superpowers pin is q-superpowers-pin.
   - id: ct-tool-trials
     text: >-
       Run the six time-boxed trials from the 40-repo review and record each verdict here

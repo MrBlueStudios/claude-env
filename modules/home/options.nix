@@ -64,6 +64,23 @@
       };
     };
 
+    # Skills are declared in modules/home/skills.nix. A skill that exists on one laptop only (the
+    # HyperFrames nine, anything linked into a private checkout) is not an error, but it must be
+    # *said*: each name here is shown by `claude-plugins-check` as deliberately personal instead
+    # of as drift. Naming a skill here does not install it; it only records the decision.
+    skills.personal = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      default = { };
+      example = {
+        hyperframes = "video toolchain; needs a renderer only this laptop has";
+      };
+      description = ''
+        Skills that load on this machine only, keyed by directory name under ~/.claude/skills,
+        each with the reason it is not the crew's. Written to ~/.claude/claude-env-personal-skills.json
+        for claude-plugins-check.
+      '';
+    };
+
     # ~/.claude.json's user-scope mcpServers block is owned by modules/home/mcp.nix, for the same
     # reason the plugin channel is owned: `claude mcp add` is how 39 registrations ended up
     # scattered across five scopes. Each module below is off by default because every enabled

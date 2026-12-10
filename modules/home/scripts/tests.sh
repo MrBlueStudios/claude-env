@@ -425,6 +425,16 @@ assert_contains "plugins-check: flags the off-store link"        "link outside t
 assert_contains "plugins-check: flags an off-store SKILL.md inside a real directory" \
   "inline-elsewhere ->" "$out"
 assert_contains "plugins-check: names the pack that loads nothing" "register nothing: a-pack" "$out"
+# A skill named in claude-env.skills.personal is a decision, not drift: counted and named so it
+# stays visible, but not a finding. Unlisted ones are still findings (asserted above).
+printf '{"mine":"test","linked":"test"}' > "$TMP/cfg-skills/claude-env-personal-skills.json"
+pout="$(check "$TMP/cfg-skills")"
+assert_contains "plugins-check: names the deliberately personal skills" "2 deliberately personal: " "$pout"
+assert_lacks    "plugins-check: a personal skill is not machine-only" "reach no other laptop: mine" "$pout"
+assert_contains "plugins-check: personal does not hide an unlisted off-store link" "inline-elsewhere ->" "$pout"
+assert_lacks    "plugins-check: a personal off-store link is not a finding" "linked -> " "$pout"
+rm "$TMP/cfg-skills/claude-env-personal-skills.json"
+
 # `skills/synced` is Claude Code's own, so it must not be counted as a skill this machine added.
 # Asserted on the count rather than on the word "synced", which now also appears in the report's
 # account-synced section — a check that forbids a substring forbids it everywhere.

@@ -10,6 +10,9 @@
 # it (/ship, /deploy). Community skills come in as plugins (enabledPlugins in ./settings.nix), not
 # as git clones: the old clones nested SKILL.md one level too deep for Claude Code to find.
 {
+  # What is deliberately personal, for `claude-plugins-check` to tell apart from drift.
+  home.file.".claude/claude-env-personal-skills.json".text = builtins.toJSON config.claude-env.skills.personal;
+
   home.file.".claude/skills/ship/SKILL.md".text = ''
     ---
     name: ship
