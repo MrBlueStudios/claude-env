@@ -883,7 +883,7 @@ assert_lacks    "cmode todo: header drops +done while done is shown" "+1 done" "
 assert_contains "cmode todo: folded project shows only its header" "▸ alpha  open 2  +1 done ['loose item']" "$(tdpy 'g = c.read_todo_groups(); print(plain(c.todo_head_text(g[1], {"alpha"}, False)), [d["text"][:10] for k, _, d in c.todo_rows(g, {"alpha"}, False) if k == "item"])')"
 assert_contains "cmode todo: group with only done items keeps a header" "beta" "$(tdpy 'print([p for k, p, _ in c.todo_rows(c.read_todo_groups(), set(), False) if k == "head"])')"
 assert_contains "cmode todo: paused item dim with a pause glyph" "⏸ paused until the subscription question is settled  guide" "$(tdpy 'g = c.read_todo_groups(); print(plain(c.todo_item_lines(g[1]["items"][1], 80)[0]))')"
-assert_contains "cmode todo: paused item is dim, not text-coloured" "[#7f849c]paused until" "$(tdpy 'g = c.read_todo_groups(); print(c.todo_item_lines(g[1]["items"][1], 80)[0])')"
+assert_contains "cmode todo: paused item is dim, not text-coloured" "[#5b6b7c]paused until" "$(tdpy 'g = c.read_todo_groups(); print(c.todo_item_lines(g[1]["items"][1], 80)[0])')"
 assert_contains "cmode todo: long item wraps within 40 columns, guide tag last" "True 4 guide" "$(tdpy 'l = [plain(x) for x in c.todo_item_lines(c.read_todo_groups()[1]["items"][2], 40)]; print(all(len(x) <= 40 for x in l), len(l), l[-1].split()[-1])')"
 assert_contains "cmode todo: wrapped lines hang under the text" "True" "$(tdpy 'l = [plain(x) for x in c.todo_item_lines(c.read_todo_groups()[1]["items"][2], 40)]; print(all(x.startswith("    ") for x in l[1:]))')"
 assert_contains "cmode todo: square brackets in text survive" "with a [bracket] in it" "$(tdpy 'print(" ".join(plain(x).strip() for x in c.todo_item_lines(c.read_todo_groups()[1]["items"][2], 200)))')"
@@ -961,7 +961,7 @@ for _ in range(3):
 print(*out)")"
 assert_contains "cmode artifacts: S with no other session says so" "head ARTIFACTS no other session has artifacts" "$(arpy mine 'c.ARTIFACT_DB = c.HOME / "nope.sqlite"; asyncio.run(a.action_cycle_session())')"
 assert_contains "cmode artifacts: registered as a pane" "True" "$(ctpy mine 'print("artifacts" in c.APPS)')"
-assert_contains "claude-mode: dash adds the artifacts tab" "for label in todo brain status artifacts; do" "$(cat "$HERE/claude-mode.sh")"
+assert_contains "claude-mode: dash adds the artifacts tab" "for label in todo brain status artifacts sites; do" "$(cat "$HERE/claude-mode.sh")"
 
 # ── cmode status pane: limit forecast, context warning, stall labels (pure functions, no clock) ──
 # Interfaces: limits.json (owner claude-statusline.py save_limits: rate_limits.five_hour/seven_day
@@ -1094,7 +1094,7 @@ assert_contains "dash: tab launch sets the pane var" "--var cmode_pane=brain" "$
 assert_contains "dash: artifacts is the fifth tab" "--var cmode_pane=artifacts" "$LOG"
 assert_contains "dash: artifacts tab runs cmode artifacts" "cmode artifacts" "$LOG"
 assert_contains "dash: moved to the other monitor's workspace" "hyprctl dispatch movetoworkspacesilent 2,address:0xabc" "$LOG"
-assert_contains "dash: state file lists the five panes" "dash 10 11 12 13 14" "$(cat "$DB/run/claude-mode-42.state")"
+assert_contains "dash: state file lists the six panes" "dash 10 11 12 13 14 15" "$(cat "$DB/run/claude-mode-42.state")"
 dashrun ls1.json dash >/dev/null
 LOG="$(cat "$DB/log")"
 assert_lacks "dash: second call opens no duplicate" "launch" "$LOG"
@@ -1104,7 +1104,7 @@ LOG="$(cat "$DB/log")"
 for id in 10 11 12 13 14; do assert_contains "normal closes dash pane $id" "close-window --match id:$id" "$LOG"; done
 assert_lacks "normal never closes the chat" "close-window --match id:1 " "$LOG "
 # dock: dash closed, slim strip beside the chat; key pressed inside the dash resolves the chat via CMODE_CLAUDE_WIN.
-printf 'dash 10 11 12 13 14\n' > "$DB/run/claude-mode-42.state"
+printf 'dash 10 11 12 13 14 15\n' > "$DB/run/claude-mode-42.state"
 : > "$DB/log"
 env -i PATH="$DB/bin:$PATH" HOME="$DB/run" XDG_RUNTIME_DIR="$DB/run" KITTY_WINDOW_ID=10 KITTY_LISTEN_ON=x KITTY_PID=42 \
   CMODE_CLAUDE_WIN=1 CMODE_SESSION_ID=sess-2 DASH_LOG="$DB/log" DASH_LS="$DB/ls1.json" DASH_N="$DB/n" \
@@ -1113,7 +1113,113 @@ LOG="$(cat "$DB/log")"
 assert_contains "dock closes the dash" "close-window --match id:12" "$LOG"
 assert_contains "dock opens the strip beside the chat" "launch --location=vsplit" "$LOG"
 assert_contains "dock from inside the dash keeps the session id" "CMODE_SESSION_ID=sess-2" "$LOG"
-assert_contains "dock records the strip" "dock 15" "$(cat "$DB/run/claude-mode-42.state")"
+assert_contains "dock records the strip" "dock 16" "$(cat "$DB/run/claude-mode-42.state")"
+
+# ── cmode sites pane ─────────────────────────────────────────────────────────
+# Interface owners: pane `cmode sites` (cmode.py APPS), domains file $XDG_CONFIG_HOME/cmode/sites.txt,
+# dash tab list in claude-mode.sh mode_dash. No test touches the network: urllib gets a fake HTTPS
+# handler, the TLS probe and the pool's checker are injected.
+ST="$TMP/sites"; mkdir -p "$ST"
+printf '# my sites\n\nBlitsol.com  # shop\n  koro.blitsol.com\nbad host\nhttps://x.com\nblitsol.com\n#gone.com\n' > "$ST/sites.txt"
+: > "$ST/empty.txt"
+assert_contains "cmode sites: comments, blanks, junk and duplicates dropped" "['blitsol.com', 'koro.blitsol.com']" "$(ctpy x "print(c.load_sites(c.Path('$ST/sites.txt')))")"
+assert_contains "cmode sites: missing file -> the four Blitsol domains" "['blitsol.com', 'blitsol.nl', 'blitsolhq.com', 'koro.blitsol.com']" "$(ctpy x "print(c.load_sites(c.Path('$ST/none.txt')))")"
+assert_contains "cmode sites: empty file -> no domains, not the default" "[]" "$(ctpy x "print(c.load_sites(c.Path('$ST/empty.txt')))")"
+assert_contains "cmode sites: file lives under XDG_CONFIG_HOME/cmode" "/xdg/cmode/sites.txt" "$(XDG_CONFIG_HOME=/xdg ctpy x 'print(c.sites_path())')"
+sc() { ctpy x "print(c.classify($1))"; }
+assert_contains "cmode sites: 200 fast, long cert is up" "up" "$(sc 200,200,60)"
+assert_contains "cmode sites: latency 1500 is still up" "up" "$(sc 200,1500,60)"
+assert_contains "cmode sites: latency 1501 is amber" "warn" "$(sc 200,1501,60)"
+assert_contains "cmode sites: TLS 14 days is still up" "up" "$(sc 200,100,14)"
+assert_contains "cmode sites: TLS 13 days is amber" "warn" "$(sc 200,100,13)"
+assert_contains "cmode sites: TLS 3 days is amber" "warn" "$(sc 200,100,3)"
+assert_contains "cmode sites: TLS 2 days is red" "down" "$(sc 200,100,2)"
+assert_contains "cmode sites: expired cert is red" "down" "$(sc 200,100,-1)"
+assert_contains "cmode sites: 404 is amber" "warn" "$(sc 404,100,60)"
+assert_contains "cmode sites: 500 is red" "down" "$(sc 500,100,60)"
+assert_contains "cmode sites: no status (DNS, timeout) is red" "down" "$(sc None,None,None)"
+assert_contains "cmode sites: unknown latency and TLS do not raise a level" "up" "$(sc 200,None,None)"
+assert_contains "cmode sites: 3-day cert, exactly" "3" "$(ctpy x "e = c.ssl.cert_time_to_seconds('Jan  1 00:00:00 2030 GMT'); print(c.tls_days_left('Jan  1 00:00:00 2030 GMT', e - 3*86400))")"
+assert_contains "cmode sites: a second short of 3 days is 2" "2" "$(ctpy x "e = c.ssl.cert_time_to_seconds('Jan  1 00:00:00 2030 GMT'); print(c.tls_days_left('Jan  1 00:00:00 2030 GMT', e - 3*86400 + 1))")"
+assert_contains "cmode sites: expired cert counts negative" "-2" "$(ctpy x "e = c.ssl.cert_time_to_seconds('Jan  1 00:00:00 2030 GMT'); print(c.tls_days_left('Jan  1 00:00:00 2030 GMT', e + 86400 + 1))")"
+SP='
+import io, socket, ssl, time, email.message, urllib.error, urllib.request, urllib.response
+def resp(url, code, loc=None):
+    h = email.message.Message()
+    if loc: h["Location"] = loc
+    r = urllib.response.addinfourl(io.BytesIO(b""), h, url, code); r.msg = "m"; return r
+class Fake(urllib.request.HTTPSHandler):
+    def __init__(s, pages): super().__init__(); s.pages = pages; s.calls = []
+    def https_open(s, req):
+        s.calls.append(req.full_url); r = s.pages(req.full_url, len(s.calls))
+        if isinstance(r, Exception): raise r
+        return r
+def chk(pages, tls=lambda h: 40):
+    f = Fake(pages); r = c.check_site("a.test", c.make_opener(f), tls); return r, f
+'
+sk() { ctpy x "$SP
+$1"; }
+assert_contains "cmode sites: 200 records status, latency and TLS days" "200 True 40 []" "$(sk 'r, f = chk(lambda u, n: resp(u, 200)); print(r["status"], r["ms"] >= 0, r["tls_days"], r["error"] or [])')"
+assert_contains "cmode sites: redirect target recorded" "200 https://www.a.test/ 2" "$(sk 'r, f = chk(lambda u, n: resp(u, 301, "https://www.a.test/") if n == 1 else resp(u, 200)); print(r["status"], r["redirect"], len(f.calls))')"
+assert_contains "cmode sites: redirect loop stops after 3 hops" "None too many redirects 4" "$(sk 'r, f = chk(lambda u, n: resp(u, 302, f"https://a.test/{n}")); print(r["status"], r["error"], len(f.calls))')"
+assert_contains "cmode sites: 3 redirects then 200 is still followed" "200 4" "$(sk 'r, f = chk(lambda u, n: resp(u, 302, f"https://a.test/{n}") if n < 4 else resp(u, 200)); print(r["status"], len(f.calls))')"
+assert_contains "cmode sites: 503 is down with its code" "503 HTTP 503 down" "$(sk 'r, f = chk(lambda u, n: resp(u, 503)); print(r["status"], r["error"], c.classify(r["status"], r["ms"], r["tls_days"]))')"
+assert_contains "cmode sites: DNS failure" "None DNS lookup failed down" "$(sk 'r, f = chk(lambda u, n: urllib.error.URLError(socket.gaierror(-2, "x"))); print(r["status"], r["error"], c.classify(r["status"], r["ms"], r["tls_days"]))')"
+assert_contains "cmode sites: timeout" "None timeout" "$(sk 'r, f = chk(lambda u, n: urllib.error.URLError(socket.timeout("t"))); print(r["status"], r["error"])')"
+assert_contains "cmode sites: bare timeout" "None timeout" "$(sk 'r, f = chk(lambda u, n: TimeoutError()); print(r["status"], r["error"])')"
+assert_contains "cmode sites: TLS error" "TLS error: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed" "$(sk 'r, f = chk(lambda u, n: urllib.error.URLError(ssl.SSLCertVerificationError(1, "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed"))); print(r["error"])')"
+assert_contains "cmode sites: TLS error prefers OpenSSL's verify message" "TLS error: certificate has expired" "$(sk 'e = ssl.SSLCertVerificationError(1, "x"); e.verify_message = "certificate has expired"; print(c.describe_error(urllib.error.URLError(e)))')"
+assert_contains "cmode sites: connection refused" "connection refused" "$(sk 'r, f = chk(lambda u, n: urllib.error.URLError(ConnectionRefusedError())); print(r["error"])')"
+assert_contains "cmode sites: unreadable certificate leaves TLS unknown, not a crash" "200 None" "$(sk 'def bad(h): raise OSError("x")
+r, f = chk(lambda u, n: resp(u, 200), bad); print(r["status"], r["tls_days"])')"
+assert_contains "cmode sites: ages" "0s ago|59s ago|1m ago|59m ago|1h ago|0s ago" "$(ctpy x 'print("|".join(c.fmt_age(x) for x in (0, 59, 60, 3599, 3600, -5)))')"
+FS='r = {"host": "a.test", "status": 200, "ms": 320, "redirect": "", "tls_days": 12, "error": "", "at": 1000.0}'
+assert_contains "cmode sites: row shows code, latency, TLS days, age" "200    320 ms  TLS 12d" "$(ctpy x "$FS
+print(c.fmt_site(r, 1012.0))")"
+assert_contains "cmode sites: row shows checked Ns ago" "checked 12s ago" "$(ctpy x "$FS
+print(c.fmt_site(r, 1012.0))")"
+assert_contains "cmode sites: amber dot when TLS under 14 days" "[#f1fa8c]●" "$(ctpy x "$FS
+print(c.fmt_site(r, 1012.0))")"
+assert_contains "cmode sites: down row says DOWN and why" "DOWN DNS lookup failed" "$(ctpy x "$FS
+r.update(status=None, ms=40, tls_days=None, error='DNS lookup failed'); print(c.fmt_site(r, 1012.0))")"
+assert_contains "cmode sites: redirect target shown" "→ https://www.a.test/" "$(ctpy x "$FS
+r['redirect'] = 'https://www.a.test/'; print(c.fmt_site(r, 1012.0))")"
+assert_contains "cmode sites: first check pending" "checking" "$(ctpy x 'print(c.fmt_site(None, 0))')"
+SCK='
+import threading
+class Clock:
+    t = 1000.0
+    def __call__(s): return s.t
+clk = Clock(); lock = threading.Lock(); calls = []; live = [0, 0]
+def fake(h):
+    with lock: calls.append(h); live[0] += 1; live[1] = max(live[1], live[0])
+    time.sleep(0.05)
+    with lock: live[0] -= 1
+    return {"host": h, "status": 200, "ms": 5, "redirect": "", "tls_days": 40, "error": "", "at": clk()}
+'
+assert_contains "cmode sites: pool caches for 60s, then rechecks, never more than 4 at once" "first {} then 8 8 again 16 max<=4 True" "$(ctpy x "import time
+$SCK
+k = c.SiteChecker(fake, clock=clk); hs = ['h%d' % i for i in range(8)]
+t0 = time.time(); a = k.poll(hs); fast = time.time() - t0 < 0.04
+k.wait(); b = k.poll(hs); clk.t += 59; k.poll(hs); k.wait(); n1 = len(calls)
+clk.t += 2; k.poll(hs); k.wait(); n2 = len(calls)
+print('first', a, 'then', len(b), n1, 'again', n2, 'max<=4', live[1] <= 4 and fast)")"
+assert_contains "cmode sites: a crashing check becomes a result, not a dead pane" "None boom" "$(ctpy x "import time
+$SCK
+def boom(h): raise RuntimeError('boom')
+k = c.SiteChecker(boom, clock=clk); k.poll(['x']); k.wait(); r = k.poll(['x'])['x']; print(r['status'], r['error'])")"
+FK='
+class K:
+    def poll(s, hs): return {"a.test": {"host": "a.test", "status": 200, "ms": 5, "redirect": "", "tls_days": 40, "error": "", "at": time.time()}, "b.test": {"host": "b.test", "status": None, "ms": 5, "redirect": "", "tls_days": None, "error": "timeout", "at": time.time()}}
+    def invalidate(s): pass
+c.sites_path = lambda: c.Path("/nonexistent/sites.txt"); c.load_sites = lambda: ["a.test", "b.test"]
+a = c.SitesApp(); a.checker = K(); w, head = a.build()'
+assert_contains "cmode sites: header counts up and down" "('SITES', '1 up · 1 down') 5" "$(ctpy x "import time
+$FK
+print(head, len(w))")"
+assert_contains "cmode sites: footer says what the checks cannot do" "cannot alert when the laptop is off; visits need a Cloudflare read-only token (not set up)" "$(ctpy x 'print(c.SITES_NOTE)')"
+assert_contains "cmode sites: registered as a pane" "True" "$(ctpy x 'print(c.APPS["sites"] is c.SitesApp)')"
+assert_contains "claude-mode: dash has a sites tab" "for label in todo brain status artifacts sites; do" "$CMS"
 
 printf 'claude helper script tests: %d passed, %d failed\n' "$pass" "$fail"
 [[ "$fail" -eq 0 ]]

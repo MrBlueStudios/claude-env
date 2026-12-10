@@ -6,7 +6,8 @@ system. Each pane is a Textual app sized to a Kitty split created by `claude-mod
 
 Panes: tasks (what Claude is doing), brain (project/doc map), todo (my list + guide viewer),
 status (spend, repo, tips), artifacts (files this session wrote), council (agent roster),
-roblox (Studio/MCP/Rojo + the source tree).
+roblox (Studio/MCP/Rojo + the source tree),
+sites (up/down, latency and TLS days left per Blitsol domain).
 
 Design brief: clear, uncluttered, well-structured. One accent per pane, one thin rule under the
 header, generous left padding, no nested boxes.
@@ -18,17 +19,23 @@ DuplicateIds, which is why dynamic widgets carry classes rather than ids.
 
 import argparse
 import calendar
+import concurrent.futures
 import json
 import os
 import re
 import shutil
 import signal
+import socket
 import sqlite3
+import ssl
 import subprocess
 import sys
 import textwrap
+import threading
 import time
 import traceback
+import urllib.error
+import urllib.request
 from pathlib import Path
 from urllib.parse import quote
 
@@ -93,19 +100,18 @@ def vault_registered() -> bool:
 
 
 # --- palette -----------------------------------------------------------------
-# Catppuccin Mocha, the same as Kitty and the rest of the desktop: base for the background, sapphire
-# as the one accent, lavender for "mine", muted overlay for everything else. Colour carries meaning
-# here: peach is a warning and red is an alert, so keep them for that.
-BG = "#1e1e2e"
-PANEL = "#313244"
-EDGE = "#45475a"
-TEXT = "#cdd6f4"
-DIM = "#7f849c"
-CYAN = "#74c7ec"
-LAV = "#b4befe"
-OK = "#a6e3a1"
-WARN = "#fab387"
-ERR = "#f38ba8"
+# JARVIS: near-black with a blue cast, one cyan primary, lavender for "mine", muted everything
+# else. Deliberately few colours — colour carries meaning here, not decoration.
+BG = "#070b10"
+PANEL = "#0d1319"
+EDGE = "#1b2733"
+TEXT = "#c6d4e1"
+DIM = "#5b6b7c"
+CYAN = "#38bdf8"
+LAV = "#a78bfa"
+OK = "#50fa7b"
+WARN = "#f1fa8c"
+ERR = "#ff5555"
 
 CSS = f"""
 Screen {{ background: {BG}; color: {TEXT}; }}
@@ -2138,6 +2144,229 @@ class ArtifactsApp(PaneApp):
         await self.refresh_pane(force=True)
 
 
+# --- sites -------------------------------------------------------------------
+# Is each Blitsol domain up, how fast, and when does its certificate run out. Checks run from this
+# laptop only: a snapshot. Visits/traffic are not here (they need a Cloudflare read-only token).
+
+DEFAULT_SITES = ["blitsol.com", "blitsol.nl", "blitsolhq.com", "koro.blitsol.com"]
+SITE_TIMEOUT = 5.0
+SITE_REDIRECTS = 3
+SITE_TTL = 60.0
+SLOW_MS = 1500
+TLS_WARN_DAYS = 14
+TLS_DOWN_DAYS = 3
+HOSTNAME = re.compile(r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$")
+SITES_NOTE = (
+    "checks run from this laptop: a snapshot, cannot alert when the laptop is off; "
+    "visits need a Cloudflare read-only token (not set up)"
+)
+
+
+def sites_path() -> Path:
+    base = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+    return base / "cmode" / "sites.txt"
+
+
+def load_sites(path=None) -> list:
+    """Hostnames from sites.txt (one per line, # comments); the Blitsol four when it is missing.
+
+    A hostname ends up in a URL, so anything that is not a plain hostname is dropped.
+    """
+    try:
+        text = (path or sites_path()).read_text(errors="replace")
+    except OSError:
+        return list(DEFAULT_SITES)
+    hosts = []
+    for line in text.splitlines():
+        h = line.split("#", 1)[0].strip().lower()
+        if HOSTNAME.match(h) and h not in hosts:
+            hosts.append(h)
+    return hosts
+
+
+def classify(status, latency_ms, tls_days) -> str:
+    """up / warn / down. Unknown values (None) never raise a level on their own, except status."""
+    if status is None or status >= 500:
+        return "down"
+    if tls_days is not None and tls_days < TLS_DOWN_DAYS:
+        return "down"
+    if status >= 400:
+        return "warn"
+    if latency_ms is not None and latency_ms > SLOW_MS:
+        return "warn"
+    if tls_days is not None and tls_days < TLS_WARN_DAYS:
+        return "warn"
+    return "up"
+
+
+def fmt_age(seconds: float) -> str:
+    s = max(0, int(seconds))
+    if s < 60:
+        return f"{s}s ago"
+    if s < 3600:
+        return f"{s // 60}m ago"
+    return f"{s // 3600}h ago"
+
+
+def tls_days_left(not_after: str, now: float = None) -> int:
+    """Whole days until a getpeercert() notAfter string; negative once expired."""
+    end = ssl.cert_time_to_seconds(not_after)
+    return int((end - (time.time() if now is None else now)) // 86400)
+
+
+def describe_error(exc) -> str:
+    """The reason a check failed, in a few words."""
+    if isinstance(exc, urllib.error.HTTPError):
+        if 300 <= exc.code < 400:
+            return "too many redirects"
+        return f"HTTP {exc.code}"
+    reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
+    if isinstance(reason, socket.gaierror):
+        return "DNS lookup failed"
+    if isinstance(reason, (TimeoutError, socket.timeout)):
+        return "timeout"
+    if isinstance(reason, ssl.SSLError):
+        return "TLS error: " + (getattr(reason, "verify_message", None) or str(reason))[:60]
+    if isinstance(reason, ConnectionRefusedError):
+        return "connection refused"
+    return (str(reason) or type(reason).__name__)[:60]
+
+
+class _CappedRedirects(urllib.request.HTTPRedirectHandler):
+    max_redirections = SITE_REDIRECTS  # followed hops; the next one raises HTTPError(3xx)
+
+
+def make_opener(*handlers):
+    return urllib.request.build_opener(_CappedRedirects, *handlers)
+
+
+def peer_tls_days(host: str, timeout: float = SITE_TIMEOUT):
+    """Days left on the certificate the host serves on :443, or None when it cannot be read."""
+    try:
+        with socket.create_connection((host, 443), timeout=timeout) as raw:
+            with ssl.create_default_context().wrap_socket(raw, server_hostname=host) as tls:
+                return tls_days_left(tls.getpeercert()["notAfter"])
+    except (OSError, ssl.SSLError, KeyError, ValueError):
+        return None
+
+
+def check_site(host: str, opener=None, tls_fn=peer_tls_days) -> dict:
+    """One HTTPS GET (5s, at most 3 redirects) plus the certificate's days left. Never raises."""
+    url = f"https://{host}/"
+    req = urllib.request.Request(url, headers={"User-Agent": "cmode-sites/1"})
+    res = {"host": host, "status": None, "ms": None, "redirect": "", "tls_days": None, "error": "", "at": time.time()}
+    t0 = time.monotonic()
+    try:
+        with (opener or make_opener()).open(req, timeout=SITE_TIMEOUT) as r:
+            res["status"] = r.status
+            res["redirect"] = r.geturl() if r.geturl() != url else ""
+    except urllib.error.HTTPError as e:
+        res["error"] = describe_error(e)
+        if not 300 <= e.code < 400:
+            res["status"] = e.code
+    except Exception as e:  # a pane must never die on an odd failure
+        res["error"] = describe_error(e)
+    res["ms"] = round((time.monotonic() - t0) * 1000)
+    try:
+        res["tls_days"] = tls_fn(host)
+    except Exception:
+        pass
+    return res
+
+
+class SiteChecker:
+    """Results cached for `ttl` seconds, refreshed in a pool (max 4 at once); never blocks the UI."""
+
+    def __init__(self, check=check_site, ttl=SITE_TTL, workers=4, clock=time.time):
+        self.check, self.ttl, self.clock = check, ttl, clock
+        self.pool = concurrent.futures.ThreadPoolExecutor(max_workers=workers)
+        self.lock = threading.Lock()
+        self.results = {}
+        self.pending = {}
+
+    def _run(self, host):
+        try:
+            res = self.check(host)
+        except Exception as e:
+            res = {"host": host, "status": None, "ms": None, "redirect": "", "tls_days": None,
+                   "error": describe_error(e), "at": self.clock()}
+        with self.lock:
+            self.results[host] = res
+
+    def poll(self, hosts) -> dict:
+        """The latest result per host (absent while the first check runs); starts stale ones."""
+        with self.lock:
+            for h in hosts:
+                f = self.pending.get(h)
+                if f is not None and not f.done():
+                    continue
+                r = self.results.get(h)
+                if r is None or self.clock() - r["at"] >= self.ttl:
+                    self.pending[h] = self.pool.submit(self._run, h)
+            return {h: self.results[h] for h in hosts if h in self.results}
+
+    def wait(self):
+        concurrent.futures.wait(list(self.pending.values()))
+
+    def invalidate(self):
+        with self.lock:
+            self.results.clear()
+
+
+def _esc(text: str) -> str:
+    return text.replace("[", r"\[")  # Rich would read [..] as markup
+
+
+def fmt_site(res, now: float) -> str:
+    """Two lines of Rich markup for one domain; res is None while its first check runs."""
+    if res is None:
+        return f"[{DIM}]●  checking…[/]"
+    level = classify(res["status"], res["ms"], res["tls_days"])
+    colour = {"up": OK, "warn": WARN, "down": ERR}[level]
+    host = _esc(res["host"])
+    code = str(res["status"]) if res["status"] else "---"
+    ms = f"{res['ms']} ms" if res["status"] else "--"
+    d = res["tls_days"]
+    tls = "TLS --" if d is None else ("TLS expired" if d < 0 else f"TLS {d}d")
+    head = f"[{colour}]●[/] [b]{host:<18}[/b] {code:<4} {ms:>8}  {tls}"
+    if level == "down":
+        head += f"  [{ERR}]DOWN {_esc(res['error'] or 'check failed')}[/]"
+    tail = f"checked {fmt_age(now - res['at'])}"
+    if res["redirect"]:
+        tail += f" · → {_esc(res['redirect'])}"
+    return f"{head}\n  [{DIM}]{tail}[/]"
+
+
+class SitesApp(PaneApp):
+    """Up/down, latency and TLS days left for each domain in sites.txt."""
+
+    TITLE_TEXT = "SITES"
+    POLL = 5.0
+    checker = None
+
+    async def action_force(self) -> None:
+        if self.checker:
+            self.checker.invalidate()
+        await super().action_force()
+
+    def build(self):
+        if self.checker is None:
+            self.checker = SiteChecker()
+        hosts = load_sites()
+        if not hosts:
+            return [Static(f"no domains in {sites_path()}", classes="empty")], ("SITES", "")
+        got = self.checker.poll(hosts)
+        now = time.time()
+        widgets = []
+        for h in hosts:
+            widgets += [Static(fmt_site(got.get(h), now)), Static("")]
+        widgets.append(Static(f"[{DIM}]{SITES_NOTE}[/]"))
+        down = sum(
+            1 for r in got.values() if classify(r["status"], r["ms"], r["tls_days"]) == "down"
+        )
+        return widgets, ("SITES", f"{len(got) - down} up · {down} down" if got else "checking")
+
+
 # --- entry -------------------------------------------------------------------
 
 APPS = {
@@ -2148,6 +2377,7 @@ APPS = {
     "artifacts": ArtifactsApp,
     "council": CouncilApp,
     "roblox": RobloxApp,
+    "sites": SitesApp,
 }
 
 
