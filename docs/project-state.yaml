@@ -1389,6 +1389,7 @@ claude_todos:
       Share inbox v1: iPhone Shortcut for Almar and Ryan, a cloud routine so the laptop can be
       off, TikTok slideshows via gallery-dl, and video files from the phone
     status: later
+    kind: plan
     done_when: >-
       each item is either built and tested or has a written reason it was dropped
     note: >-
