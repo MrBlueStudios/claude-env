@@ -179,6 +179,24 @@ These are on your PATH and cost nothing until you run them, which is why they ar
 | `crew-away` | Runs a queue of Claude sessions while you are away (Hyprland + Kitty only); `crew-away --help` |
 | `crew-land` | Lists the away runs' `auto/*` branches and fast-forwards main to one; `/land` drives it |
 | `nix-lane` | Runs a Nix command once nothing else holds the lane and 9 GB is free |
+| `obsidian-graph` | Opens Obsidian's graph: `obsidian-graph` for the whole vault, `obsidian-graph <project>` for one project (the note plus everything one link away, in the vault's own colours). Needs Obsidian running with its CLI switched on (Settings > General > Advanced > Command line interface) |
+
+### The brain graph (`modes.enable` only)
+
+In the BRAIN pane, `g` opens Obsidian's graph. With a note under `Projects/` highlighted it opens
+that project's graph (the note plus everything linked to or from it, one link away); on any other
+row it opens the whole vault's graph. `o` still opens the highlighted note itself.
+
+The same thing is a link: `cmode-graph://<project>` (percent-encoded, so a space is `%20`) runs
+`obsidian-graph <project>`. The module registers the scheme with a hidden desktop entry; making it
+the default handler needs `xdg.mimeApps.enable = true` on your side, because this module does not
+take over your `mimeapps.list`.
+
+Two limits, plainly. It needs Obsidian's command line interface, which is off until you switch it
+on. And the project graph is set through Obsidian's internal view state, since no `obsidian://`
+link opens a graph. It was checked against Obsidian 1.13.7. An Obsidian update can change that
+state and break it, and the tests cannot notice: they run against a stub CLI. If the key stops
+working after an update, check the graph by hand first.
 
 ### Skills
 

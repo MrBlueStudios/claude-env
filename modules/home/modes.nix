@@ -16,6 +16,8 @@
 #   cmode        the panes themselves (one Textual app per subcommand)
 #   brain-sync   projects + their docs -> Obsidian vault, which the brain pane reads
 #   brain-graph  the vault -> graph-data.js, the data of the Brain HUD page (claude-mode hud)
+#   obsidian-graph  Obsidian's graph (whole vault, or one project) through Obsidian's own CLI;
+#                   also the handler of cmode-graph://<project> links
 let
   # Same pattern as tools.nix: sources live in ./scripts so they are testable outside Nix.
   py =
@@ -78,6 +80,19 @@ let
     ]
   );
 
+  # Obsidian itself and its CLI are the host's (Obsidian is unfree), so only jq and timeout come
+  # from here; hyprctl and obsidian-cli are looked up on the PATH the script is started with.
+  obsidianGraph = pkgs.writeShellApplication {
+    name = "obsidian-graph";
+    runtimeInputs = [
+      pkgs.jq
+      pkgs.coreutils
+    ];
+    # No errexit: every failure is a probe with its own one-line message.
+    bashOptions = [ "nounset" ];
+    text = builtins.readFile ./scripts/obsidian-graph.sh;
+  };
+
   # `cmode` must be on PATH for the panes to start, and `kitten` talks to the running Kitty.
   claudeMode = pkgs.writeShellApplication {
     name = "claude-mode";
@@ -102,7 +117,20 @@ lib.mkIf config.claude-env.modes.enable {
     cmode
     brainSync
     brainGraph
+    obsidianGraph
   ];
+
+  # cmode-graph://<project> links (HUD, notes, chat) open that project's graph in Obsidian.
+  xdg.desktopEntries.cmode-graph = {
+    name = "cmode-graph";
+    exec = "${obsidianGraph}/bin/obsidian-graph %u";
+    mimeType = [ "x-scheme-handler/cmode-graph" ];
+    noDisplay = true;
+    terminal = false;
+  };
+  # Only takes effect on a host that has xdg.mimeApps.enable = true; this module must not take
+  # over a friend's mimeapps.list by enabling it.
+  xdg.mimeApps.defaultApplications."x-scheme-handler/cmode-graph" = [ "cmode-graph.desktop" ];
 
   # Keep the vault's graph current without anyone remembering to run brain-sync. It only rewrites
   # its own generated notes, so a daily run is safe while Obsidian is open.

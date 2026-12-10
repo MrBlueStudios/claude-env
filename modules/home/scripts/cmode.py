@@ -581,7 +581,9 @@ class BrainApp(PaneApp):
     """The project brain: projects, their docs, and how they link.
 
     A radial mindmap is unreadable in a terminal pane, so the legible form here is a tree with
-    link counts. The radial view is Obsidian's own graph over the same vault — press `o`.
+    link counts. The radial view is Obsidian's own graph over the same vault: `g` opens it (on a
+    Projects/ note: that project's graph, the note plus everything one link away), `o` opens the
+    highlighted note itself.
     """
 
     TITLE_TEXT = "PROJECT · BRAIN"
@@ -693,12 +695,30 @@ class BrainApp(PaneApp):
         )
 
     def action_open_graph(self) -> None:
-        """Open the vault's graph view — the real radial mindmap.
+        """Open Obsidian's graph: the highlighted Projects/ note's own, else the whole vault's.
 
-        brain-sync writes the vault's workspace so Obsidian opens *on* the graph, which needs no
-        community plugin. Opening the vault is therefore enough to land on the graph.
+        obsidian-graph drives Obsidian's CLI; the obsidian:// URI cannot open a graph view, and
+        with Obsidian already running it just looked dead.
         """
-        self._obsidian(f"open?vault={quote(VAULT.name)}")
+        exe = shutil.which("obsidian-graph")
+        if not exe:
+            self.set_head(self.TITLE_TEXT, "obsidian-graph not on PATH")
+            return
+        f = self._selected()
+        project = None
+        if f is not None and f.parent == VAULT / "Projects" and f.suffix == ".md":
+            project = f.stem
+        try:
+            subprocess.Popen(
+                [exe] + ([project] if project else []),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            self.set_head(self.TITLE_TEXT, f"graph: {project or 'vault'}")
+        except OSError:
+            self.set_head(self.TITLE_TEXT, "could not start obsidian-graph")
 
     def _obsidian(self, path: str) -> None:
         # Obsidian answers obsidian:// URIs only for vaults listed in its own obsidian.json, and
@@ -1589,7 +1609,7 @@ STALL_COLOUR = {"WORKING": CYAN, "WAITING": WARN, "STALLED": ERR, "IDLE": DIM}
 TIPS = [
     "ctrl+alt+d dashboard · ctrl+alt+g roblox · ctrl+alt+n normal",
     "ctrl+alt+z maximises a pane, again restores",
-    "BRAIN: enter → guide · o obsidian · g graph · h HUD window · s → claude",
+    "BRAIN: enter → guide · o obsidian · g graph (project note: its own) · h HUD window · s → claude",
     "TODO: space ticks/folds · d done · tab/g guide · s → claude · b claude backlog (enter launches)",
     "ARTIFACTS: enter opens (code in an editor) · s → claude · S other session",
 ]

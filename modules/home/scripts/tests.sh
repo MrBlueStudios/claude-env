@@ -1700,6 +1700,110 @@ assert_contains "hud page: what-next panel" "WHAT NEXT" "$HUD"
 assert_contains "hud page: what-next rows open the note" "() => open(h.id, h.title)" "$HUD"
 assert_contains "hud page: per-project todo panel" 'id="projs"' "$HUD"
 
+# ── obsidian-graph: Obsidian's graph through its CLI, and the BRAIN pane's `g` ──
+# Interfaces: Obsidian's CLI + internal view state (owner: Obsidian 1.13.7; the stub below cannot
+# notice an Obsidian update that changes them), the vault's Projects/<name>.md layout (owner:
+# brain-sync / the vault), the cmode-graph:// scheme (owner: this repo, modes.nix desktop entry).
+OG="$TMP/og"; OGV="$OG/vault"; mkdir -p "$OG/bin" "$OG/min" "$OGV/Projects" "$OGV/.obsidian"
+for n in alpha 'sp ace' 'Blitsol · Archive · AI_Act_Ready' 'q"uote $(touch PWNED) `touch PWNED2` '"'"'x'; do : > "$OGV/Projects/$n.md"; done
+# The stub records one line per call (args TAB-joined); `eval` answers like the real CLI.
+cat > "$OG/bin/obsidian-cli" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\t' "$@" >> "$OG_LOG"; echo >> "$OG_LOG"
+case "$*" in *eval*) echo "=> ok" ;; esac
+exit 0
+STUB
+printf '#!/usr/bin/env bash\necho "hyprctl $*" >> "$OG_LOG"\n' > "$OG/bin/hyprctl"
+chmod +x "$OG/bin/obsidian-cli" "$OG/bin/hyprctl"
+ln -sf "$(command -v jq)" "$OG/min/jq"; ln -sf "$(command -v timeout)" "$OG/min/timeout"
+OG_BASH="$(command -v bash)"
+og() { : > "$OG/log"; OG_LOG="$OG/log" PATH="$OG/bin:$PATH" CMODE_VAULT="$OGV" "$OG_BASH" "$HERE/obsidian-graph.sh" "$@" 2>&1; }
+ogjs() { sed -n 's/^.*\teval\tcode=//p' "$OG/log" | sed -n '2p' | sed 's/\t$//'; }  # the second eval is the view-state one
+
+out="$(og)"; rc=$?; LOG="$(cat "$OG/log")"
+assert_rc       "obsidian-graph: vault graph exits 0" 0 "$rc"
+assert_contains "obsidian-graph: vault graph runs graph:open" "vault=$(basename "$OGV")	command	id=graph:open	" "$LOG"
+assert_lacks    "obsidian-graph: vault graph runs no eval" "eval" "$LOG"
+assert_lacks    "obsidian-graph: vault graph opens no note" "open	path" "$LOG"
+assert_contains "obsidian-graph: focuses the Obsidian window" "hyprctl dispatch focuswindow class:md.obsidian.Obsidian" "$LOG"
+
+out="$(og alpha)"; rc=$?; LOG="$(cat "$OG/log")"; JS="$(ogjs)"
+assert_rc       "obsidian-graph: project exits 0" 0 "$rc"
+assert_contains "obsidian-graph: project opens the note" "open	path=Projects/alpha.md	" "$LOG"
+assert_contains "obsidian-graph: project opens the local graph" "command	id=graph:open-local	" "$LOG"
+assert_contains "obsidian-graph: first eval detaches old local graphs" "getLeavesOfType('localgraph').forEach(l => l.detach())" "$LOG"
+assert_contains "obsidian-graph: one jump, both directions" "localJumps: 1, localBacklinks: true, localForelinks: true" "$JS"
+assert_contains "obsidian-graph: colour groups come from graph.json through the adapter" "app.vault.adapter.read('.obsidian/graph.json')" "$JS"
+assert_lacks    "obsidian-graph: never touches the global graph leaf" "getLeavesOfType('graph')" "$LOG"
+assert_lacks    "obsidian-graph: never writes graph.json" "adapter.write" "$LOG"
+assert_eq       "obsidian-graph: detach, open, local graph, eval in that order" "eval open command eval" "$(grep -v '^hyprctl' "$OG/log" | awk -F'\t' '{print $2}' | tr '\n' ' ' | sed 's/ $//')"
+assert_contains "obsidian-graph: project run focuses Obsidian" "hyprctl dispatch focuswindow" "$LOG"
+
+# The eval code must parse and, run against a fake app, set the exact note and options for awkward names.
+if command -v node >/dev/null 2>&1; then
+  ogrun() {  # ogrun NAME: run the view-state JS under node with a fake `app`; prints the state it set
+    og "$1" >/dev/null; ogjs > "$OG/code.js"
+    (cd "$OG" && node -e '
+      let set; const leaf = { getViewState: () => ({type: "localgraph", state: {file: "x", options: {search: "keep"}}}), setViewState: async s => { set = s; } };
+      global.app = { workspace: { getLeavesOfType: t => t === "localgraph" ? [leaf] : [] }, vault: { adapter: { read: async () => JSON.stringify({colorGroups: [1, 2, 3], search: "no"}) } } };
+      eval(require("fs").readFileSync("code.js", "utf8")).then(r => console.log(r, JSON.stringify(set)));' 2>&1)
+  }
+  for n in alpha 'sp ace' 'Blitsol · Archive · AI_Act_Ready' 'q"uote $(touch PWNED) `touch PWNED2` '"'"'x'; do
+    want="$(jq -nc --arg f "Projects/$n.md" '{type: "localgraph", state: {file: $f, options: {search: "keep", colorGroups: [1,2,3], localJumps: 1, localBacklinks: true, localForelinks: true, "collapse-color-groups": false}}}')"
+    assert_eq "obsidian-graph: JS sets the exact note and options for '$n'" "ok $want" "$(ogrun "$n")"
+  done
+  [[ ! -e "$OG/PWNED" && ! -e "$OG/PWNED2" && ! -e "$OGV/PWNED" ]] && ok || bad "obsidian-graph: \$() and backticks in a name are never executed" "no PWNED file" "created"
+fi
+
+# Names that must run nothing at all.
+for n in '' '../etc' 'a/b' 'a..b' $'new\nline' $'tab\there' 'back\slash' 'missing-note'; do
+  out="$(og "$n")"; rc=$?
+  assert_rc       "obsidian-graph: refuses '${n//$'\n'/\\n}'" 1 "$rc"
+  [[ ! -s "$OG/log" ]] && ok || bad "obsidian-graph: refused name runs nothing" "empty log" "$(cat "$OG/log")"
+  [[ "$out" == obsidian-graph:* && "$out" != *$'\n'* ]] && ok || bad "obsidian-graph: refusal is one error line" "one line" "$out"
+done
+assert_contains "obsidian-graph: names the missing note" "Projects/missing-note.md" "$(og missing-note)"
+
+# cmode-graph:// links
+og 'cmode-graph://Blitsol%20%C2%B7%20Archive%20%C2%B7%20AI_Act_Ready' >/dev/null; LOG="$(cat "$OG/log")"
+assert_contains "obsidian-graph: link is percent-decoded" "open	path=Projects/Blitsol · Archive · AI_Act_Ready.md	" "$LOG"
+og 'cmode-graph://alpha/' >/dev/null
+assert_contains "obsidian-graph: a trailing slash on the link is dropped" "open	path=Projects/alpha.md	" "$(cat "$OG/log")"
+for u in 'cmode-graph://' 'cmode-graph://..%2Fx' 'cmode-graph://a%2Fb' 'cmode-graph://alpha%0A' 'cmode-graph://al%00pha' 'cmode-graph://%2e%2e'; do
+  out="$(og "$u")"; rc=$?
+  assert_rc "obsidian-graph: refuses $u" 1 "$rc"
+  [[ ! -s "$OG/log" ]] && ok || bad "obsidian-graph: refused link runs nothing ($u)" "empty log" "$(cat "$OG/log")"
+done
+
+# No CLI (a PATH with only jq and timeout), and a CLI that says it is switched off.
+out="$(PATH="$OG/min" CMODE_VAULT="$OGV" "$OG_BASH" "$HERE/obsidian-graph.sh" alpha 2>&1)"; rc=$?
+assert_rc       "obsidian-graph: no CLI exits 1" 1 "$rc"
+assert_contains "obsidian-graph: no CLI says where to turn it on" "Settings > General > Advanced > Command line interface" "$out"
+[[ "$out" != *$'\n'* ]] && ok || bad "obsidian-graph: no CLI is one line" "one line" "$out"
+mkdir -p "$OG/off"; printf '#!%s\necho "$*" >> "$OG_LOG"\necho "Command line interface is not enabled."\n' "$OG_BASH" > "$OG/off/obsidian"; chmod +x "$OG/off/obsidian"
+: > "$OG/log"; out="$(OG_LOG="$OG/log" PATH="$OG/off:$OG/min" CMODE_VAULT="$OGV" "$OG_BASH" "$HERE/obsidian-graph.sh" 2>&1)"; rc=$?
+assert_rc       "obsidian-graph: a disabled CLI exits 1 (and 'obsidian' is the fallback name)" 1 "$rc"
+assert_contains "obsidian-graph: a disabled CLI says where to turn it on" "Settings > General > Advanced > Command line interface" "$out"
+assert_eq       "obsidian-graph: a disabled CLI is asked once, then the run stops" "1" "$(wc -l < "$OG/log" | tr -d ' ')"
+printf '#!%s\necho "Vault not found."\n' "$OG_BASH" > "$OG/off/obsidian"
+assert_contains "obsidian-graph: the CLI's exit-0 error lines are errors" "Vault not found." "$(OG_LOG="$OG/log" PATH="$OG/off:$OG/min" CMODE_VAULT="$OGV" "$OG_BASH" "$HERE/obsidian-graph.sh" 2>&1)"
+assert_contains "obsidian-graph: every CLI call is under timeout" 'timeout 15 "$CLI"' "$(cat "$HERE/obsidian-graph.sh")"
+
+# BRAIN pane: g runs obsidian-graph (no shell, detached) with the stem of a Projects/ note, else with nothing.
+printf '#!/usr/bin/env bash\n:\n' > "$OG/bin/obsidian-graph"; chmod +x "$OG/bin/obsidian-graph"
+GP='calls=[]; heads=[]; c.VAULT = c.Path("/v"); c.subprocess.Popen = lambda *a, **k: calls.append((a[0], k.get("start_new_session"), k.get("shell"), k.get("stdout") == c.subprocess.DEVNULL)); app = c.BrainApp.__new__(c.BrainApp); app.set_head = lambda *a: heads.append(a[1]); app._selected = lambda: SEL; app.action_open_graph(); print(calls, heads)'
+gp() { PATH="$OG/bin:$PATH" ctpy s "${GP/SEL/$1}"; }
+assert_contains "cmode brain: g on a Projects/ note passes its stem" "[(['$OG/bin/obsidian-graph', 'my proj'], True, None, True)] ['graph: my proj']" "$(gp 'c.Path("/v/Projects/my proj.md")')"
+assert_contains "cmode brain: g on another note opens the vault graph" "[(['$OG/bin/obsidian-graph'], True, None, True)] ['graph: vault']" "$(gp 'c.Path("/v/Groups/Alpha (group).md")')"
+assert_contains "cmode brain: g on a note below Projects/ opens the vault graph" "['graph: vault']" "$(gp 'c.Path("/v/Projects/alpha/README.md")')"
+assert_contains "cmode brain: g on a folder row opens the vault graph" "['graph: vault']" "$(gp 'None')"
+assert_contains "cmode brain: g without obsidian-graph says so" "[] ['obsidian-graph not on PATH']" "$(ctpy s "c.shutil.which = lambda n: None; ${GP/SEL/None}")"
+assert_contains "cmode brain: tips mention the project graph" "g graph (project note: its own)" "$(cat "$HERE/cmode.py")"
+MN="$(cat "$HERE/../modes.nix")"
+assert_contains "modes.nix: obsidian-graph is packaged" 'name = "obsidian-graph";' "$MN"
+assert_contains "modes.nix: cmode-graph:// is registered with a desktop entry" 'x-scheme-handler/cmode-graph' "$MN"
+assert_contains "modes.nix: the entry runs obsidian-graph with the URL" 'bin/obsidian-graph %u' "$MN"
+
 # Interface: ~/.claude/CLAUDE.md (user-config.nix) tells every session to tick finished todos; the
 # cmode todo tab and the vault's CLAUDE.md (~/project-brain) rely on that rule.
 UC="$(cat "$HERE/../user-config.nix")"
