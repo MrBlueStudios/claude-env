@@ -827,6 +827,18 @@ def todo_counts(items) -> tuple:
     return tuple(sum(1 for i in items if i["state"] == s) for s in (" ", "~", "x"))
 
 
+def todo_guide_path(row):
+    """The guide a todo row links to (first `[[Guides/<slug>]]` whose note exists), else None."""
+    if not row or row[0] != "item":
+        return None
+    root = (VAULT / "Guides").resolve()
+    for slug in row[2]["guides"]:
+        f = (root / f"{slug}.md").resolve()
+        if f.is_file() and root in f.parents:  # a slug like ../x must not leave Guides/
+            return f
+    return None
+
+
 def todo_rows(groups, collapsed, show_done: bool) -> list:
     """The rows on screen, in order: ("head", project, group) then ("item", line, item)."""
     rows = []
@@ -1095,6 +1107,7 @@ class TodoApp(PaneApp):
 
     async def on_mount(self) -> None:
         self._view = "list"
+        self._guide_path = None
         self._rows = []
         self._dirs, self._dirs_at = [], 0.0
         self._collapsed, self._show_done = todo_view()
@@ -1156,6 +1169,8 @@ class TodoApp(PaneApp):
         return TODO_FILE.stat().st_mtime
 
     async def action_swap(self) -> None:
+        # Opened from a todo with a guide, show that one; otherwise BRAIN's pick (SELECTION).
+        self._guide_path = todo_guide_path(self._cursor_row()) if self._view == "list" else None
         self._view = "guide" if self._view == "list" else "list"
         await self.refresh_pane(force=True)
 
@@ -1185,8 +1200,8 @@ class TodoApp(PaneApp):
 
     def _build_guide(self):
         sel = SELECTION
-        path = None
-        if sel.is_file():
+        path = self._guide_path
+        if path is None and sel.is_file():
             candidate = Path(sel.read_text(errors="replace").strip())
             path = candidate if candidate.is_file() else None
         if path is None:

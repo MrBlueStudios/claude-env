@@ -1047,6 +1047,12 @@ rm -f "$CTRUN"/cmode-todo-*.json
 tdpy 'c.toggle_todo(c.read_todo_groups()[1]["items"][2]["line"]); c.toggle_todo(c.read_todo_groups()[1]["items"][1]["line"])'
 assert_contains "cmode todo: tick works on an open item" "[x] first open item" "$(cat "$CT/project-brain/Inbox/My Todos.md")"
 assert_contains "cmode todo: tick resolves a paused item" "[x] paused until" "$(cat "$CT/project-brain/Inbox/My Todos.md")"
+# tab on a todo opens that item's own guide; a missing guide, no link or a path escape falls back to BRAIN's pick
+mkdir -p "$CT/project-brain/Guides"; printf -- '---\nk: v\n---\nalpha first guide\n' > "$CT/project-brain/Guides/alpha-first.md"
+assert_contains "cmode todo: guide path resolves to the item's own guide" "Guides/alpha-first.md" "$(tdpy 'print(c.todo_guide_path(("item", 1, {"guides": ["alpha-first"]})))')"
+assert_contains "cmode todo: first existing guide wins" "Guides/alpha-first.md" "$(tdpy 'print(c.todo_guide_path(("item", 1, {"guides": ["nope", "alpha-first"]})))')"
+assert_contains "cmode todo: no guide link gives None" "None None None" "$(tdpy 'print(c.todo_guide_path(("item", 1, {"guides": []})), c.todo_guide_path(("item", 1, {"guides": ["nope"]})), c.todo_guide_path(("item", 1, {"guides": ["../Inbox/My Todos"]})))')"
+assert_contains "cmode todo: header row has no guide" "None" "$(tdpy 'print(c.todo_guide_path(("head", "alpha", {"items": []})), c.todo_guide_path(None))')"
 assert_contains "cmode todo: build() reports open/total" "open 2/6" "$(tdpy 'a = c.TodoApp(); a._view = "list"; a._rows = []; a._collapsed = set(); a._show_done = False; print(a.build()[1])')"
 assert_contains "cmode todo: no file says so" "'empty'" "$(ctpy mine 'c.TODO_FILE = c.TODO_FILE.with_name("none.md"); a = c.TodoApp(); a._view = "list"; a._rows = []; a._collapsed = set(); a._show_done = False; print(a.build()[1])')"
 assert_contains "cmode panes: ago() formats seconds, minutes, hours, days" "0s 59s 2m 3h 2d" "$(tdpy 'print(*[c.ago(x) for x in (-5, 59, 150, 3 * 3600 + 5, 2 * 86400)])')"

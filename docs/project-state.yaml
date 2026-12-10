@@ -17,7 +17,7 @@ non_goals:
   - >-
     Building the booking starter or the client legal-document generator — both are real gaps the
     coverage audit found, and both belong in their own repos
-updated: "2026-12-02T21:30"
+updated: '2026-12-14T12:00:00Z'
 suite:
   command: just test
   result: green
@@ -1449,6 +1449,77 @@ claude_todos:
     note: >-
       Added 2026-12-10. That file has uncommitted edits from another session, so read its diff
       before changing it.
+
+  - id: ct-unhobbling-audit
+    text: >-
+      Run Anthropic's prompt-audit and harness-audit guides (anthropics/skills) against claude-env's CLAUDE.md files, skills and agents
+    kind: review
+    status: open
+    done_when: >-
+      a report in docs/ lists every anti-pattern hit with file and line and a cut-or-keep call, and one session is measured before and after the cuts
+    paths: []
+    note: >-
+      From the 2026-12-14 inbox run, crew-vault #284; details in crew-vault Ideas/unhobbling-agent-harnesses-audit.md. Source: claude.dev/blog/unhobbling-agent-harnesses (8 December).
+  - id: ct-overnight-run-recipe
+    text: >-
+      Write the crew's overnight-run recipe: headless claude -p with --max-budget-usd, a devcontainer sandbox, and the long-running-agent harness
+    kind: research
+    status: open
+    done_when: >-
+      a docs page gives one copy-paste overnight command with a spend cap, names the devcontainer to use (trailofbits/claude-code-devcontainer, Apache-2.0, or none), and repeats the lid and quota limits from the unattended-runs memory
+    paths: []
+    note: >-
+      From the 2026-12-14 inbox run, crew-vault #315; details in crew-vault Ideas/claude-code-overnight-unattended-kit.md. Also try anthropics/claude-code-security-review (MIT) on one crew repo.
+  - id: ct-token-economizer-trial
+    text: >-
+      Vet microsoft/TokenEconomizer (MIT) and measure whether hiding unused tools cuts crew session cost
+    kind: research
+    status: open
+    done_when: >-
+      just vet passes or the blocks are explained, and the idea note records tokens for the same three prompts with and without it
+    paths: []
+    note: >-
+      From the 2026-12-14 inbox run, crew-vault #304; details in crew-vault Ideas/microsoft-token-economizer.md.
+  - id: ct-context-mode-trial
+    text: >-
+      Vet mksglu/context-mode and measure it on web-heavy sessions
+    kind: research
+    status: open
+    done_when: >-
+      just vet passes or the blocks are explained, and the idea note records tokens per session with and without it
+    paths: []
+    note: >-
+      From the 2026-12-14 inbox run, crew-vault #303; details in crew-vault Ideas/context-mode-tool-output-store.md. Licence is Elastic 2.0: crew-internal use only, never in anything hosted for customers.
+  - id: ct-sleepytoken-vet
+    text: >-
+      Vet erkamyaman/sleepytoken (MIT, one week old) before anyone lets it spend leftover quota on crew notes overnight
+    kind: review
+    status: open
+    done_when: >-
+      the idea note says install or not, with the vet output, how it picks ideas, and where its agents can write
+    paths: []
+    note: >-
+      From the 2026-12-14 inbox run, crew-vault #282; details in crew-vault Ideas/sleepytoken-overnight-quota.md.
+  - id: ct-phone-alert-free
+    text: >-
+      Find a free way for a stuck Claude session to reach Léon's phone (the free version of Claude-calls-you via Bland)
+    kind: research
+    status: open
+    done_when: >-
+      the idea note compares at least two free options (ntfy, a Telegram bot, a local voice call) on licence, cost and EEA terms and recommends one hook design
+    paths: []
+    note: >-
+      From the 2026-12-14 inbox run, crew-vault #309; details in crew-vault Ideas/claude-calls-you-when-stuck.md. Léon asked for the free version in #310.
+  - id: ct-inbox-rednote-measurement
+    text: >-
+      Update the inbox skill's fetch.md: Xiaohongshu short links now give the full caption through Jina logged out
+    kind: build
+    status: open
+    done_when: >-
+      fetch.md's Asian-platforms section records the 2026-12-14 measurement (xhslink.com via r.jina.ai returned title and full caption) and no longer sends rednote straight to needs-you
+    paths: []
+    note: >-
+      Measured on crew-vault #315 in the 2026-12-14 inbox run. Threads had one login-walled post (#283) out of seven; the rest worked through Jina.
 
 my_todos:
   - id: mt-mcp-philosophy
