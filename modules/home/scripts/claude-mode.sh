@@ -5,7 +5,7 @@
 # is never touched: panes are added beside it and closed again, so the session survives every
 # mode switch.
 #
-# Modes: normal (just the chat), dashboard (panes), rapid (chat + task feed), council (agent grid),
+# Modes: normal (just the chat), rapid (chat + task feed), council (agent grid),
 # roblox (Studio/MCP/Rojo status + the source tree).
 # Pop-out dashboard: `dash` opens ONE separate Kitty OS window (class cmode-dash) holding one tab
 # per pane (tasks, todo, brain, status, artifacts, sites), on the monitor the chat is not on (Hyprland); Kitty's tab
@@ -14,7 +14,7 @@
 # same other monitor; `normal` closes it again. It is independent of the Kitty windows above.
 # Usage: claude-mode <mode>|dash|dock|undock|hud|status|panes
 
-MODES="normal dashboard rapid council roblox dash dock undock hud"
+MODES="normal rapid council roblox dash dock undock hud"
 
 DASH_CLASS="cmode-dash"
 HUD_CLASS="cmode-hud"
@@ -51,7 +51,7 @@ require_kitty() {
 # `claude`. Matching on the basename keeps it honest: the panes themselves run `cmode` and
 # `claude-mode`, and plenty of unrelated paths contain the word "claude".
 #
-# Scoped to the tab holding the window the key was pressed in, so a dashboard is always built
+# Scoped to the tab holding the window the key was pressed in, so a mode is always built
 # around the session you are looking at, never one in some other tab.
 claude_win_in_my_tab() {
   kitten @ ls 2>/dev/null | jq -r --arg me "$CLAUDE_WIN" '
@@ -71,7 +71,7 @@ require_claude() {
     die "no Claude Code session in this tab — a mode is a live view of one, so start \`claude\` here first"
   fi
   # Also fixes the pane-focus case: pressing the key inside a pane would otherwise split that
-  # pane and nest the dashboard inside itself.
+  # pane and nest the layout inside itself.
   CLAUDE_WIN="$win"
 }
 
@@ -235,7 +235,6 @@ resize_toward() {
 }
 
 resize_to() { resize_toward "$1" "$2" -2; }
-grow_to() { resize_toward "$1" "$2" 2; }
 
 finish() {
   kitten @ focus-window --match "id:$CLAUDE_WIN" >/dev/null 2>&1
@@ -338,43 +337,6 @@ mode_normal() {
   kitten @ goto-layout fat >/dev/null 2>&1
   finish
   echo "mode: normal — just the chat."
-}
-
-# ┌───────────┬───────────┬───────────┐
-# │ CLAUDE·   │ MY TODO   │ PROJECT·  │
-# │  TASKS    │  + GUIDE  │  BRAIN    │
-# ├───────────┴──┬────────┴───────────┤
-# │ ▸ CLAUDE CODE│ STATUS             │
-# │   (you type) │                    │
-# └──────────────┴────────────────────┘
-#
-# Built in this order for a reason: sending the task pane to the top edge leaves the chat as a
-# full-width bottom strip, and the final vsplit off the chat is what makes it bottom-*left*.
-mode_dashboard() {
-  teardown
-  # Record the mode before the panes start: the status pane reads this file on its first frame,
-  # and would otherwise label itself "normal" until its next poll.
-  state_write "$MODE_NAME"
-  kitten @ goto-layout splits >/dev/null 2>&1
-
-  # 1. A sibling below the chat, then sent to the top edge; the chat keeps the whole bottom.
-  tasks=$(pane hsplit "$CLAUDE_WIN" tasks "$CMODE_BIN" tasks)
-  [ -n "$tasks" ] || die "could not create the task pane (is \`cmode\` on PATH?)"
-  to_edge "$tasks" top
-
-  # 2. Three across the top: tasks, then todo, with brain ending up in the right-hand corner.
-  todo=$(pane vsplit "$tasks" todo "$CMODE_BIN" todo)
-  brain=$(pane vsplit "$todo" brain "$CMODE_BIN" brain)
-
-  # 3. The last split halves the chat's strip: chat bottom-left, status bottom-right.
-  status=$(pane vsplit "$CLAUDE_WIN" status "$CMODE_BIN" status)
-
-  # The chat is the tall pane. Only the chat is resized: the split tree groups panes into rows,
-  # so resizing a right-column pane vertically drags the whole row boundary with it.
-  grow_to "$CLAUDE_WIN" 24
-  state_write dashboard "$tasks" "$brain" "$todo" "$status"
-  finish
-  echo "mode: dashboard — tasks, brain, todo+guide, status. /normal to collapse."
 }
 
 # One OS window, one tab per pane. Idempotent: an open dash is only focused. `undock` is the same
@@ -525,7 +487,7 @@ case "${1:-status}" in
     require_kitty
     mode_normal
     ;;
-  dashboard | rapid | council | roblox)
+  rapid | council | roblox)
     require_kitty
     require_claude
     require_cmode

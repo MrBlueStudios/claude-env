@@ -1620,7 +1620,7 @@ STALL_COLOUR = {"WORKING": CYAN, "WAITING": WARN, "STALLED": ERR, "IDLE": DIM}
 
 
 TIPS = [
-    "ctrl+alt+d dashboard · ctrl+alt+g roblox · ctrl+alt+n normal",
+    "ctrl+alt+g roblox · ctrl+alt+n normal",
     "ctrl+alt+z maximises a pane, again restores",
     "BRAIN: enter → guide · o obsidian · g graph (project note: its own) · h HUD window · s → claude",
     "TODO: space ticks/folds · d done · tab/g guide · s → claude · b claude backlog (enter launches)",

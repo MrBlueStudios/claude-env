@@ -22,7 +22,7 @@ summary of the correction: **the open question is 7 skills, not 27.**
 
 | Group | Count | Always-on cost | Status |
 |---|---|---|---|
-| Declared by the module | 16 | ~550 tokens | nothing to decide |
+| Declared by the module | 15 | ~550 tokens | nothing to decide |
 | Real directories, this machine only | 9 | ~678 tokens | all HyperFrames; personal by their nature |
 | Symlinks into `~/Projects/Claude_testing/skills/` | 7 | ~445 tokens | **this is the question** |
 | Directories with no `SKILL.md` of their own | 3 | 0 tokens | 13.6 MB registering nothing |
@@ -30,13 +30,13 @@ summary of the correction: **the open question is 7 skills, not 27.**
 Cost is the `name` plus `description` of each skill at 4 bytes per token, which is the part that
 sits in every session's context whether the skill is used or not. The body is read only on use.
 
-## 1. Declared by the module — 16, no decision needed
+## 1. Declared by the module — 15, no decision needed
 
-`council`, `dashboard`, `deploy`, `design`, `full-visual`, `normal`, `rapid`, `research`,
+`council`, `deploy`, `design`, `full-visual`, `normal`, `rapid`, `research`,
 `review`, `roblox`, `ship`, `thermo-nuclear-code-quality-review`, `thermo-nuclear-review`,
 `thermos`, `web-design-guidelines`, `web-design-playbook`.
 
-Five of them — `council`, `dashboard`, `normal`, `rapid`, `roblox` — come from `modes.nix` and are
+Four of them — `council`, `normal`, `rapid`, `roblox` — come from `modes.nix` and are
 behind `claude-env.modes.enable`, which is off by default, so a friend's laptop does not get them.
 The four skills adopted on 19 November (`writing-for-agents`, `domain-modeling`, `grilling`,
 `performance-optimization`) are declared but not on disk yet, because the switch has not run.
@@ -59,7 +59,7 @@ install and asset accounts that exist on one laptop.
 | `figma` | 75 | Figma frames, tokens and logos into a video |
 
 **Recommendation: leave all nine personal, and say so in the repo** rather than leaving them
-undeclared. They are 678 tokens in every session on this machine — more than the 16 declared ones
+undeclared. They are 678 tokens in every session on this machine — more than the 15 declared ones
 put together — so the one thing worth doing is deciding whether that is a fair price on a day of
 Nix work. If it is not, the fix is `claude-env.modes.enable`-style gating, not deletion.
 

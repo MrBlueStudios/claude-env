@@ -23,7 +23,7 @@ inputs.claude-env.inputs.claude-web-stack.follows = "claude-web-stack";
   imports = [ inputs.claude-env.homeManagerModules.default ];
   claude-env.user.name = "Your Name"; # how Claude addresses you in ~/.claude/CLAUDE.md
   claude-env.tier = "base";          # "blitsol" adds the company cloudflare server (own OAuth login, no secrets)
-  claude-env.modes.enable = false;   # Kitty-only /dashboard, /council, ... layouts; opt in if you run Kitty
+  claude-env.modes.enable = false;   # Kitty-only /council, /rapid, ... layouts; opt in if you run Kitty
   claude-env.user.notes = ''
     - Home directory: /home/you
     - Your laptop model and desktop

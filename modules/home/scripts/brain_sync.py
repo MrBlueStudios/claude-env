@@ -475,7 +475,7 @@ def sync(roots, vault: Path, dry: bool, bmap=None, retire: bool = True) -> int:
         todo.parent.mkdir(parents=True, exist_ok=True)
         todo.write_text(
             "# My Todos\n\nClaude adds steps here; the MY TODO pane toggles them with space.\n\n"
-            "- [ ] Open the dashboard with /dashboard\n"
+            "- [ ] Open the dash with claude-mode dash\n"
             "- [ ] Press Enter on a note in BRAIN to read it in GUIDE\n"
         )
 

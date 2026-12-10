@@ -216,11 +216,11 @@ Plus `web-design-playbook` and `web-design-guidelines` (the stack's own SvelteKi
 WCAG rules), three `thermo-nuclear` review skills, and four vendored from other people's MIT
 packs: `writing-for-agents`, `domain-modeling`, `grilling`, `performance-optimization`.
 
-If you run Kitty, `claude-env.modes.enable = true` adds five terminal-layout skills —
-`/dashboard`, `/council`, `/rapid`, `/roblox` and `/normal` to collapse them. They do nothing
+If you run Kitty, `claude-env.modes.enable = true` adds four terminal-layout skills —
+`/council`, `/rapid`, `/roblox` and `/normal` to collapse them. They do nothing
 useful in another terminal, which is why they are opt-in.
 
-In the dashboard's TODO tab, `b` switches to **CLAUDE BACKLOG**: the open `claude_todos` of every
+In the dash's TODO tab, `b` switches to **CLAUDE BACKLOG**: the open `claude_todos` of every
 project under `~/Projects`, with their `kind` as a badge. `enter` (or `l`) on a row opens a new
 Kitty tab in that project running a Claude session set up for the kind (`research`, `plan`,
 `build` or `review`: model, effort, tools and an opening prompt), and `b` again goes back. The
@@ -229,7 +229,7 @@ review load only the built-in tools they use. A task
 without a `kind` in `docs/project-state.yaml` launches nothing and says so. The pane spends no tokens, but the launched session starts
 working on its prompt at once, and is told to mark the todo done itself.
 
-In the dashboard's ARTIFACTS tab, `enter` on a code, Nix or data file opens it in a text editor in a
+In the dash's ARTIFACTS tab, `enter` on a code, Nix or data file opens it in a text editor in a
 new Kitty window (`$VISUAL`, else `$EDITOR`, else the first of `nvim`, `vim`, `nano`; with none of
 them it falls back to `xdg-open`). Docs, pages and images open with the desktop's default app, as
 before.

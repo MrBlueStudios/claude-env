@@ -5,7 +5,7 @@
   ...
 }:
 
-# Claude Code "modes": /normal, /dashboard, /rapid, /council, /roblox.
+# Claude Code "modes": /normal, /rapid, /council, /roblox.
 #
 # Claude Code cannot repaint its own TUI, so a mode is a Kitty window layout built *around* the
 # live session with `kitten @` remote control (modules/home/kitty.nix sets allow_remote_control).
@@ -174,46 +174,19 @@ lib.mkIf config.claude-env.modes.enable {
     Install.WantedBy = [ "timers.target" ];
   };
 
-  # --- the five modes --------------------------------------------------------
-  # All five are `disable-model-invocation: true`: switching Léon's layout is his call, never a
+  # --- the four modes --------------------------------------------------------
+  # All four are `disable-model-invocation: true`: switching Léon's layout is his call, never a
   # side effect of something Claude decided to do.
 
   home.file.".claude/skills/normal/SKILL.md".text = ''
     ---
     name: normal
-    description: Collapse every dashboard pane — back to the plain Claude Code terminal
+    description: Collapse every mode pane — back to the plain Claude Code terminal
     disable-model-invocation: true
     allowed-tools: Bash
     ---
     Run `claude-mode normal`. It closes only the panes a mode created, never this session.
     Report the result in one line. Do not explain anything further.
-  '';
-
-  home.file.".claude/skills/dashboard/SKILL.md".text = ''
-    ---
-    name: dashboard
-    description: Turn this terminal into the dashboard — task progress, project brain, my todo + guide, status
-    disable-model-invocation: true
-    allowed-tools: Bash
-    ---
-    1. Run `claude-mode dashboard`. It builds Kitty splits around this live session: the chat
-       keeps running in the bottom-left, taller than the rest of its column.
-
-           ┌───────────────┬───────────────┐
-           │ CLAUDE·TASKS  │ PROJECT·BRAIN │
-           ├───────────────┤───────────────┤
-           │ ▸ the chat    │ MY TODO/GUIDE │
-           │   (you type   ├───────────────┤
-           │    here)      │ STATUS        │
-           └───────────────┴───────────────┘
-
-    2. If it reports that `cmode` is missing, the panes are not built yet: tell Léon to run
-       `nh os switch .` and stop. If it says there is no Claude Code session in this tab,
-       something is wrong with the session detection — say so rather than retrying.
-    3. If BRAIN says there is no vault, offer to run `brain-sync` (about 2 seconds). Do not run it
-       without asking — it writes a few hundred notes.
-    4. Report in one line which panes came up. The keys are in the STATUS pane; do not list them
-       unless asked.
   '';
 
   home.file.".claude/skills/rapid/SKILL.md".text = ''

@@ -16,7 +16,7 @@
       '';
     };
 
-    modes.enable = lib.mkEnableOption "the claude-mode Kitty layouts (/dashboard, /council, ...); Kitty only";
+    modes.enable = lib.mkEnableOption "the claude-mode Kitty layouts (/council, /rapid, ...); Kitty only";
 
     # ~/.claude/settings.json's enabledPlugins and extraKnownMarketplaces are owned by
     # modules/home/settings.nix: anything not declared there is removed at the next switch, so

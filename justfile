@@ -93,8 +93,8 @@ _eval dir:
       && echo "finds claude in the per-user profile: ok"
     @cd {{dir}} && printf '%-22s %-8s ' "{{dir}}" guard && \
       nix eval --raw {{overrides}} "path:$PWD#nixosConfigurations.guard.config.environment.etc.\"claude-code/managed-settings.json\".source.outPath" {{quiet}} && echo
-    @cd {{dir}} && test "$(nix eval --json {{overrides}} "path:$PWD#homeConfigurations.base.config.home.file" --apply 'f: builtins.length (builtins.filter (n: builtins.match ".claude/skills/(dashboard|council)/.*" n != null) (builtins.attrNames f))' {{quiet}})" = 0 \
-      && echo "{{dir}}  base has no claude-mode skills: ok"
+    @cd {{dir}} && test "$(nix eval --json {{overrides}} "path:$PWD#homeConfigurations.base.config.home.file" --apply 'f: builtins.length (builtins.filter (n: builtins.match ".claude/skills/(council)/.*" n != null) (builtins.attrNames f))' {{quiet}})" = 0 \
+      && echo "{{dir}}  base has no council skill: ok"
     @# The pinned upstream socratic-tutor skill (fetchFromGitHub): the file must land under
     @# .claude/skills and come from the store, with upstream's LICENSE beside it. `nix eval`
     @# exits 0 whatever it prints, so the answer is compared rather than trusted; the LICENSE

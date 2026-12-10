@@ -1374,6 +1374,18 @@ dashrun ls1.json normal >/dev/null
 LOG="$(cat "$DB/log")"
 for id in 10 11 12 13 14; do assert_contains "normal closes dash pane $id" "close-window --match id:$id" "$LOG"; done
 assert_lacks "normal never closes the chat" "close-window --match id:1 " "$LOG "
+# The old in-tab `dashboard` layout is gone: an unknown mode now (it was read by the Kitty key ctrl+alt+d
+# in /etc/nixos modules/home/kitty.nix), `dash` is not. A stale `dashboard` state file is still cleaned up.
+out="$(dashrun ls1.json dashboard)"; rc=$?
+assert_rc       "dashboard: rejected as an unknown mode" 1 "$rc"
+assert_contains "dashboard: the error says unknown mode" "unknown mode 'dashboard'" "$out"
+assert_lacks    "dashboard: the mode list no longer offers it" "normal dashboard" "$out"
+assert_lacks    "dashboard: builds no panes" "launch" "$(cat "$DB/log")"
+assert_contains "dashboard: dash is still in the mode list" " dash dock undock hud " "$out"
+printf 'dashboard 10 11 12 13\n' > "$DB/run/claude-mode-42.state"
+dashrun ls1.json normal >/dev/null
+assert_contains "normal still cleans up a stale dashboard state file" "close-window --match id:11" "$(cat "$DB/log")"
+rm -f "$DB/run/claude-mode-42.state"
 # dock: dash closed, slim strip beside the chat; key pressed inside the dash resolves the chat via CMODE_CLAUDE_WIN.
 printf 'dash 10 11 12 13 14 15\n' > "$DB/run/claude-mode-42.state"
 : > "$DB/log"
