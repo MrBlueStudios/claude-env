@@ -1440,5 +1440,49 @@ assert_contains "cmode brain: h runs claude-mode hud" "[['$DB/bin/claude-mode', 
 rm "$DB/bin/claude-mode"
 assert_contains "cmode brain: h without claude-mode says so" "[] ['claude-mode not on PATH']" "$(ctpy s "c.shutil.which = lambda n: None; $HP")"
 
+# ── brain-graph: "what next" (cooling hubs) and per-project todos ─────────────
+# Interface: Inbox/My Todos.md (`## project` headings, `- [ ]` items; owner: the vault, see its
+# CLAUDE.md) and frontmatter `status: blocked` -> BRAIN.next / BRAIN.todos read by hud/brain-hud.html.
+BE="$TMP/be"; BEV="$BE/vault"; mkdir -p "$BEV"/{Inbox,Projects,State,Groups}
+note() { printf -- '---\nupdated: "%s"\n%b---\n%b\n' "$2" "${4:-}" "$3" > "$BEV/$1.md"; }
+note hub 2026-06-01 '# Hub\n[[a1]] [[c-leaf1]] [[c-leaf2]]'
+for a in a1 a2 a3; do note $a "$(case $a in a1|a3) echo 2026-12-09;; *) echo 2026-12-01;; esac)" "# $a\n[[hub]] [[pk]] [[old-arch]]"; done
+note c-leaf1 2026-06-01 '# c1'
+note c-leaf2 2026-06-01 '# c2'
+note pk 2026-01-01 '# pk' 'type: project\nname: pk\ngroup: Parked\n'
+note old-arch 2026-01-01 '# old' 'status: archived\n'
+printf -- '---\ntype: group\n---\n# Alpha\n[[hub]] [[proj-x]]\n' > "$BEV/Groups/Alpha (group).md"
+printf -- '---\ntype: group\n---\n# Parked\n[[pk]]\n' > "$BEV/Groups/Parked (group).md"
+note Projects/proj-x 2026-12-09 '# proj-x\n[[hub]]' 'type: project\nname: proj-x\ngroup: Alpha\nstatus: blocked\n'
+note State/auth 2026-12-08 '# auth\n[[proj-x]]' 'project: "[[proj-x]]"\nstatus: blocked\n'
+printf '# My Todos\n\n- [ ] belongs to no project\n\n## proj-x\n\n- [ ] one\n- [x] two\n- [ ] three\n\n```\n- [ ] in a fence\n```\n\n## empty-proj\n\n- [x] only done\n' > "$BEV/Inbox/My Todos.md"
+find "$BEV" -name '*.md' -newermt '2026-12-09 13:00' -exec touch -d '2026-12-09 12:00' {} +
+BEO="$BE/out"
+bgE() { HOME="$BE" XDG_CONFIG_HOME="$BE/cfg" python3 -B -I "$HERE/brain_graph.py" --vault "$BEV" --out "$BEO" --now 2026-12-10 2>&1; }
+bgE >/dev/null; bej() { sed '1s/^window.BRAIN = //;s/;$//' "$BEO/graph-data.js" | jq -r "$1"; }
+assert_contains "what-next: hub (many links, cold 90+ d) ranks first, tied leaves by id" "hub c-leaf1 c-leaf2" "$(bej '[.next[0:3][].id]|join(" ")')"
+assert_contains "what-next: parked, archived and group notes are never suggested" "0" "$(bej '[.next[].id|select(.=="pk" or .=="old-arch" or startswith("Groups/"))]|length')"
+assert_contains "what-next: scores are positive and sorted best first" "true" "$(bej '[.next[].score] as $s | ($s|all(.>0)) and ($s == ($s|sort|reverse))')"
+assert_contains "what-next: a note edited yesterday scores far below the cold hub" "true" "$(bej '(.next|map(select(.id=="a1"))|.[0].score) < (.next[0].score/5)')"
+assert_contains "what-next: at most 8" "true" "$(bej '(.next|length) <= 8')"
+assert_contains "what-next: carries what the page shows" "Hub 192 7" "$(bej '.next[0]|[.title,.age,.degree]|join(" ")' | sed 's/^hub/Hub/')"
+bgE >/dev/null; cp "$BEO/graph-data.js" "$BE/a.js"; bgE >/dev/null
+cmp -s "$BE/a.js" "$BEO/graph-data.js" && ok || bad "what-next: deterministic" "identical" "differs"
+assert_contains "todos: open/done per project, blocked counts status:blocked notes" "proj-x 2 1 2" "$(bej '.todos[]|select(.name=="proj-x")|[.name,.open,.done,.blocked]|join(" ")')"
+assert_contains "todos: a project with only done items and no block is not listed" "false" "$(bej '[.todos[].name]|index("empty-proj")!=null')"
+assert_contains "todos: items above the first heading and in fences are ignored" "2" "$(bej '.todos[]|select(.name=="proj-x")|.open')"
+assert_contains "todos: row links to the project note" "Projects/proj-x" "$(bej '.todos[]|select(.name=="proj-x")|.id')"
+rm -f "$BEV/Inbox/My Todos.md"; bgE >/dev/null
+assert_contains "todos: no todo file still works (blocked only)" "proj-x 0 2" "$(bej '.todos[]|select(.name=="proj-x")|[.name,.open,.blocked]|join(" ")')"
+assert_contains "pagerank: ranks sum to 1, the sink of a chain ranks highest" "1.0 c" "$(python3 -B -I -c '
+import importlib.util,sys
+sp=importlib.util.spec_from_file_location("bg",sys.argv[1]+"/brain_graph.py");m=importlib.util.module_from_spec(sp);sp.loader.exec_module(m)
+pr=m.pagerank(["a","b","c"],{("a","b"),("b","c")})
+print(round(sum(pr.values()),9),max(pr,key=pr.get))' "$HERE")"
+HUD="$(cat "$HERE/hud/brain-hud.html")"
+assert_contains "hud page: what-next panel" "WHAT NEXT" "$HUD"
+assert_contains "hud page: what-next rows open the note" "() => open(h.id, h.title)" "$HUD"
+assert_contains "hud page: per-project todo panel" 'id="projs"' "$HUD"
+
 printf 'claude helper script tests: %d passed, %d failed\n' "$pass" "$fail"
 [[ "$fail" -eq 0 ]]

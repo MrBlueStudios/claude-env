@@ -39,12 +39,18 @@ EXCLUDE = {"Keep"}  # never read, see the module docstring
 COLLAPSE = {"Guides"}  # folder -> one cluster node
 STALE_DAYS = 60
 FRESH_DAYS = 14
+NEXT_COUNT = 8
+COLD_CAP_DAYS = 90  # staleness saturates here: a note cold for a year is not 4x more urgent
+TODO_FILE = "Inbox/My Todos.md"
+OUT_OF_PLAY = {"archived", "done", "dropped"}  # frontmatter status
 OTHER = "Other"
 
 WIKI = re.compile(r"\[\[([^\]\n]+?)\]\]")
 MDLINK = re.compile(r"(?<!!)\[[^\]\n]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 FENCE = re.compile(r"^(```|~~~).*?^\1[^\n]*$", re.M | re.S)
 INLINE = re.compile(r"`[^`\n]*`")
+TODO_HEAD = re.compile(r"^##\s+(.+?)\s*$")
+TODO_ITEM = re.compile(r"^\s*[-*]\s+\[( |x|X)\]")
 LAST_COMMIT = re.compile(r"\*\*last commit\*\*\s+(\d{4}-\d\d-\d\d)")
 H1 = re.compile(r"^# +(.+?)\s*$", re.M)
 KEY = re.compile(r"^([A-Za-z_][\w-]*):\s*(.*)$")
@@ -141,9 +147,68 @@ def vault_info(vault: Path) -> dict:
     return {"name": vault.name, "registered": str(vault.resolve()) in paths}
 
 
+def pagerank(ids, links, d=0.85, iters=50):
+    """Plain power iteration over the directed link set (no dependency). `ids` must be sorted:
+    the float sums then run in one order and the result is the same on every run."""
+    out = {i: [] for i in ids}
+    for a, b in sorted(links):
+        out[a].append(b)
+    n = len(ids)
+    pr = {i: 1 / n for i in ids}
+    for _ in range(iters):
+        sink = sum(pr[i] for i in ids if not out[i])  # notes that link nowhere share their rank
+        nxt = {i: (1 - d) / n + d * sink / n for i in ids}
+        for a in ids:
+            for b in out[a]:
+                nxt[b] += d * pr[a] / len(out[a])
+        pr = nxt
+    return pr
+
+
+def cooling_hubs(nodes, cands, links, now):
+    """The candidates that matter most (degree + PageRank over the whole graph, each scaled to
+    the candidates' maximum, averaged) and have gone quiet (days since `updated`, capped)."""
+    if not cands:
+        return []
+    pr = pagerank(sorted(n["id"] for n in nodes), links)
+    maxdeg = max(n["degree"] for n in cands) or 1
+    maxpr = max(pr[n["id"]] for n in cands) or 1
+    ranked = []
+    for n in cands:
+        age = max(0, (now - date.fromisoformat(n["updated"])).days)
+        importance = 0.5 * n["degree"] / maxdeg + 0.5 * pr[n["id"]] / maxpr
+        ranked.append((round(importance * min(age, COLD_CAP_DAYS) / COLD_CAP_DAYS, 4), n, age))
+    ranked.sort(key=lambda r: (-r[0], r[1]["id"]))
+    return [
+        {"id": n["id"], "title": n["title"], "project": n["project"], "group": n["group"],
+         "path": n["path"], "degree": n["degree"], "age": age, "score": score}
+        for score, n, age in ranked[:NEXT_COUNT]
+        if score > 0
+    ]
+
+
+def read_todos(vault: Path):
+    """{project: [open, done]} from the `## project` headings of Inbox/My Todos.md; items above
+    the first heading belong to no project and are ignored."""
+    try:
+        lines = (vault / TODO_FILE).read_text(errors="replace").splitlines()
+    except OSError:
+        return {}
+    out, cur, fence = {}, None, False
+    for line in lines:
+        if line.startswith(("```", "~~~")):
+            fence = not fence
+        m = None if fence else TODO_HEAD.match(line)
+        if m:
+            cur = m.group(1)
+        elif cur and not fence and (it := TODO_ITEM.match(line)):
+            out.setdefault(cur, [0, 0])[0 if it.group(1) == " " else 1] += 1
+    return out
+
+
 def build(vault: Path, now: date) -> dict:
     notes = {}  # rel -> dict
-    by_path, by_stem, by_alias = {}, {}, {}
+    by_path, by_stem, by_alias, by_name = {}, {}, {}, {}
     for rel, text, mtime in read_vault(vault):
         fm, body = split_frontmatter(text)
         h1 = H1.search(body)
@@ -161,6 +226,8 @@ def build(vault: Path, now: date) -> dict:
         }
         by_path[rel.lower()] = rel
         by_stem.setdefault(stem.lower(), rel)
+        if fm.get("type") == "project" and fm.get("name"):
+            by_name.setdefault(str(fm["name"]).lower(), rel)
         for a in fm.get("aliases") or []:
             by_alias.setdefault(str(a).lower(), rel)
 
@@ -314,6 +381,39 @@ def build(vault: Path, now: date) -> dict:
     order += [g for g in (OTHER, *sorted(COLLAPSE)) if g in counts]
     groups = [{"name": g, "count": counts.get(g, 0)} for g in order]
 
+    out_links_set = {(link["source"], link["target"]) for link in out_links}
+    cands = [
+        n
+        for n in out_nodes
+        if n["kind"] in ("project", "doc", "note")
+        and n["group"] != "Parked"
+        and "archive" not in n["group"].lower()
+        and n["status"].lower() not in OUT_OF_PLAY
+        and not any(seg.lower() == "archive" for seg in n["path"].split("/"))
+    ]
+
+    # Open todos per project, plus notes whose frontmatter status is `blocked`.
+    blocked = []
+    for rel, n in notes.items():
+        if str(n["fm"].get("status")).lower() == "blocked":
+            k = kind_of(n)
+            blocked.append(
+                {"id": node_id(rel), "title": title_of(n), "path": rel + ".md",
+                 "project": title_of(n) if k == "project" else wiki_name(n["fm"].get("project"))}
+            )
+    todos = read_todos(vault)
+    names = set(todos) | {b["project"] for b in blocked if b["project"]}
+    projects_open = []
+    for name in sorted(names):
+        o, dn = todos.get(name, [0, 0])
+        target = by_name.get(name.lower()) or resolve(name)
+        projects_open.append(
+            {"name": name, "open": o, "done": dn,
+             "blocked": sum(1 for b in blocked if b["project"] == name),
+             "id": node_id(target) if target else ""}
+        )
+    projects_open.sort(key=lambda p: (-p["blocked"], -p["open"], p["name"].lower()))
+
     days = [
         ((now - updated_of(n)).days, kind_of(n), n["fm"].get("status"))
         for n in notes.values()
@@ -334,6 +434,8 @@ def build(vault: Path, now: date) -> dict:
         },
         "stale_days": STALE_DAYS,
         "fresh_days": FRESH_DAYS,
+        "next": cooling_hubs(out_nodes, cands, out_links_set, now),
+        "todos": [p for p in projects_open if p["open"] or p["blocked"]],
     }
 
 

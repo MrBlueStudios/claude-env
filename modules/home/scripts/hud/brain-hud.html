@@ -52,6 +52,15 @@ h2:first-child{margin-top:0}
 .g span{display:block;font-size:10px;letter-spacing:.15em;color:var(--dim)}
 .g small{display:block;font-size:10px;color:var(--dim)}
 body.booted .g .arc{stroke-dashoffset:var(--off);transition:stroke-dashoffset 1.2s ease-out}
+.list{list-style:none;margin:0;padding:0}
+.row{all:unset;box-sizing:border-box;display:grid;grid-template-columns:16px 1fr auto;gap:0 6px;width:100%;padding:3px 2px;cursor:pointer}
+.row:hover{background:rgba(56,232,255,.10)}
+.row:focus-visible{outline:1px solid var(--cyan)}
+.row b{color:var(--dim);font-weight:400}
+.row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row em{font-style:normal;color:var(--dim)}
+.row small{grid-column:2/4;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .warn{color:var(--amber)}
 #card .t{font-size:14px;color:var(--cyan);word-break:break-word;margin-bottom:6px}
 #card dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:2px 10px}
 #card dt{color:var(--dim)} #card dd{margin:0;word-break:break-word}
@@ -90,6 +99,8 @@ body.booted .g .arc{stroke-dashoffset:var(--off);transition:stroke-dashoffset 1.
 </main>
 <aside class="panel" id="right" style="--i:3" aria-label="Selected note">
   <h2>TARGET</h2><div id="card" aria-live="polite"><span class="empty">hover a node</span></div>
+  <h2>WHAT NEXT &middot; cooling hubs</h2><ol id="next" class="list"></ol>
+  <h2>PROJECTS &middot; open todos</h2><ul id="projs" class="list"></ul>
 </aside>
 <footer class="panel" id="bar" style="--i:4">
   <input id="q" type="search" placeholder="search ( / )" aria-label="Search notes" autocomplete="off" spellcheck="false">
@@ -283,6 +294,28 @@ function showCard(n) {
   c.append(el('div', { className: 't', textContent: n.title }), dl);
 }
 
+// What next: important notes (links + PageRank) that have gone quiet, from brain_graph.py.
+function rowFor(rank, title, right, sub, onClick, node, warn) {
+  const b = el('button', { type: 'button', className: 'row' }, el('b', { textContent: rank }), el('span', { textContent: title, title }),
+    el('em', { className: 'num', textContent: right }), el('small', { className: warn ? 'warn' : '', textContent: sub }));
+  b.onclick = onClick;
+  if (node) { // pointing at a row lights its node and neighbours in the graph
+    const on = () => onHover(node), off = () => onHover(null);
+    b.onmouseenter = on; b.onfocus = on; b.onmouseleave = off; b.onblur = off;
+  }
+  return el('li', {}, b);
+}
+function renderNext() {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const open = (id, name) => { const n = byId.get(id); return n ? openNote(n.path, n.title) : say('no note for ' + name); };
+  $('next').replaceChildren(...(B.next || []).map((h, i) =>
+    rowFor(i + 1, h.title, ageText(h.age), (h.project && h.project !== h.title ? h.project : h.group) + ' \u00b7 ' + h.degree + ' links \u00b7 score ' + h.score.toFixed(2), () => open(h.id, h.title), byId.get(h.id))));
+  if (!(B.next || []).length) $('next').append(el('li', { className: 'empty', textContent: 'nothing is cooling' }));
+  $('projs').replaceChildren(...(B.todos || []).slice(0, 12).map((t) =>
+    rowFor('', t.name, t.open + ' open', t.blocked ? t.blocked + ' blocked' : t.done + ' done', () => open(t.id, t.name), byId.get(t.id), t.blocked > 0)));
+  if (!(B.todos || []).length) $('projs').append(el('li', { className: 'empty', textContent: 'no open todos' }));
+}
+
 function tickAgo() {
   const s = Math.max(0, Math.round((Date.now() - Date.parse(B.generated)) / 1000));
   const t = s < 90 ? s + ' s' : s < 5400 ? Math.round(s / 60) + ' min' : Math.round(s / 3600) + ' h';
@@ -355,7 +388,7 @@ function refresh() {
     if (!fresh || fresh.generated === B.generated) return;
     prepare(fresh, nodes);
     Graph.graphData({ nodes, links }); engineRunning = true;
-    renderLegend(); renderGauges(); computeFocus(); wake(2500);
+    renderLegend(); renderGauges(); renderNext(); computeFocus(); wake(2500);
   };
   document.head.append(s);
 }
@@ -370,7 +403,7 @@ document.addEventListener('visibilitychange', () => {
 prepare(B);
 $('vault').textContent = B.vault.name + (B.vault.registered ? '' : ' (not registered in Obsidian)');
 Graph.graphData({ nodes, links });
-renderLegend(); renderGauges(); showCard(null);
+renderLegend(); renderGauges(); renderNext(); showCard(null);
 setTimeout(() => document.body.classList.add('booted'), 50); // starts the gauge fill transition
 if (document.hidden) { paused = true; Graph.pauseAnimation(); } else { aliveUntil = performance.now() + 5000; scheduleIdle(); startTick(); }
 })();
