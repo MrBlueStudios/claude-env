@@ -119,6 +119,13 @@ let
     };
 
     hooks = {
+      # A question waits for an answer the moment it is asked, so flag it now, not after 6 s.
+      PreToolUse = [
+        {
+          matcher = "AskUserQuestion";
+          hooks = [ (hook "notify-attention.sh question") ];
+        }
+      ];
       PostToolUse = [
         {
           matcher = "Write|Edit|MultiEdit";
@@ -128,7 +135,10 @@ let
           matcher = "Write|Edit|MultiEdit|NotebookEdit";
           hooks = [ ((hook "record-artifact.sh") // { async = true; }) ];
         }
+        # Claude resumed (a permission was granted, a question answered): drop the pane's flag.
+        { hooks = [ (hook "notify-attention.sh clear") ]; }
       ];
+      UserPromptSubmit = [ { hooks = [ (hook "notify-attention.sh clear") ]; } ];
       Stop = [ { hooks = [ (hook "notify-done.sh") ]; } ];
       # permission_prompt only: idle_prompt must not trigger anything. Flag file for the cmode pane.
       Notification = [

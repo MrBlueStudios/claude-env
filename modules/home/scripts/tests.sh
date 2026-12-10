@@ -19,6 +19,7 @@ bad()  { fail=$((fail+1)); printf '  FAIL: %s\n    expected: %s\n    actual:   %
 assert_contains() { [[ "$3" == *"$2"* ]] && ok || bad "$1" "contains '$2'" "$3"; }
 assert_lacks()    { [[ "$3" != *"$2"* ]] && ok || bad "$1" "does not contain '$2'" "$3"; }
 assert_rc()       { [[ "$2" == "$3" ]] && ok || bad "$1" "exit $2" "exit $3"; }
+assert_eq()       { [[ "$2" == "$3" ]] && ok || bad "$1" "$2" "$3"; }
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -790,7 +791,7 @@ assert_contains "cmode attention: no session id does nothing" "[]" "$(ctpy '' 'p
 # ── permission prompt: notify-attention.sh (Notification hook) -> cmode-attention-<session-id> ──
 # Interface: the flag file is written by hooks.nix notify-attention.sh and read by cmode.py attention().
 NA="$TMP/na"; mkdir -p "$NA/run"
-nah() { XDG_RUNTIME_DIR="${NA_RUN-$NA/run}" PATH="$(dirname "$(command -v jq)"):$PATH" bash "$HERE/notify-attention.sh" <<<"$1"; }
+nah() { XDG_RUNTIME_DIR="${NA_RUN-$NA/run}" PATH="$(dirname "$(command -v jq)"):$PATH" bash "$HERE/notify-attention.sh" "${@:2}" <<<"$1"; }
 nah '{"session_id":"s-1_A","message":"Claude needs your permission to use Bash","notification_type":"permission_prompt"}'; rc=$?
 assert_rc       "attention hook: exits 0" 0 "$rc"
 assert_contains "attention hook: flag holds the message" "Claude needs your permission to use Bash" "$(cat "$NA/run/cmode-attention-s-1_A")"
@@ -811,6 +812,52 @@ assert_rc       "attention hook: no runtime dir exits 0" 0 "$rc"
 SETTINGS="$(cat "$HERE/../settings.nix")"
 assert_contains "settings: Notification hook only for permission_prompt" 'matcher = "permission_prompt";' "$SETTINGS"
 assert_contains "settings: Notification hook runs notify-attention.sh" 'hook "notify-attention.sh"' "$SETTINGS"
+
+# question mode (PreToolUse AskUserQuestion): flag at once, text = first question, one line, <= 200 chars
+out="$(nah '{"session_id":"q-1","tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which db?\nSQLite or PG"},{"question":"second"}]}}' question 2>&1)"; rc=$?
+assert_rc       "question hook: exits 0" 0 "$rc"
+assert_eq       "question hook: prints nothing" "" "$out"
+assert_eq       "question hook: first question, flattened to one line" "Which db? SQLite or PG" "$(cat "$NA/run/cmode-attention-q-1")"
+nah "{\"session_id\":\"q-2\",\"tool_input\":{\"questions\":[{\"question\":\"$(printf 'x%.0s' {1..300})\"}]}}" question
+assert_eq       "question hook: cut at 200 chars" 200 "$(tr -d '\n' < "$NA/run/cmode-attention-q-2" | wc -c)"
+for i in 3:'{"session_id":"q-3","tool_input":{}}' 4:'{"session_id":"q-4"}' 5:'{"session_id":"q-5","tool_input":{"questions":[]}}' \
+  6:'{"session_id":"q-6","tool_input":{"questions":"x"}}' 7:'{"session_id":"q-7","tool_input":"x"}' 8:'{"session_id":"q-8","tool_input":{"questions":[{"question":"  "}]}}' \
+  9:'{"session_id":"q-9","tool_input":{"questions":[{"question":5}]}}'; do
+  nah "${i#*:}" question; rc=$?
+  assert_rc "question hook: missing or odd fields (q-${i%%:*}) exit 0" 0 "$rc"
+  assert_eq "question hook: q-${i%%:*} falls back to 'question waiting'" "question waiting" "$(cat "$NA/run/cmode-attention-q-${i%%:*}")"
+done
+before="$(ls -A "$NA/run" | wc -l)"
+for bad in '{"session_id":"../evil","tool_input":{}}' '{"tool_input":{}}' 'not json' '' '{"session_id":["a"]}'; do
+  nah "$bad" question; rc=$?; assert_rc "question hook: bad input '$bad' exits 0" 0 "$rc"
+done
+assert_eq       "question hook: bad input writes nothing" "$before" "$(ls -A "$NA/run" | wc -l)"
+NA_RUN="$NA/nodir" nah '{"session_id":"q-1"}' question; rc=$?
+assert_rc       "question hook: no runtime dir exits 0" 0 "$rc"
+
+# clear mode (PostToolUse, UserPromptSubmit): Claude resumed, delete only this session's flag
+out="$(nah '{"session_id":"q-1","tool_name":"AskUserQuestion","tool_response":{}}' clear 2>&1)"; rc=$?
+assert_rc       "clear hook: exits 0" 0 "$rc"
+assert_eq       "clear hook: prints nothing" "" "$out"
+[[ ! -e "$NA/run/cmode-attention-q-1" && -e "$NA/run/cmode-attention-q-2" ]] && ok || bad "clear hook: removes only this session's flag" "q-1 gone, q-2 kept" "$(ls "$NA/run")"
+nah '{"session_id":"q-1"}' clear; rc=$?
+assert_rc       "clear hook: no flag is fine" 0 "$rc"
+before="$(ls -A "$NA/run" | tr '\n' ' ')"
+for bad in '{"session_id":"../run/cmode-attention-q-2"}' '{"session_id":"q-*"}' '{"prompt":"hi"}' 'not json' '' '{"session_id":["q-2"]}'; do
+  nah "$bad" clear; rc=$?; assert_rc "clear hook: bad input '$bad' exits 0" 0 "$rc"
+done
+assert_eq       "clear hook: bad input deletes nothing" "$before" "$(ls -A "$NA/run" | tr '\n' ' ')"
+NA_RUN="$NA/nodir" nah '{"session_id":"q-2"}' clear; rc=$?
+assert_rc       "clear hook: no runtime dir exits 0" 0 "$rc"
+nah '{"session_id":"s-1_A","message":"x"}' bogus
+assert_eq       "unknown mode behaves like the Notification hook" "x" "$(cat "$NA/run/cmode-attention-s-1_A")"
+
+# settings wiring: PreToolUse for AskUserQuestion, clear on PostToolUse and UserPromptSubmit
+assert_contains "settings: PreToolUse matcher is AskUserQuestion" 'matcher = "AskUserQuestion";' "$SETTINGS"
+assert_contains "settings: PreToolUse runs the question mode" 'hook "notify-attention.sh question"' "$SETTINGS"
+assert_eq       "settings: clear mode on PostToolUse and UserPromptSubmit" 2 "$(grep -c 'hook "notify-attention.sh clear"' <<<"$SETTINGS")"
+assert_contains "settings: UserPromptSubmit entry" "UserPromptSubmit = [" "$SETTINGS"
+assert_contains "hooks.nix: wrapper forwards the mode argument" 'notify-attention "$@"' "$(cat "$HERE/../hooks.nix")"
 
 # attention() with the flag: same effects as a blocked task; a new prompt (new mtime) notifies again.
 printf 'Claude needs your permission to use Bash\n' > "$CTRUN/cmode-attention-att"

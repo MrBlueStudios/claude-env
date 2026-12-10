@@ -77,13 +77,14 @@ in
     '';
   };
 
-  # ── Notification (permission_prompt): flag for the cmode tasks pane ──
+  # ── Notification (permission_prompt), PreToolUse (AskUserQuestion), PostToolUse and
+  # UserPromptSubmit (clear): flag for the cmode tasks pane. Modes are the script's first argument.
   # The pane, not this hook, sends the desktop notification, so a prompt never notifies twice.
   home.file.".claude/hooks/notify-attention.sh" = {
     executable = true;
     text = ''
       #!/usr/bin/env bash
-      exec ${notifyAttention}/bin/notify-attention
+      exec ${notifyAttention}/bin/notify-attention "$@"
     '';
   };
 }
