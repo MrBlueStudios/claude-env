@@ -1582,5 +1582,12 @@ assert_contains "hud page: what-next panel" "WHAT NEXT" "$HUD"
 assert_contains "hud page: what-next rows open the note" "() => open(h.id, h.title)" "$HUD"
 assert_contains "hud page: per-project todo panel" 'id="projs"' "$HUD"
 
+# Interface: ~/.claude/CLAUDE.md (user-config.nix) tells every session to tick finished todos; the
+# cmode todo tab and the vault's CLAUDE.md (~/project-brain) rely on that rule.
+UC="$(cat "$HERE/../user-config.nix")"
+assert_contains "claude.md: rule to tick finished todos" "## Tick off todos you finish" "$UC"
+assert_contains "claude.md: claude_todos are closed with status done" "set \`status: done\` and \`closed: <date>\`" "$UC"
+assert_contains "claude.md: only the finished vault line is ticked" "only that one line" "$UC"
+
 printf 'claude helper script tests: %d passed, %d failed\n' "$pass" "$fail"
 [[ "$fail" -eq 0 ]]

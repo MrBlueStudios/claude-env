@@ -48,6 +48,14 @@ let
     machine, spending, publishing): ask first, then do it yourself on a yes.
     When you hand over, name the reason in one line and give the exact command.
 
+    ## Tick off todos you finish
+    When you finish an item from a todo list, mark it done yourself, in the same turn, so the cmode
+    todo tab stays true without ${cfg.user.name} ticking it:
+    - `claude_todos` in a repo's `docs/project-state.yaml`: set `status: done` and `closed: <date>`.
+    - An item in the vault's `Inbox/My Todos.md` that this work completed: change its `- [ ]` to
+      `- [x]`, only that one line. Never untick, reorder or rewrite anything else there.
+    If you are unsure the item is fully done (its `done_when` not met, tests red), leave it open.
+
     ## Interfaces across repos or sessions
     When a change touches something another repo or session reads (a file format, a CLI's output,
     a vault field, an API), name that interface and its owner (repo and file) in the commit
