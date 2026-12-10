@@ -125,6 +125,8 @@ let
           matcher = "AskUserQuestion";
           hooks = [ (hook "notify-attention.sh question") ];
         }
+        # Every tool: remember what is about to run, so a permission prompt can name it.
+        { hooks = [ (hook "notify-attention.sh pending") ]; }
       ];
       PostToolUse = [
         {

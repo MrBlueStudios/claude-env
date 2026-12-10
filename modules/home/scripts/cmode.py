@@ -401,11 +401,12 @@ def attention_flag():
     return flag, mtime, message
 
 
-def attention_banner(flag) -> str:
-    """One line for the top of the tasks pane saying what is waiting ("" when nothing is)."""
+def attention_banner(flag, width: int = 80) -> str:
+    """The top of the tasks pane saying what is waiting, wrapped to `width` ("" when nothing is)."""
     if not flag:
         return ""
-    return f"[b {WARN}]▲ {esc(flag[2] or 'waiting for you')}[/]"
+    lines = wrap_hang(flag[2] or "waiting for you", width)
+    return f"[b {WARN}]▲ " + "\n  ".join(esc(ln) for ln in lines) + "[/]"
 
 
 def clear_attention_flag():
@@ -459,7 +460,7 @@ class TasksApp(PaneApp):
         flag = attention_flag()
         d = session_task_dir()
         if d is None:
-            return ("none", no_tasks_msg(), flag and flag[1])
+            return ("none", no_tasks_msg(), flag and flag[1], self.cols())
         return (
             str(d),
             tuple(sorted((f.name, f.stat().st_mtime) for f in d.glob("*.json"))),
@@ -490,7 +491,7 @@ class TasksApp(PaneApp):
         self._keep = self._list_index()
         total = len(self._tasks)
         done = sum(1 for t in self._tasks if t.get("status") == "completed")
-        banner = attention_banner(attention_flag())
+        banner = attention_banner(attention_flag(), self.cols())
         lead = [Static(banner), Static("")] if banner else []
         if not total:
             return lead + [Static(no_tasks_msg(), classes="empty")], (

@@ -849,12 +849,95 @@ done
 assert_eq       "clear hook: bad input deletes nothing" "$before" "$(ls -A "$NA/run" | tr '\n' ' ')"
 NA_RUN="$NA/nodir" nah '{"session_id":"q-2"}' clear; rc=$?
 assert_rc       "clear hook: no runtime dir exits 0" 0 "$rc"
+touch -d '1 hour ago' "$NA/run/cmode-attention-s-1_A"   # a flag under 120 s old is kept, so age it
 nah '{"session_id":"s-1_A","message":"x"}' bogus
 assert_eq       "unknown mode behaves like the Notification hook" "x" "$(cat "$NA/run/cmode-attention-s-1_A")"
+
+# pending mode (PreToolUse, every tool): cmode-pending-<sid> = one line "<tool_name>: <summary>"
+NP="$NA/p"; mkdir -p "$NP"
+nph() { NA_RUN="$NP" nah "$@"; }
+pend_of() { cat "$NP/cmode-pending-$1" 2>&1; }
+out="$(nph '{"session_id":"p-1","tool_name":"Bash","tool_input":{"command":"rm -rf build\nls","description":"clean"}}' pending 2>&1)"; rc=$?
+assert_rc       "pending hook: exits 0" 0 "$rc"
+assert_eq       "pending hook: prints nothing" "" "$out"
+assert_eq       "pending hook: Bash shows the command, flattened to one line" "Bash: rm -rf build ls" "$(pend_of p-1)"
+assert_eq       "pending hook: file is one line" 1 "$(wc -l < "$NP/cmode-pending-p-1")"
+nph '{"session_id":"p-2","tool_name":"Edit","tool_input":{"file_path":"/a/b.nix","old_string":"x"}}' pending
+assert_eq       "pending hook: Edit shows file_path" "Edit: /a/b.nix" "$(pend_of p-2)"
+nph '{"session_id":"p-3","tool_name":"WebFetch","tool_input":{"url":"https://example.com/x","prompt":"p"}}' pending
+assert_eq       "pending hook: WebFetch shows url" "WebFetch: https://example.com/x" "$(pend_of p-3)"
+nph '{"session_id":"p-4","tool_name":"Grep","tool_input":{"pattern":"foo.*bar","path":"."}}' pending
+assert_eq       "pending hook: Grep shows pattern" "Grep: foo.*bar" "$(pend_of p-4)"
+nph '{"session_id":"p-5","tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which db?"},{"question":"second"}]}}' pending
+assert_eq       "pending hook: AskUserQuestion shows the first question" "AskUserQuestion: Which db?" "$(pend_of p-5)"
+nph '{"session_id":"p-6","tool_name":"Agent","tool_input":{"description":"explore repo","prompt":"long"}}' pending
+assert_eq       "pending hook: description is used after the others" "Agent: explore repo" "$(pend_of p-6)"
+nph '{"session_id":"p-7","tool_name":"Bash","tool_input":{"command":"a","file_path":"/f","url":"u"}}' pending
+assert_eq       "pending hook: command wins over file_path and url" "Bash: a" "$(pend_of p-7)"
+nph '{"session_id":"p-8","tool_name":"Mystery","tool_input":{"foo":"bar"}}' pending
+assert_eq       "pending hook: unknown tool shape is just the tool name" "Mystery" "$(pend_of p-8)"
+nph '{"session_id":"p-9","tool_name":"Glob"}' pending
+assert_eq       "pending hook: no tool_input is just the tool name" "Glob" "$(pend_of p-9)"
+nph '{"session_id":"p-10","tool_name":"Bash","tool_input":{"command":"  ","file_path":5,"url":null,"pattern":"p"}}' pending
+assert_eq       "pending hook: blank and non-string fields are skipped" "Bash: p" "$(pend_of p-10)"
+for i in 11:'{"session_id":"p-11","tool_input":{"command":"ls"}}' 12:'{"session_id":"p-12","tool_name":5,"tool_input":"x"}' \
+  13:'{"session_id":"p-13","tool_name":"Bash","tool_input":{"questions":"x"}}' 14:'{"session_id":"p-14","tool_name":"Bash","tool_input":[1]}'; do
+  nph "${i#*:}" pending; rc=$?
+  assert_rc "pending hook: odd fields (p-${i%%:*}) exit 0" 0 "$rc"
+  [[ -s "$NP/cmode-pending-p-${i%%:*}" ]] && ok || bad "pending hook: p-${i%%:*} writes a line" "a line" "$(pend_of p-${i%%:*})"
+done
+assert_eq       "pending hook: missing tool_name falls back to 'tool'" "tool: ls" "$(pend_of p-11)"
+assert_eq       "pending hook: odd fields give the bare name" "tool" "$(pend_of p-12)"
+nph "{\"session_id\":\"p-15\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"$(printf 'x%.0s' {1..300})\"}}" pending
+assert_eq       "pending hook: summary cut at 160 chars" $((160 + 6)) "$(tr -d '\n' < "$NP/cmode-pending-p-15" | wc -c)"
+nph '{"session_id":"p-16","tool_name":"Bash","tool_input":{"command":"a\u0007b\tc\u001b[0m"}}' pending
+assert_eq       "pending hook: control characters become spaces" "Bash: a b c [0m" "$(pend_of p-16)"
+before="$(ls -A "$NP" | wc -l)"
+for bad in '{"session_id":"../evil","tool_name":"Bash"}' '{"session_id":"a b","tool_name":"Bash"}' '{"session_id":"a\nb","tool_name":"Bash"}' '{"session_id":"","tool_name":"Bash"}' \
+  '{"tool_name":"Bash"}' '{"session_id":["a"],"tool_name":"Bash"}' 'not json' '' '{"session_id":"x;y"}'; do
+  nph "$bad" pending; rc=$?; assert_rc "pending hook: bad input '$bad' exits 0" 0 "$rc"
+done
+assert_eq       "pending hook: bad input writes nothing" "$before" "$(ls -A "$NP" | wc -l)"
+NA_RUN="$NA/nodir" nah '{"session_id":"p-1","tool_name":"Bash"}' pending; rc=$?
+assert_rc       "pending hook: no runtime dir exits 0" 0 "$rc"
+[[ -z "$(find "$NP" -name '.*' -type f)" ]] && ok || bad "pending hook: no temp file left behind" "none" "$(ls -A "$NP")"
+
+# Notification mode with a pending line: the message says what needs approval
+nph '{"session_id":"p-1","message":"Claude needs your permission to use Bash"}'
+assert_eq       "notification: fresh pending line replaces the generic message" "Bash: rm -rf build ls" "$(cat "$NP/cmode-attention-p-1")"
+nph '{"session_id":"n-1","message":"Claude needs your permission to use Bash"}'
+assert_eq       "notification: no pending file keeps the payload message" "Claude needs your permission to use Bash" "$(cat "$NP/cmode-attention-n-1")"
+touch -d '11 minutes ago' "$NP/cmode-pending-p-2"
+nph '{"session_id":"p-2","message":"Claude needs your permission to use Edit"}'
+assert_eq       "notification: pending line older than 10 min is ignored" "Claude needs your permission to use Edit" "$(cat "$NP/cmode-attention-p-2")"
+touch -d '9 minutes ago' "$NP/cmode-pending-p-3"
+nph '{"session_id":"p-3","message":"generic"}'
+assert_eq       "notification: pending line under 10 min is used" "WebFetch: https://example.com/x" "$(cat "$NP/cmode-attention-p-3")"
+# a question flag (question mode) survives the Notification an AskUserQuestion dialog also fires
+nph '{"session_id":"p-5","tool_input":{"questions":[{"question":"Which db?"}]}}' question
+nph '{"session_id":"p-5","message":"Claude needs your permission to use AskUserQuestion"}'; rc=$?
+assert_rc       "notification: over a question flag exits 0" 0 "$rc"
+assert_eq       "notification: a fresh question flag is not overwritten" "Which db?" "$(cat "$NP/cmode-attention-p-5")"
+touch -d '3 minutes ago' "$NP/cmode-attention-p-5"
+nph '{"session_id":"p-5","message":"Claude needs your permission to use AskUserQuestion"}'
+assert_eq       "notification: a flag older than 120 s is overwritten (pending line)" "AskUserQuestion: Which db?" "$(cat "$NP/cmode-attention-p-5")"
+touch -d '100 seconds ago' "$NP/cmode-attention-n-1"
+nph '{"session_id":"n-1","message":"again"}'
+assert_eq       "notification: a 100 s old flag is still kept" "Claude needs your permission to use Bash" "$(cat "$NP/cmode-attention-n-1")"
+
+# clear mode also removes the pending line, only for this session
+printf 'Bash: x\n' > "$NP/cmode-pending-c-1"; printf 'Bash: y\n' > "$NP/cmode-pending-c-2"; printf 'f\n' > "$NP/cmode-attention-c-1"
+nph '{"session_id":"c-1"}' clear
+[[ ! -e "$NP/cmode-pending-c-1" && ! -e "$NP/cmode-attention-c-1" && -e "$NP/cmode-pending-c-2" ]] && ok || bad "clear hook: removes this session's flag and pending line only" "c-1 gone, c-2 kept" "$(ls "$NP")"
+printf 'Bash: z\n' > "$NP/cmode-pending-c-3"
+nph '{"session_id":"../c-3"}' clear; nph '{"session_id":"c-*"}' clear
+[[ -e "$NP/cmode-pending-c-3" ]] && ok || bad "clear hook: bad session ids delete no pending line" "kept" "gone"
 
 # settings wiring: PreToolUse for AskUserQuestion, clear on PostToolUse and UserPromptSubmit
 assert_contains "settings: PreToolUse matcher is AskUserQuestion" 'matcher = "AskUserQuestion";' "$SETTINGS"
 assert_contains "settings: PreToolUse runs the question mode" 'hook "notify-attention.sh question"' "$SETTINGS"
+assert_contains "settings: PreToolUse runs the pending mode for every tool (entry without matcher)" '{ hooks = [ (hook "notify-attention.sh pending") ]; }' "$SETTINGS"
+assert_eq       "settings: the pending entry has no matcher" "" "$(grep -B1 'hook "notify-attention.sh pending"' <<<"$SETTINGS" | grep -o 'matcher = .*' )"
 assert_eq       "settings: clear mode on PostToolUse and UserPromptSubmit" 2 "$(grep -c 'hook "notify-attention.sh clear"' <<<"$SETTINGS")"
 assert_contains "settings: UserPromptSubmit entry" "UserPromptSubmit = [" "$SETTINGS"
 assert_contains "hooks.nix: wrapper forwards the mode argument" 'notify-attention "$@"' "$(cat "$HERE/../hooks.nix")"
@@ -886,6 +969,13 @@ assert_contains "cmode attention flag: task dir changed after it -> cleared" "No
 printf 'q\n' > "$CTRUN/cmode-attention-att"
 assert_contains "cmode attention flag: newer than the task dir -> kept" "True" "$(ctpy att 'print(c.attention_flag() is not None)')"
 assert_contains "cmode attention banner: shows what is waiting" "▲ q" "$(ctpy att 'print(c.attention_banner(c.attention_flag()))')"
+ban() { ctpy att "print(c.attention_banner(($1), $2))"; }
+assert_eq "cmode attention banner: short message is one line" "[b $(ctpy x 'print(c.WARN, end="")')]▲ short msg[/]" "$(ban '(None, 0, "short msg")' 80)"
+assert_eq "cmode attention banner: long message wraps to the width, hanging under the text" "$(printf '%s\n%s\n%s' '[b '"$(ctpy x 'print(c.WARN, end="")')"']▲ Bash: aaaa bbbb' '  cccc dddd eeee' '  ffff gggg[/]')" "$(ban '(None, 0, "Bash: aaaa bbbb cccc dddd eeee ffff gggg")' 20)"
+assert_eq "cmode attention banner: no wrapped line exceeds the width" "True" "$(ctpy x 'b = c.attention_banner((None, 0, "word " * 60), 40); ls = b.split("\n")[1:]; print(len(ls) >= 6 and all(len(l.removesuffix("[/]")) <= 40 for l in ls))')"
+assert_contains "cmode attention banner: a bracket in the message does not open a markup tag" 'Edit: \[x]' "$(ban '(None, 0, "Edit: [x]")' 80)"
+assert_contains "cmode attention banner: empty message says waiting" "▲ waiting for you" "$(ban '(None, 0, "")' 80)"
+assert_contains "cmode attention banner: tasks pane passes its own width" "attention_banner(attention_flag(), self.cols())" "$(cat "$HERE/cmode.py")"
 assert_eq "cmode attention banner: empty without a flag" "" "$(ctpy x 'print(c.attention_banner(None), end="")')"
 ctpy att 'c.clear_attention_flag()'
 [[ ! -e "$CTRUN/cmode-attention-att" ]] && ok || bad "cmode attention flag: r clears it" "gone" "present"
