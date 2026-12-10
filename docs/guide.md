@@ -293,6 +293,13 @@ again" can switch it off. It stops:
 - Piping a download into a shell (`curl … | sh`), and running a downloaded script.
 - `mkfs`, `dd of=/dev/…`, a fork bomb, `chmod -R 777 /`.
 - Force-pushing to `main` or `master`.
+- Committing a credential. `git commit`, `jj commit`, `jj describe`, `jj new`, `jj squash` and
+  `jj split` run gitleaks on the lines the commit would hold; a hit names the rule, file and line,
+  never the value. jj does not run git hooks, which is why this is a hook of Claude's and not a
+  `pre-commit`. A false positive is fixed with `# gitleaks:allow` on the line, or in the repo's
+  `.gitleaks.toml` starting with `[extend]` / `path = "/etc/claude-code/gitleaks.toml"` (the
+  shared rules). Rules: `modules/system/claude-code/gitleaks.toml`, script `secret-gate.sh`,
+  covered by `just test-secret-gate`. It does not cover you typing `git commit` in a terminal.
 
 ### Ask: you get a prompt
 

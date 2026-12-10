@@ -23,12 +23,12 @@ default: test
 
 # Evaluate the home-manager module (base + blitsol) and the NixOS guard on both supported releases,
 # then run the guard and helper-script tests.
-test: test-25-05 test-26-05 test-shellcheck test-guard test-scripts test-share-app test-build
+test: test-25-05 test-26-05 test-shellcheck test-guard test-secret-gate test-scripts test-share-app test-build
 
 # The same suite without the two real builds: everything that runs in seconds, for the inner
 # loop. `test` is what runs before a commit, because `test-fast` is exactly what was green
 # while the switch was broken.
-test-fast: test-25-05 test-26-05 test-shellcheck test-guard test-scripts test-share-app
+test-fast: test-25-05 test-26-05 test-shellcheck test-guard test-secret-gate test-scripts test-share-app
 
 # The ground truth the eval tests cannot reach: actually build what `nh os switch` builds, so a
 # failing check phase inside any writeShellApplication is caught here instead of on a laptop.
@@ -41,6 +41,8 @@ test-fast: test-25-05 test-26-05 test-shellcheck test-guard test-scripts test-sh
 # *system* guard, whose claude-guard script is a writeShellApplication of its own. Building the
 # managed-settings file is enough for the last — its `command` interpolates the guard's store
 # path, so the string context makes Nix realise the script in order to write the JSON.
+# The built guard then runs the guard tests with that release's own jq: its lexer relies on jq's
+# regex engine, and 25.05 ships jq 1.7.1 where the inner loop has 1.8.
 test-build:
     @cd {{ root }} && for d in tests/eval-25.05 tests/eval-26.05; do \
         printf '%-22s %-8s ' "$d" build; \
@@ -50,8 +52,10 @@ test-build:
         (cd "$d" && nix build --no-link {{overrides}} "path:$PWD#homeConfigurations.everything.activationPackage" {{quiet}}) \
           && echo "every option on builds too: ok" || exit 1; \
         printf '%-22s %-8s ' "$d" guard; \
-        (cd "$d" && nix build --no-link {{overrides}} "path:$PWD#nixosConfigurations.guard.config.environment.etc.\"claude-code/managed-settings.json\".source" {{quiet}}) \
+        f="$(cd "$d" && nix build --no-link --print-out-paths {{overrides}} "path:$PWD#nixosConfigurations.guard.config.environment.etc.\"claude-code/managed-settings.json\".source" {{quiet}})" \
           && echo "claude-guard builds: ok" || exit 1; \
+        printf '%-22s %-8s ' "$d" guard-jq; \
+        bash modules/system/claude-code/guard-test.sh "$(jq -r '.hooks.PreToolUse[0].hooks[0].command' "$f")" || exit 1; \
       done
 
 # Every script the module wraps in writeShellApplication, checked the way its check phase does:
@@ -112,6 +116,10 @@ _eval dir:
 # The PreToolUse guard's own cases (allow / ask / deny).
 test-guard:
     bash modules/system/claude-code/guard-test.sh
+
+# The commit gate: a staged fake key is refused, allowlisted fixtures pass, a clean commit costs well under a second.
+test-secret-gate:
+    bash modules/system/claude-code/secret-gate-test.sh
 
 # The firecrawl wrapper and other helper scripts.
 test-scripts:
