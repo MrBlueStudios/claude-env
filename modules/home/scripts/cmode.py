@@ -23,6 +23,7 @@ import concurrent.futures
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import socket
@@ -968,6 +969,23 @@ def launch_session(todo, project_dir) -> bool:
     return done.returncode == 0
 
 
+def open_window(argv, cwd) -> bool:
+    """Run argv in a new kitty OS window through the remote control (same route as launch_session)."""
+    env = f"PATH={os.environ.get('PATH', '')}"  # the kitty server's PATH is not ours
+    cmd = ["kitten", "@", "launch", "--type=os-window", "--cwd", str(cwd), "--env", env, "--"]
+    try:
+        done = subprocess.run(
+            cmd + argv,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return done.returncode == 0
+
+
 def backlog_dirs(root: Path = PROJECTS_DIR) -> list:
     """Repos under root with a docs/project-state.yaml, one per project.
 
@@ -1573,7 +1591,7 @@ TIPS = [
     "ctrl+alt+z maximises a pane, again restores",
     "BRAIN: enter → guide · o obsidian · g graph · h HUD window · s → claude",
     "TODO: space ticks/folds · d done · tab/g guide · s → claude · b claude backlog (enter launches)",
-    "ARTIFACTS: enter opens · s → claude · S other session",
+    "ARTIFACTS: enter opens (code in an editor) · s → claude · S other session",
 ]
 
 
@@ -2151,6 +2169,24 @@ ARTIFACT_DB = (
     / "index.sqlite"
 )
 KIND_ORDER = ("doc", "page", "image", "data", "nix", "code")
+# kinds that open in a text editor: the desktop's default app for them is not an editor
+EDITOR_KINDS = ("data", "nix", "code")
+
+
+def editor_argv(path):
+    """argv that opens path in $VISUAL, else $EDITOR, else nvim/vim/nano; None if none is installed."""
+    cands = []
+    for var in ("VISUAL", "EDITOR"):
+        try:
+            cands.append(shlex.split(os.environ.get(var, "")))
+        except ValueError:
+            pass  # unbalanced quote in the variable: try the next one
+    cands += [[n] for n in ("nvim", "vim", "nano")]
+    for argv in cands:
+        exe = argv and tool(argv[0])
+        if exe:
+            return [exe, *argv[1:], str(path)]
+    return None
 
 
 def artifact_rows(sid: str):
@@ -2342,12 +2378,17 @@ class ArtifactsApp(PaneApp):
         return row[2] if row is not None and row[0] == "item" else None
 
     def on_list_view_selected(self, event) -> None:
-        """Enter opens the file with the desktop's default app."""
+        """Enter opens code, nix and data in an editor window, the rest with the desktop's default app."""
         r = self._item()
         if r is None:
             return
         if not os.path.exists(r["path"]):
             self.set_head(self.TITLE_TEXT, "file is gone")
+            return
+        argv = editor_argv(r["path"]) if r.get("kind") in EDITOR_KINDS else None
+        if argv:
+            ok = open_window(argv, Path(r["path"]).parent)
+            self.set_head(self.TITLE_TEXT, f"{'opened' if ok else 'could not open'} {Path(r['path']).name[:28]}")
             return
         opener = tool("xdg-open")
         if not opener:

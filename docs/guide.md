@@ -209,6 +209,11 @@ Kitty tab in that project running a Claude session set up for the kind (`researc
 without a `kind` in `docs/project-state.yaml` launches nothing and says so. The pane spends no tokens, but the launched session starts
 working on its prompt at once, and is told to mark the todo done itself.
 
+In the dashboard's ARTIFACTS tab, `enter` on a code, Nix or data file opens it in a text editor in a
+new Kitty window (`$VISUAL`, else `$EDITOR`, else the first of `nvim`, `vim`, `nano`; with none of
+them it falls back to `xdg-open`). Docs, pages and images open with the desktop's default app, as
+before.
+
 ### Agents
 
 Claude hands work to these itself; you can also ask for one by name.

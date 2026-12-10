@@ -1140,7 +1140,7 @@ printf '[{"path":"%s/proj/index.html","kind":"page","last_ts":%d,"edits":1,"sess
   "$AR" $((NOW-4000)) "$AR" "$NOW" "$AR" $((NOW-90000)) > "$AR/rows.json"
 printf '#!/usr/bin/env bash\necho "claude-artifacts $*" >> "$AR_LOG"\n[ -n "${AR_EMPTY:-}" ] && exit 1\ncat "$AR/rows.json"\n' > "$AR/bin/claude-artifacts"
 printf '#!/usr/bin/env bash\necho "xdg-open $*" >> "$AR_LOG"\n' > "$AR/bin/xdg-open"
-printf '#!/usr/bin/env bash\nshift\necho "kitten $*" >> "$AR_LOG"\n' > "$AR/bin/kitten"
+printf '#!/usr/bin/env bash\nprintf "%%s\\0" "$@" > "$AR/kitten.argv"\nshift\necho "kitten $*" >> "$AR_LOG"\n[ -z "${AR_KFAIL:-}" ]\n' > "$AR/bin/kitten"
 chmod +x "$AR/bin/"*
 : > "$AR/log"
 # arpy SID 'python': run the snippet as session SID with the three stubs first on PATH.
@@ -1159,6 +1159,38 @@ assert_contains "cmode artifacts: enter opens the file with xdg-open" "xdg-open 
 : > "$AR/log"
 assert_contains "cmode artifacts: a deleted file is not opened" "head ARTIFACTS file is gone" "$(arpy mine 'a._rows = [("item", "p", c.artifact_rows("mine")[2])]; a._list_index = lambda: 0; a.on_list_view_selected(None)')"
 assert_lacks    "cmode artifacts: no xdg-open for a deleted file" "xdg-open" "$(cat "$AR/log")"
+: > "$AR/log"
+# enter on code/nix/data opens an editor in a new kitty OS window; doc/page/image keep xdg-open
+mkdir -p "$AR/ed" "$AR/sp ace"; touch "$AR/ed/nvim" "$AR/ed/vim" "$AR/ed/nano" "$AR/ed/myed" "$AR/ed/other"; chmod +x "$AR/ed/"*
+touch "$AR/proj/a.py" "$AR/proj/b.nix" "$AR/proj/c.json" "$AR/proj/d.png"
+EP='_t = c.tool; c.tool = lambda n: (lambda p: p if os.path.exists(p) else "")(os.environ["AR"] + "/ed/" + n) if n in ("nvim", "vim", "nano", "myed", "other") else _t(n)
+def op(kind, path):
+    open(os.environ["AR_LOG"], "w").close(); a._rows = [("item", "p", {"path": path, "kind": kind})]; a._list_index = lambda: 0; a.on_list_view_selected(None); time.sleep(0.4)
+log = lambda: open(os.environ["AR_LOG"]).read()
+argv = lambda: open(os.environ["AR"] + "/kitten.argv").read().split("\0")[:-1]
+ed = lambda n: os.environ["AR"] + "/ed/" + n'
+# edpy: arpy with all four editors installed again and $VISUAL/$EDITOR empty (= unset for editor_argv)
+edpy() { touch "$AR/ed/nvim" "$AR/ed/vim" "$AR/ed/nano"; VISUAL='' EDITOR='' arpy "$@"; }
+for k in code:a.py nix:b.nix data:c.json; do
+  assert_eq "cmode artifacts: ${k%%:*} opens in an editor window, not xdg-open" "OK" "$(edpy mine "import os; $EP; op('${k%%:*}', os.environ['AR'] + '/proj/${k##*:}'); g = argv(); print('OK' if g[:5] == ['@', 'launch', '--type=os-window', '--cwd', os.environ['AR'] + '/proj'] and g[-3:] == ['--', ed('nvim'), os.environ['AR'] + '/proj/${k##*:}'] and 'xdg-open' not in log() else (g, log()))" | tail -n 1)"
+done
+for k in doc:plan.md page:index.html image:d.png; do
+  assert_eq "cmode artifacts: ${k%%:*} still goes through xdg-open, not kitten" "OK" "$(edpy mine "import os; $EP; os.path.exists(os.environ['AR'] + '/kitten.argv') and os.remove(os.environ['AR'] + '/kitten.argv'); op('${k%%:*}', os.environ['AR'] + '/proj/' + '${k##*:}'.replace('plan.md', 'docs/plan.md')); print('OK' if 'xdg-open' in log() and 'kitten' not in log() and not os.path.exists(os.environ['AR'] + '/kitten.argv') else log())" | tail -n 1)"
+done
+assert_eq "cmode artifacts: an unknown kind goes through xdg-open" "OK" "$(edpy mine "import os; $EP; op('zzz', os.environ['AR'] + '/proj/a.py'); print('OK' if 'xdg-open' in log() and 'kitten' not in log() else log())" | tail -n 1)"
+assert_eq "cmode artifacts: \$VISUAL beats \$EDITOR beats the fallback list (and keeps its flags)" "OK" "$(edpy mine "import os; $EP
+f = os.environ['AR'] + '/proj/a.py'
+os.environ['EDITOR'] = 'other -x'; r1 = c.editor_argv(f)
+os.environ['VISUAL'] = 'myed --wait'; r2 = c.editor_argv(f)
+del os.environ['VISUAL'], os.environ['EDITOR']; r3 = c.editor_argv(f)
+os.remove(ed('nvim')); r4 = c.editor_argv(f); os.remove(ed('vim')); r5 = c.editor_argv(f)
+print('OK' if (r1, r2, r3, r4, r5) == ([ed('other'), '-x', f], [ed('myed'), '--wait', f], [ed('nvim'), f], [ed('vim'), f], [ed('nano'), f]) else (r1, r2, r3, r4, r5))")"
+assert_eq "cmode artifacts: an unusable \$VISUAL falls through to \$EDITOR" "OK" "$(edpy mine "import os; $EP; os.environ['VISUAL'] = 'nope-ed \"'; os.environ['EDITOR'] = 'nope-ed'; print('OK' if c.editor_argv('/f') == [ed('nvim'), '/f'] else c.editor_argv('/f'))" | tail -n 1)"
+assert_eq "cmode artifacts: spaces, quotes and \$() in the path stay one argv element" "OK" "$(edpy mine "import os; $EP; w = os.environ['AR'] + '/sp ace/it\\'s \"x\" \$(touch pwn) \`id\`.py'; open(w, 'w').close(); op('code', w); print('OK' if argv()[-2:] == [ed('nvim'), w] and not os.path.exists('pwn') and not os.path.exists(os.environ['AR'] + '/pwn') else argv())" | tail -n 1)"
+assert_eq "cmode artifacts: no editor installed falls back to xdg-open" "OK" "$(edpy mine "import os; $EP; [os.remove(ed(n)) for n in ('nvim', 'vim', 'nano')]; op('code', os.environ['AR'] + '/proj/a.py'); print('OK' if 'xdg-open' in log() and 'kitten' not in log() else log())" | tail -n 1)"
+assert_contains "cmode artifacts: a failing kitten says could not open" "head ARTIFACTS could not open a.py" "$(AR_KFAIL=1 edpy mine "import os; $EP; op('code', os.environ['AR'] + '/proj/a.py')")"
+assert_contains "cmode artifacts: editor window says opened" "head ARTIFACTS opened a.py" "$(edpy mine "import os; $EP; op('code', os.environ['AR'] + '/proj/a.py')")"
+assert_contains "cmode artifacts: a deleted code file says it is gone" "head ARTIFACTS file is gone" "$(edpy mine "import os; $EP; op('code', os.environ['AR'] + '/proj/old/gone.py')")"
 : > "$AR/log"
 assert_contains "cmode artifacts: s sends the path to the chat window" "kitten send-text --match id:7 -- $AR/proj/docs/plan.md " "$(arpy mine 'a._rows = [("item", "p", c.artifact_rows("mine")[0])]; a._list_index = lambda: 0; a.action_send_path(); print(open(c.os.environ["AR_LOG"]).read())')"
 assert_contains "cmode artifacts: s on a group header sends nothing" "None" "$(arpy mine 'a._rows = [("head", "doc", [])]; a._list_index = lambda: 0; print(a._item())')"
