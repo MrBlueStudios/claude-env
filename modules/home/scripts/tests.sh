@@ -1054,8 +1054,8 @@ assert_contains "cmode todo: d is wired to show done" 'Binding("d", "toggle_done
 
 # ── cmode claude backlog (TODO tab, key b): claude_todos -> a configured `claude` session ──
 # Interfaces: docs/project-state.yaml `claude_todos[].kind` (project-state convention, also read by
-# state-render.py; cmode only reads it) and the `claude` CLI flags in LAUNCH_PRESETS (--model, --effort,
-# --allowedTools, --permission-mode, --name, then the prompt). The kitten stub records its argv NUL-separated.
+# state-render.py; cmode only reads it) and the `claude` CLI flags at 2.1.329 in LAUNCH_PRESETS (--model,
+# --settings, --strict-mcp-config, --mcp-config, --tools, --allowedTools, --permission-mode, --name, then the prompt). The kitten stub records its argv NUL-separated.
 BL="$CT/Projects"; mkdir -p "$BL/App/.git" "$BL/App/docs" "$BL/App-ws/.jj" "$BL/App-ws/docs" "$BL/wt/docs" "$BL/broken/docs" \
   "$BL/Zen/inner/.git" "$BL/Zen/inner/docs" "$BL/lists/docs" "$BL/node_modules/x/docs" "$CT/bin"
 touch "$BL/App-ws/.jj/repo" "$BL/wt/.git"  # a jj secondary workspace and a git worktree: both are copies of a repo
@@ -1101,10 +1101,14 @@ assert_contains "backlog: rows are a head per project, then its items" "['head',
 assert_contains "backlog: kind shown as a badge, no or unknown kind as ?" "[research] find out X|[?] no kind here|[?] weird" "$(blpy 'print(*[plain(c.backlog_item_lines(it[k], 80)[0]).split("○ ")[1] for k in ("a-res", "a-nokind", "a-bad")], sep="|")')"
 TODAY="$(date +%F)"
 CLOSE="When this is finished and verified, set status: done and closed: $TODAY on claude_todos id %s in docs/project-state.yaml, in the same change. If it is not fully done, leave it open and say what is left."
-assert_eq "backlog: research argv" '["claude", "--model", "sonnet", "--effort", "medium", "--allowedTools", "Read,Grep,Glob,WebSearch,WebFetch,Bash(rg:*),Bash(fd:*)", "--name", "App: a-res"]' "$(blpy 'print(json.dumps(c.launch_argv(it["a-res"], d)[:-1]))')"
-assert_eq "backlog: plan argv" '["claude", "--model", "opus", "--effort", "high", "--permission-mode", "plan", "--name", "App: a-plan"]' "$(blpy 'print(json.dumps(c.launch_argv(it["a-plan"], d)[:-1]))')"
-assert_eq "backlog: build argv" '["claude", "--model", "sonnet", "--effort", "medium", "--permission-mode", "auto", "--name", "App: a-build"]' "$(blpy 'print(json.dumps(c.launch_argv(it["a-build"], d)[:-1]))')"
-assert_eq "backlog: review argv" '["claude", "--model", "opus", "--effort", "high", "--allowedTools", "Read,Grep,Glob,Bash(jj diff:*),Bash(jj log:*),Bash(git diff:*),Bash(git log:*)", "--name", "App: a-rev"]' "$(blpy 'print(json.dumps(c.launch_argv(it["a-rev"], d)[:-1]))')"
+assert_eq "backlog: research argv" '["claude", "--model", "sonnet", "--settings", "{\"effortLevel\":\"medium\"}", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}", "--tools", "Read,Grep,Glob,WebSearch,WebFetch,Bash", "--allowedTools", "Read,Grep,Glob,WebSearch,WebFetch,Bash(rg:*),Bash(fd:*)", "--name", "App: a-res"]' "$(blpy 'print(json.dumps(c.launch_argv(it["a-res"], d)[:-1]))')"
+assert_eq "backlog: plan argv" '["claude", "--model", "opus", "--settings", "{\"effortLevel\":\"high\"}", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}", "--permission-mode", "plan", "--name", "App: a-plan"]' "$(blpy 'print(json.dumps(c.launch_argv(it["a-plan"], d)[:-1]))')"
+assert_eq "backlog: build argv" '["claude", "--model", "sonnet", "--settings", "{\"effortLevel\":\"medium\"}", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}", "--permission-mode", "auto", "--name", "App: a-build"]' "$(blpy 'print(json.dumps(c.launch_argv(it["a-build"], d)[:-1]))')"
+assert_eq "backlog: review argv" '["claude", "--model", "opus", "--settings", "{\"effortLevel\":\"high\"}", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}", "--tools", "Read,Grep,Glob,Bash", "--allowedTools", "Read,Grep,Glob,Bash(jj diff:*),Bash(jj log:*),Bash(git diff:*),Bash(git log:*)", "--name", "App: a-rev"]' "$(blpy 'print(json.dumps(c.launch_argv(it["a-rev"], d)[:-1]))')"
+assert_contains "backlog: no preset has an mcp key, so every kind starts with the empty MCP config" "['research', 'plan', 'build', 'review'] True" "$(blpy 'print(list(c.LAUNCH_PRESETS), all("mcp" not in p and c.launch_argv(it["a-" + k], d)[c.launch_argv(it["a-" + k], d).index("--mcp-config") + 1] == "{\"mcpServers\":{}}" for k, p in zip(("res", "plan", "build", "rev"), c.LAUNCH_PRESETS.values())))')"
+assert_contains "backlog: a preset with mcp keeps exactly those servers, strictly" "True True" "$(blpy 'c.LAUNCH_PRESETS["build"]["mcp"] = {"x": {"command": "y"}}; a = c.launch_argv(it["a-build"], d); print("--strict-mcp-config" in a, json.loads(a[a.index("--mcp-config") + 1]) == {"mcpServers": {"x": {"command": "y"}}})')"
+assert_contains "backlog: only research and review restrict the built-in tools, plan and build keep them all" "research,review" "$(blpy 'print(*[k for k, i in (("research", "a-res"), ("plan", "a-plan"), ("build", "a-build"), ("review", "a-rev")) if "--tools" in c.launch_argv(it[i], d)], sep=",")')"
+assert_lacks    "backlog: effort goes in as a setting, never as --effort (the flag costs about 4.5k start tokens)" "--effort" "$(blpy 'print([x for k in ("a-res", "a-plan", "a-build", "a-rev") for x in c.launch_argv(it[k], d)[:-1]])')"
 assert_eq "backlog: prompt carries task, done when, paths, note and the closing instruction" "Build this. The tests must be green before it counts as done. Task: build it
 Done when: tests pass
 Relevant paths: src/a.py, src/b.py
@@ -1113,7 +1117,7 @@ $(printf "$CLOSE" a-build)" "$(blpy 'print(c.launch_argv(it["a-build"], d)[-1])'
 assert_eq "backlog: absent done_when, paths and note leave no empty lines" "Research this and give a written finding with sources (URLs or file paths). Do not edit code. Task: find out X
 $(printf "$CLOSE" a-res)" "$(blpy 'print(c.launch_argv(it["a-res"], d)[-1])')"
 assert_contains "backlog: review prompt starts with /review" "/review review it" "$(blpy 'print(c.launch_argv(it["a-rev"], d)[-1].splitlines()[0])')"
-assert_contains "backlog: quotes, \$(), backticks and newlines stay inside one argv element" "10 True False" "$(blpy 'a = c.launch_argv(it["a-evil"], d); print(len(a), "say \"hi\" it'"'"'s $(touch /tmp/pwn) `id`\nline two; echo done" in a[-1], any("touch" in x for x in a[:-1]))')"
+assert_contains "backlog: quotes, \$(), backticks and newlines stay inside one argv element" "13 True False" "$(blpy 'a = c.launch_argv(it["a-evil"], d); print(len(a), "say \"hi\" it'"'"'s $(touch /tmp/pwn) `id`\nline two; echo done" in a[-1], any("touch" in x for x in a[:-1]))')"
 assert_contains "backlog: a todo with no kind has no argv" "None" "$(blpy 'print(c.launch_argv(it["a-nokind"], d))')"
 assert_contains "backlog: an unknown kind has no argv" "None" "$(blpy 'print(c.launch_argv(it["a-bad"], d))')"
 rm -f "$CT/kitten.log"

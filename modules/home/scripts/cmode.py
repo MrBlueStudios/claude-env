@@ -908,13 +908,20 @@ CLOSING = (
     "id {id} in docs/project-state.yaml, in the same change. If it is not fully done, leave it "
     "open and say what is left."
 )
-# Interface: the `claude` CLI flags (--model, --effort, --allowedTools, --permission-mode, --name).
-# `tools` is one comma-joined argument: --allowedTools is variadic and would swallow the prompt.
+# Interface: the `claude` CLI flags at 2.1.329, owner Anthropic (--model, --settings, --strict-mcp-config,
+# --mcp-config, --tools, --allowedTools, --permission-mode, --name). Every flag value is one argv element
+# and a variadic flag (--tools, --allowedTools, --mcp-config) is always followed by another flag, so none
+# can swallow the prompt. `tools` is the permission allow-list (--allowedTools); `builtin` is the set of
+# built-in tools loaded at all (--tools), which also keeps their schemas out of the start context.
+# `mcp` ({name: server config}) opts MCP servers back in; no preset has one, so a session starts with no
+# MCP servers or claude.ai connectors (about 14k tokens). Effort goes in as --settings effortLevel, not
+# --effort: the flag adds about 4.5k start tokens, the setting sets the same level (CLAUDE_EFFORT).
 # `lead` opens the prompt, so it never starts with a dash and review can start with `/review`.
 LAUNCH_PRESETS = {
     "research": {
         "model": "sonnet",
         "effort": "medium",
+        "builtin": "Read,Grep,Glob,WebSearch,WebFetch,Bash",
         "tools": "Read,Grep,Glob,WebSearch,WebFetch,Bash(rg:*),Bash(fd:*)",
         "lead": "Research this and give a written finding with sources (URLs or file paths). "
         "Do not edit code. Task: ",
@@ -934,6 +941,7 @@ LAUNCH_PRESETS = {
     "review": {
         "model": "opus",
         "effort": "high",
+        "builtin": "Read,Grep,Glob,Bash",
         "tools": "Read,Grep,Glob,Bash(jj diff:*),Bash(jj log:*),Bash(git diff:*),Bash(git log:*)",
         "lead": "/review ",
     },
@@ -958,7 +966,12 @@ def launch_argv(todo, project_dir):
         if val:
             prompt.append(f"{label}: {str(val).strip()}")
     prompt.append(CLOSING.format(today=time.strftime("%Y-%m-%d"), id=todo["id"]))
-    argv = ["claude", "--model", preset["model"], "--effort", preset["effort"]]
+    settings = json.dumps({"effortLevel": preset["effort"]}, separators=(",", ":"))
+    mcp = json.dumps({"mcpServers": preset.get("mcp", {})}, separators=(",", ":"))
+    argv = ["claude", "--model", preset["model"], "--settings", settings]
+    argv += ["--strict-mcp-config", "--mcp-config", mcp]
+    if "builtin" in preset:
+        argv += ["--tools", preset["builtin"]]
     if "tools" in preset:
         argv += ["--allowedTools", preset["tools"]]
     if "mode" in preset:

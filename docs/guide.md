@@ -223,7 +223,9 @@ useful in another terminal, which is why they are opt-in.
 In the dashboard's TODO tab, `b` switches to **CLAUDE BACKLOG**: the open `claude_todos` of every
 project under `~/Projects`, with their `kind` as a badge. `enter` (or `l`) on a row opens a new
 Kitty tab in that project running a Claude session set up for the kind (`research`, `plan`,
-`build` or `review`: model, effort, tools and an opening prompt), and `b` again goes back. A task
+`build` or `review`: model, effort, tools and an opening prompt), and `b` again goes back. The
+session starts with no MCP servers or claude.ai connectors (about 14k tokens less), and research and
+review load only the built-in tools they use. A task
 without a `kind` in `docs/project-state.yaml` launches nothing and says so. The pane spends no tokens, but the launched session starts
 working on its prompt at once, and is told to mark the todo done itself.
 
