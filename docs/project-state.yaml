@@ -1435,6 +1435,21 @@ claude_todos:
       From the shared reel in #57 (inbox run of 2026-11-27). The length comes from the transcript's
       cache_creation buckets, 1 h or 5 min. Reaches the laptop through mt-statusline-switch.
 
+  - id: ct-my-todo-kind
+    text: >-
+      Teach the my-todo skill (claude-lab skills/my-todo/SKILL.md) the claude_todos `kind` field, so
+      new Claude tasks get a kind and the dash's Claude backlog can launch them
+    kind: build
+    status: open
+    done_when: >-
+      the skill's instructions say to set kind to research, plan, build or review on every new
+      claude_todos entry, with one line on how to choose, and the repo's own tests still pass
+    paths:
+      - /home/leon-new/Projects/Claude_testing/skills/my-todo/SKILL.md
+    note: >-
+      Added 2026-12-10. That file has uncommitted edits from another session, so read its diff
+      before changing it.
+
 my_todos:
   - id: mt-mcp-philosophy
     text: >-
