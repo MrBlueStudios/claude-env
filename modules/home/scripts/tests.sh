@@ -885,6 +885,8 @@ assert_contains "cmode attention flag: task dir changed after it -> cleared" "No
 [[ ! -e "$CTRUN/cmode-attention-att" ]] && ok || bad "cmode attention flag: file deleted by the task-dir rule" "gone" "present"
 printf 'q\n' > "$CTRUN/cmode-attention-att"
 assert_contains "cmode attention flag: newer than the task dir -> kept" "True" "$(ctpy att 'print(c.attention_flag() is not None)')"
+assert_contains "cmode attention banner: shows what is waiting" "▲ q" "$(ctpy att 'print(c.attention_banner(c.attention_flag()))')"
+assert_eq "cmode attention banner: empty without a flag" "" "$(ctpy x 'print(c.attention_banner(None), end="")')"
 ctpy att 'c.clear_attention_flag()'
 [[ ! -e "$CTRUN/cmode-attention-att" ]] && ok || bad "cmode attention flag: r clears it" "gone" "present"
 assert_contains "cmode attention flag: r is wired to the clear" "clear_attention_flag()
@@ -1369,6 +1371,7 @@ assert_contains "brain-graph: missing vault says brain-sync" "brain-sync" "$out"
 # The page itself: its rules are checked as text, because nothing here may run a real browser.
 HUD="$(cat "$HERE/hud/brain-hud.html")"
 assert_rc       "hud page: no http(s) URL anywhere" 0 "$(grep -cE 'https?://' "$HERE/hud/brain-hud.html")"
+assert_contains "hud page: refits the zoom after a resize (Firefox sizes the stage late)" "Graph.zoomToFit(0, 50), 150" "$HUD"
 assert_rc       "hud page: no fetch/XHR (file:// blocks them)" 0 "$(grep -cE 'fetch\(|XMLHttpRequest' "$HERE/hud/brain-hud.html")"
 assert_contains "hud page: CSP forbids connections" "connect-src 'none'" "$HUD"
 assert_contains "hud page: data by <script src>" '<script src="graph-data.js">' "$HUD"

@@ -373,7 +373,7 @@ mode_dash() {
   state_write dash $ids
   place_window "$ws" "$DASH_CLASS"
   finish
-  echo "mode: dash — tasks, todo, brain, status, artifacts as tabs in their own window. dock = strip beside the chat."
+  echo "mode: dash — tasks, todo, brain, status, artifacts, sites as tabs in their own window. dock = strip beside the chat."
 }
 
 # The Brain HUD: regenerate the graph data, open the page in its own Firefox window, put it on the

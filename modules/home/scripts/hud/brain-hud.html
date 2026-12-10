@@ -372,7 +372,13 @@ addEventListener('keydown', (e) => {
   if (e.key === 'c') toggleMode();
 });
 ['pointermove', 'pointerdown', 'wheel'].forEach((t) => $('stage').addEventListener(t, () => { if (t !== 'pointermove') touched = true; wake(1200); }, { passive: true }));
-new ResizeObserver(() => { const r = $('stage').getBoundingClientRect(); Graph.width(r.width).height(r.height); wake(800); }).observe($('stage'));
+let fitTimer;
+new ResizeObserver(() => {
+  const r = $('stage').getBoundingClientRect(); Graph.width(r.width).height(r.height);
+  // Firefox reports the first size before layout settles; without a refit the zoom stays at the wrong scale.
+  if (!touched && r.width > 0 && r.height > 0) { clearTimeout(fitTimer); fitTimer = setTimeout(() => Graph.zoomToFit(0, 50), 150); }
+  wake(800);
+}).observe($('stage'));
 
 // --- data refresh: re-read graph-data.js by script tag (fetch is blocked on file://) -------------
 function refresh() {

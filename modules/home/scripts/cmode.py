@@ -401,6 +401,13 @@ def attention_flag():
     return flag, mtime, message
 
 
+def attention_banner(flag) -> str:
+    """One line for the top of the tasks pane saying what is waiting ("" when nothing is)."""
+    if not flag:
+        return ""
+    return f"[b {WARN}]▲ {esc(flag[2] or 'waiting for you')}[/]"
+
+
 def clear_attention_flag():
     f = attention_flag()
     if f:
@@ -483,10 +490,12 @@ class TasksApp(PaneApp):
         self._keep = self._list_index()
         total = len(self._tasks)
         done = sum(1 for t in self._tasks if t.get("status") == "completed")
+        banner = attention_banner(attention_flag())
+        lead = [Static(banner), Static("")] if banner else []
         if not total:
-            return [Static(no_tasks_msg(), classes="empty")], (
+            return lead + [Static(no_tasks_msg(), classes="empty")], (
                 "CLAUDE · TASKS",
-                "idle",
+                "waiting" if banner else "idle",
             )
 
         active = next(
@@ -502,7 +511,7 @@ class TasksApp(PaneApp):
             body = "\n  ".join(esc(ln) for ln in lines)
             items.append(ListItem(Label(f"{glyph} [{colour}]{body}[/]")))
         now_lines = "\n  ".join(esc(ln) for ln in wrap_hang(now, self.cols()))
-        widgets = [
+        widgets = lead + [
             Static(f"{bar(done, total)}  [{DIM}]{done}/{total}[/]"),
             Static(""),
             Static(f"[{CYAN}]▸[/] {now_lines}"),
