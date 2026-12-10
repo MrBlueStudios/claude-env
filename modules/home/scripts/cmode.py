@@ -48,6 +48,9 @@ OBSIDIAN_CONF = (
 
 # The kitty window running the session these panes belong to, handed over by claude-mode.
 CLAUDE_WIN = os.environ.get("CMODE_CLAUDE_WIN", "")
+# The note picked in BRAIN, read by TODO's guide: one file per Claude window, so two windows
+# do not overwrite each other's pick.
+SELECTION = STATE_DIR / f"cmode-selection-{CLAUDE_WIN}"
 
 
 def send_to_claude(text: str) -> bool:
@@ -478,7 +481,7 @@ class BrainApp(PaneApp):
         """
         data = getattr(event.node, "data", None)
         if isinstance(data, Path):
-            (STATE_DIR / "cmode-selection").write_text(str(data))
+            SELECTION.write_text(str(data))
             self.set_head("PROJECT · BRAIN", f"→ {data.stem[:28]}")
 
     def action_open_note(self) -> None:
@@ -600,7 +603,7 @@ class TodoApp(PaneApp):
         await super().on_mount()
 
     def signature(self):
-        sel = STATE_DIR / "cmode-selection"
+        sel = SELECTION
         return (
             self._view,
             TODO_FILE.stat().st_mtime if TODO_FILE.is_file() else 0,
@@ -615,7 +618,7 @@ class TodoApp(PaneApp):
         return self._build_guide() if self._view == "guide" else self._build_list()
 
     def _build_guide(self):
-        sel = STATE_DIR / "cmode-selection"
+        sel = SELECTION
         path = None
         if sel.is_file():
             candidate = Path(sel.read_text(errors="replace").strip())
@@ -694,6 +697,15 @@ def real_limits():
     except (OSError, json.JSONDecodeError):
         return None
     return data if isinstance(data.get("rate_limits"), dict) else None
+
+
+NO_SESSION_DATA = "no data for this session"
+
+
+def limits_are_mine(lim) -> bool:
+    """limits.json is one global file, written by whichever session's status line ran last."""
+    sid = os.environ.get("CMODE_SESSION_ID", "")
+    return bool(sid) and lim.get("session_id") == sid
 
 
 def until(epoch) -> str:
@@ -934,31 +946,38 @@ class StatusApp(PaneApp):
             )
 
         # --- context: used and, as he asked, what is left ---------------------
+        # Per-session figures (context, tokens, value) show only when limits.json came from this
+        # session; the rate limits above are account-wide and stay.
+        mine = limits_are_mine(lim)
         widgets.append(Static(""))
         head("CONTEXT")
         pct = cw.get("used_percentage")
         size = cw.get("context_window_size")
         used = cw.get("total_input_tokens")
-        if pct is not None:
+        if not mine:
+            row("", f"[{DIM}]{NO_SESSION_DATA}[/]")
+        elif pct is not None:
             row("window", meter(pct, 100))
-        if size and used is not None:
+        if mine and size and used is not None:
             row(
                 "",
                 f"{toks(used)} used [{DIM}]·[/] {toks(size - used)} left [{DIM}]of {toks(size)}[/]",
             )
-        elif size:
+        elif mine and size:
             row("", f"[{DIM}]of {toks(size)}[/]")
 
         # --- this session, and today across sessions --------------------------
         widgets.append(Static(""))
         head("SESSION")
-        sess_tok = lim.get("session_tokens")
+        sess_tok = lim.get("session_tokens") if mine else None
         if sess_tok:
             row("tokens", f"{toks(sess_tok)}")
         rate = usd_to_eur()
-        sess_cost = lim.get("cost_usd")
+        sess_cost = lim.get("cost_usd") if mine else None
         if sess_cost is not None:
             row("value", f"€{sess_cost * rate:.2f}")
+        if not mine:
+            row("", f"[{DIM}]{NO_SESSION_DATA}[/]")
         cost_usd, day_tok, sessions = spend_today()
         row(
             "today",
@@ -985,6 +1004,23 @@ class StatusApp(PaneApp):
 COUNCIL_STATE = STATE_DIR / "cmode-council.json"
 
 
+def council_state():
+    """(state, why-not): the council file counts only if /council wrote this session's id into it.
+
+    The file is global in STATE_DIR, so an old one from another session would look live.
+    """
+    if not COUNCIL_STATE.is_file():
+        return None, "no council in session — run /council"
+    try:
+        data = json.loads(COUNCIL_STATE.read_text(errors="replace"))
+    except (OSError, json.JSONDecodeError):
+        return None, "council state is unreadable"
+    sid = os.environ.get("CMODE_SESSION_ID", "")
+    if not sid or not isinstance(data, dict) or data.get("session_id") != sid:
+        return None, "no council in this session"
+    return data, ""
+
+
 class CouncilApp(PaneApp):
     """The agent roster: who is on the council, and where each one stands."""
 
@@ -995,16 +1031,9 @@ class CouncilApp(PaneApp):
         return COUNCIL_STATE.stat().st_mtime if COUNCIL_STATE.is_file() else 0
 
     def build(self):
-        if not COUNCIL_STATE.is_file():
-            msg = "no council in session — run /council"
-            return [Static(msg, classes="empty")], ("COUNCIL", "not sitting")
-        try:
-            data = json.loads(COUNCIL_STATE.read_text(errors="replace"))
-        except (OSError, json.JSONDecodeError):
-            return [Static("council state is unreadable", classes="empty")], (
-                "COUNCIL",
-                "error",
-            )
+        data, why = council_state()
+        if data is None:
+            return [Static(why, classes="empty")], ("COUNCIL", "not sitting")
 
         agents = data.get("agents", []) or []
         widgets = [
@@ -1062,6 +1091,9 @@ def studio_pid():
 
     Every msedgewebview2.exe carries `--webview-exe-name=RobloxStudioBeta.exe`, so a plain name
     match counts four or five Studios and reports one as running after the real one has gone.
+
+    shortcut: machine-wide. Studio runs under Wine, so its cwd and argv say nothing about which
+    project it has open; upgrade by reading the place path from its window title or logs.
     """
     for pid, cmd in procs():
         if "RobloxStudioBeta.exe" in cmd and "webview" not in cmd.lower():
@@ -1069,19 +1101,49 @@ def studio_pid():
     return None
 
 
-def rojo_serve():
-    """(pid, cwd) of a running `rojo serve`, else (None, "")."""
+def rojo_serve_dir(cmd: str, cwd: str):
+    """The project directory a `rojo serve` command line serves, or None if it is not one.
+
+    `rojo serve [PROJECT]`: PROJECT is a file or directory relative to the process cwd, and no
+    argument means the cwd. shortcut: the cmdline is split on spaces, so a project path with
+    spaces in it never matches; upgrade by splitting /proc/<pid>/cmdline on NULs in procs().
+    """
+    parts = cmd.split()
+    if (
+        len(parts) < 2
+        or parts[0].rsplit("/", 1)[-1] != "rojo"
+        or parts[1] != "serve"
+        or not cwd
+    ):
+        return None
+    arg, skip = "", False
+    for tok in parts[2:]:
+        if skip:
+            skip = False
+        elif tok in ("--port", "--address"):
+            skip = True
+        elif not tok.startswith("-"):
+            arg = tok
+            break
+    target = Path(cwd, arg)
+    return (target.parent if target.suffix == ".json" else target).resolve()
+
+
+def rojo_serve(proj):
+    """(pid, cwd) of a running `rojo serve` for the Rojo project file `proj`, else (None, "").
+
+    Rojo counts as this project's only if it serves proj's directory; one serving another project
+    is not ours, and with no project at all there is nothing for it to belong to.
+    """
+    if proj is None:
+        return None, ""
     for pid, cmd in procs():
-        parts = cmd.split()
-        if (
-            len(parts) >= 2
-            and parts[0].rsplit("/", 1)[-1] == "rojo"
-            and parts[1] == "serve"
-        ):
-            try:
-                return pid, os.readlink(f"/proc/{pid}/cwd")
-            except OSError:
-                return pid, ""
+        try:
+            cwd = os.readlink(f"/proc/{pid}/cwd")
+        except OSError:
+            continue
+        if rojo_serve_dir(cmd, cwd) == proj.parent.resolve():
+            return pid, cwd
     return None, ""
 
 
@@ -1156,12 +1218,13 @@ class RobloxApp(PaneApp):
                         src.append((str(f), f.stat().st_mtime))
                     except OSError:
                         continue
-        return (studio_pid(), studio_mcp_enabled(), rojo_serve()[0], tuple(src))
+        return (studio_pid(), studio_mcp_enabled(), rojo_serve(proj)[0], tuple(src))
 
     def build(self):
         sp = studio_pid()
         mcp = studio_mcp_enabled()
-        rpid, rcwd = rojo_serve()
+        proj = rojo_project(Path.cwd())
+        rpid, rcwd = rojo_serve(proj)
 
         def row(state, label, detail):
             glyph = {
@@ -1193,7 +1256,6 @@ class RobloxApp(PaneApp):
             ),
         ]
 
-        proj = rojo_project(Path.cwd())
         if proj is None:
             widgets.append(
                 row(False, "project", f"no Rojo project at or above {Path.cwd()}")
@@ -1302,7 +1364,8 @@ class RobloxApp(PaneApp):
         A rojo Léon started himself in another terminal is left alone: a pane keybinding should
         never kill a process it does not own.
         """
-        rpid, _ = rojo_serve()
+        proj = rojo_project(Path.cwd())
+        rpid, _ = rojo_serve(proj)
         if rpid is not None:
             mine = ROJO_PID.read_text().strip() if ROJO_PID.is_file() else ""
             if mine != str(rpid):
@@ -1319,7 +1382,6 @@ class RobloxApp(PaneApp):
             self.set_head(self.TITLE_TEXT, f"stopped rojo {rpid}")
             return
 
-        proj = rojo_project(Path.cwd())
         if proj is None:
             self.set_head(self.TITLE_TEXT, "no Rojo project here")
             return

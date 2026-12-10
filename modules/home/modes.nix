@@ -248,8 +248,9 @@ lib.mkIf config.claude-env.modes.enable {
        and a genuinely different angle so they are not three copies of you — for example one who
        builds the obvious thing, one whose job is to find what breaks it, and one who has to make
        it fit what already exists. Write the roster to the state file with the Write tool:
-       `{"goal": "...", "round": 1, "agents": [{"name": "...", "status": "working", "stance": ""}]}`
-       so the COUNCIL pane shows it.
+       `{"session_id": "...", "goal": "...", "round": 1, "agents": [{"name": "...", "status": "working", "stance": ""}]}`
+       so the COUNCIL pane shows it. `session_id` is the output of `echo $CLAUDE_CODE_SESSION_ID`;
+       without it the pane ignores the file. Keep it in every later write.
     4. **Round.** Dispatch all agents in ONE message so they run concurrently. Each returns: what
        it did, what it recommends, its biggest doubt, and where it needs another agent.
     5. **Regroup** after every round — this is the part that earns the cost:

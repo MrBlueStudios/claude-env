@@ -691,7 +691,10 @@ assert_contains "brain-sync: stale note reported" "stale notes moved to .trash/:
 CT="$TMP/ct"; mkdir -p "$CT/.claude/tasks/mine" "$CT/.claude/tasks/newer"
 printf '{"id":"1","subject":"mine task","status":"pending"}' > "$CT/.claude/tasks/mine/1.json"
 printf '{"id":"1","subject":"newer task","status":"pending"}' > "$CT/.claude/tasks/newer/1.json"
-ct() { HOME="$CT" CMODE_SESSION_ID="$1" python3 -I - "$HERE" <<'PY' 2>&1
+# ctpy SESSION_ID 'python': import cmode with textual stubbed, as session SESSION_ID, run the snippet.
+# XDG_RUNTIME_DIR holds the global state files (council, selection) the panes must scope.
+CTRUN="$CT/run"; mkdir -p "$CTRUN"
+ctpy() { PYTHONDONTWRITEBYTECODE=1 HOME="$CT" XDG_RUNTIME_DIR="$CTRUN" CMODE_SESSION_ID="$1" CMODE_CLAUDE_WIN="${CT_WIN:-7}" python3 -I - "$HERE" "$2" <<'PY' 2>&1
 import sys, types, importlib.util
 class _M(types.ModuleType):
     def __getattr__(self, n): return type(n, (), {"__init__": lambda s, *a, **k: None})
@@ -699,14 +702,53 @@ for m in ("textual", "textual.app", "textual.binding", "textual.containers", "te
     sys.modules[m] = _M(m)
 sp = importlib.util.spec_from_file_location("cmode", sys.argv[1] + "/cmode.py")
 c = importlib.util.module_from_spec(sp); sp.loader.exec_module(c)
-print([t["subject"] for t in c.load_tasks()], c.no_tasks_msg())
+exec(sys.argv[2])
 PY
 }
+ct() { ctpy "$1" 'print([t["subject"] for t in c.load_tasks()], c.no_tasks_msg())'; }
 assert_contains "cmode tasks: session folder shown" "['mine task']" "$(ct mine)"
 assert_lacks    "cmode tasks: newer other folder ignored" "newer task" "$(ct mine)"
 assert_contains "cmode tasks: missing folder says so" "[] no tasks in this session" "$(ct nope)"
 assert_contains "cmode tasks: no id says so" "[] no session id, run /rapid or claude-mode again" "$(ct '')"
 assert_contains "claude-mode: pane passes the session id" 'CMODE_SESSION_ID=${CLAUDE_CODE_SESSION_ID:-}' "$(cat "$HERE/claude-mode.sh")"
+
+
+# status pane: limits.json is global (owned by claude-statusline.py save_limits, carries session_id),
+# so per-session rows show only when the id matches; rate limits are account-wide and stay.
+assert_contains "cmode status: own limits shown" "True" "$(ctpy mine 'print(c.limits_are_mine({"session_id": "mine"}))')"
+assert_contains "cmode status: other session's limits hidden" "False" "$(ctpy mine 'print(c.limits_are_mine({"session_id": "other"}))')"
+assert_contains "cmode status: limits without session id hidden" "False" "$(ctpy mine 'print(c.limits_are_mine({}))')"
+assert_contains "cmode status: no own id hides limits" "False" "$(ctpy '' 'print(c.limits_are_mine({"session_id": ""}))')"
+assert_contains "claude-statusline: limits.json still carries session_id" '"session_id": sid' "$(cat "$HERE/claude-statusline.py")"
+
+# council pane: cmode-council.json (written by the /council skill in modes.nix) counts only with this
+# session's id in it.
+printf '{"session_id":"mine","goal":"g","agents":[]}' > "$CTRUN/cmode-council.json"
+assert_contains "cmode council: own session shown" "mine" "$(ctpy mine 'print(c.council_state()[0]["session_id"])')"
+assert_contains "cmode council: other session hidden" "None no council in this session" "$(ctpy other 'print(*c.council_state())')"
+printf '{"goal":"g","agents":[]}' > "$CTRUN/cmode-council.json"
+assert_contains "cmode council: file without session id hidden" "None no council in this session" "$(ctpy mine 'print(*c.council_state())')"
+assert_contains "cmode council: no own id hides it" "None no council in this session" "$(ctpy '' 'print(*c.council_state())')"
+rm "$CTRUN/cmode-council.json"
+assert_contains "cmode council: no file says so" "None no council in session" "$(ctpy mine 'print(*c.council_state())')"
+assert_contains "council skill writes the session id" '"session_id": "..."' "$(cat "$HERE/../modes.nix")"
+
+# roblox pane: a rojo serve is this project's only if it serves the project dir found from the cwd.
+mkdir -p "$CT/game" "$CT/other"; printf '{"name":"g"}' > "$CT/game/default.project.json"
+RB='c.procs = lambda: [(11, "/bin/rojo serve"), (12, "/bin/rojo serve other/default.project.json"), (13, "/bin/rojo serve --port 1 game"), (14, "vim rojo serve")]
+cwds = {11: "'$CT'/other", 12: "'$CT'", 13: "'$CT'"}
+c.os.readlink = lambda p: cwds[int(p.split("/")[2])]
+print(c.rojo_serve(c.Path("'$CT'/game/default.project.json")), c.rojo_serve(c.Path("'$CT'/other/default.project.json")), c.rojo_serve(None))'
+assert_contains "cmode roblox: rojo counted only for its own project" "(13, '$CT') (11, '$CT/other') (None, '')" "$(ctpy mine "$RB")"
+
+# todo guide: BRAIN writes and TODO reads cmode-selection-<CMODE_CLAUDE_WIN>, one file per window.
+assert_contains "cmode todo: selection file is per window" "cmode-selection-7 cmode-selection-9" "$(ctpy mine 'print(c.SELECTION.name, end=" ")'; CT_WIN=9 ctpy mine 'print(c.SELECTION.name)')"
+# The panes must actually call those helpers (the textual classes cannot run headless here).
+CM="$(cat "$HERE/cmode.py")"
+assert_contains "cmode status pane gates on limits_are_mine" "mine = limits_are_mine(lim)" "$CM"
+assert_contains "cmode council pane reads council_state" "data, why = council_state()" "$CM"
+assert_contains "cmode roblox pane scopes rojo to the project" "rojo_serve(proj)" "$CM"
+assert_lacks    "cmode: no global cmode-selection file left" '"cmode-selection"' "$CM"
 
 printf 'claude helper script tests: %d passed, %d failed\n' "$pass" "$fail"
 [[ "$fail" -eq 0 ]]
