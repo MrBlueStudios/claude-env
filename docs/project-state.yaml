@@ -1440,7 +1440,8 @@ claude_todos:
       Teach the my-todo skill (claude-lab skills/my-todo/SKILL.md) the claude_todos `kind` field, so
       new Claude tasks get a kind and the dash's Claude backlog can launch them
     kind: build
-    status: open
+    status: done
+    closed: 2026-12-14
     done_when: >-
       the skill's instructions say to set kind to research, plan, build or review on every new
       claude_todos entry, with one line on how to choose, and the repo's own tests still pass
