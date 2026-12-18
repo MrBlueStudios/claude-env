@@ -88,7 +88,13 @@ ladder and take the **first** rung that holds:
 4. **A small script** under `modules/home/scripts/`, with its test in `tests.sh`, only when 1–3
    cannot hold it.
 
-The cheapest fix wins: a sentence beats a recipe, a recipe beats a script. New MCP servers,
+For an `error:` key (a mistake, not a slow habit) a sentence is the weakest fix: agents over- or
+under-apply prose and nothing enforces it. Before rung 2, ask whether a check can catch it: an
+assertion in `tests.sh`, or a check a skill already runs, with a message that names the right way.
+If one can, that is the fix, on rung 4's terms. A new guard rule is a blocking hook, so it goes to
+Léon as a question.
+
+Otherwise the cheapest fix wins: a sentence beats a recipe, a recipe beats a script. New MCP servers,
 plugins, dependencies and blocking hooks are off the ladder. Anything there goes to Léon as a
 question, not a proposal.
 
