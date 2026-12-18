@@ -1020,6 +1020,8 @@ MD
 TD='plain=lambda t: re.sub(r"\[[^\[\]]*\]", "", t.replace("\\[", "\x00")).replace("\x00", "[")'
 tdpy() { ctpy mine "import re; $TD; $1"; }
 assert_contains "cmode todo: grouped by project, headings kept" "['inbox', 'alpha', 'beta']" "$(tdpy 'print([g["project"] for g in c.read_todo_groups()])')"
+assert_contains "cmode todo: CMODE_PROJECTS keeps only the matching project blocks" "['beta']" "$(CMODE_PROJECTS=BET tdpy 'print([g["project"] for g in c.read_todo_groups()])')"
+assert_contains "cmode todo: CMODE_PROJECTS keeps whole-file line numbers" "True" "$(CMODE_PROJECTS=beta tdpy 'print(c.read_todo_groups()[0]["items"][0]["line"] > 10)')"
 assert_contains "cmode todo: counts (open, paused, done) per project" "(2, 1, 1) (0, 0, 1)" "$(tdpy 'g = c.read_todo_groups(); print(c.todo_counts(g[1]["items"]), c.todo_counts(g[2]["items"]))')"
 assert_contains "cmode todo: guide links parsed off the item text" "[['alpha-done'], ['alpha-paused'], ['alpha-first'], []]" "$(tdpy 'print([i["guides"] for i in c.read_todo_groups()[1]["items"]])')"
 assert_lacks    "cmode todo: guide link is not part of the text" "[[" "$(tdpy 'print([i["text"] for i in c.read_todo_groups()[1]["items"]])')"

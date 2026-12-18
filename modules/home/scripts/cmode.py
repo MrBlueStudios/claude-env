@@ -799,10 +799,18 @@ def parse_todos(text: str) -> list:
 
 
 def read_todo_groups() -> list:
+    """CMODE_PROJECTS (comma list) keeps only matching `## project` blocks: the per-group dashboards.
+
+    Line numbers stay those of the whole file, so toggling a box still writes the right line.
+    """
     try:
-        return parse_todos(TODO_FILE.read_text(errors="replace"))
+        groups = parse_todos(TODO_FILE.read_text(errors="replace"))
     except OSError:
         return []
+    want = [w.strip().lower() for w in os.environ.get("CMODE_PROJECTS", "").split(",") if w.strip()]
+    if not want:
+        return groups
+    return [g for g in groups if any(w in g["project"].lower() for w in want)]
 
 
 def todo_view():
