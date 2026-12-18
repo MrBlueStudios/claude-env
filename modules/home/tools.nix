@@ -230,6 +230,48 @@ in
     ttsPython
   ];
 
+  # /observe once a day without a session left open: a session /loop dies with the session and
+  # expires after 7 days. Persistent catches up a run missed while the laptop was off. The
+  # allow-list is the skill's whole reach: read the digest and repos, write only its proposals.
+  systemd.user.services.claude-observe = {
+    Unit.Description = "Daily /observe run (ct-observe-loop)";
+    Service = {
+      Type = "oneshot";
+      WorkingDirectory = "%h/Projects/claude-env";
+      Environment = "PATH=${config.home.profileDirectory}/bin:/run/current-system/sw/bin";
+      ExecStart = lib.escapeShellArgs [
+        "${config.home.profileDirectory}/bin/claude"
+        "-p"
+        "/observe"
+        "--model"
+        "sonnet"
+        "--effort"
+        "medium"
+        "--allowedTools"
+        "Bash(claude-observe)"
+        "Bash(claude-observe:*)"
+        "Bash(jj file show:*)"
+        "Bash(just --list)"
+        "Read"
+        "Glob"
+        "Grep"
+        "Edit(~/.local/state/claude-observe/proposals/**)"
+      ];
+      Restart = "on-failure"; # offline right after boot: try again later
+      RestartSec = "15min";
+      Nice = 10;
+    };
+  };
+  systemd.user.timers.claude-observe = {
+    Unit.Description = "Run /observe daily";
+    Timer = {
+      OnCalendar = "daily";
+      Persistent = true;
+      RandomizedDelaySec = "30min";
+    };
+    Install.WantedBy = [ "timers.target" ];
+  };
+
   # Stable paths the settings file points at (store paths change every generation).
   home.file.".claude/statusline.sh" = {
     executable = true;
