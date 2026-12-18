@@ -207,6 +207,9 @@ in
     # shared. Note the release split: 26.05 has 1.15.0 with both measuring flags, 25.05 has
     # 0.3.3 with neither — only the secret scan works there, so measure on 26.05.
     pkgs.repomix
+    # Captions and metadata for the videos Léon shares (Unlicense). Sessions fetched it through
+    # `nix shell` five times on 2026-12-18 alone.
+    pkgs.yt-dlp
 
     (withGit statusline "claude-statusline")
     (withGit artifactHook "claude-artifact-hook")
