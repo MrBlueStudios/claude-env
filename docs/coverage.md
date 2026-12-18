@@ -33,8 +33,8 @@ or only inside one directory, counts as missing for everyone else.
 
 Three findings cut across every domain and matter more than any single gap:
 
-1. **The security guard does not ship with the flake.** `modules/system/claude-code-policy.nix`
-   is a NixOS *system* module, separate from `modules/home/claude/`. The extraction plan covers
+1. **The security guard does not ship with the flake.** `modules/system/guard.nix`
+   is a NixOS *system* module, separate from `modules/home/`. The extraction plan covers
    only the home module, so every friend would get the skills, agents and MCP servers with
    **none** of the deny rules — no protection on `.env`, `/run/agenix` or SSH keys, and no
    destructive-command guard. This is the most serious thing the audit found.
@@ -116,7 +116,7 @@ are two written guides in `/etc/nixos/docs/`. `security-audit` explicitly covers
 Roblox game against exploits.
 
 **Missing.** Portability, and only portability. Every piece of this lives in nix-config, not in
-`modules/home/claude/`. The friend who makes Roblox games would install `claude-env` and find
+`modules/home/`. The friend who makes Roblox games would install `claude-env` and find
 no Studio, no Rojo, no doctor and no skill.
 
 **Biggest gap.** Move the Roblox modules into the shared flake as an **opt-in module** —
@@ -145,14 +145,14 @@ that directly serves this project, and it is invisible from the project's own di
 ## Security
 
 **Covered, and well — on Léon's machine.** The managed PreToolUse guard
-(`modules/system/claude-code-policy.nix` plus `claude-code/guard.sh`, with its own test script)
+(`modules/system/guard.nix` plus `modules/system/claude-code/guard.sh`, with its own test script)
 sits above user and project settings, so its deny rules cannot be overridden: `.env`,
 `.env.local`, `.env.production`, `/run/agenix/**` and `~/.ssh/id_*` are unreadable, and the
 guard covers `cat`/`grep`/`cp` through Bash as well. On top of that: `security-audit`, the
 read-only `reviewer` agent, both thermo-nuclear review skills, `review`, and the built-in
 `/security-review` and `/code-review`. agenix is already in use for real secrets.
 
-**Missing.** Everything above that is a *system* module, not part of `modules/home/claude/`.
+**Missing.** Everything above that is a *system* module, not part of `modules/home/`.
 Sentry is unauthenticated. Worth verifying separately whether a CVE scanner (osv-scanner,
 trivy, grype) and a secret-scanning pre-commit hook are actually on PATH — `security-audit`
 claims dependency auditing, and the claim should be checked rather than trusted.
@@ -247,7 +247,7 @@ Already decided: Atlassian's remote MCP at base tier.
 Four items the audit adds or sharpens:
 
 1. **`guard-portability`** — the flake must expose a NixOS module carrying
-   `claude-code-policy.nix`, not just the home-manager module. New feature; highest priority of
+   `guard.nix`, not just the home-manager module. New feature; highest priority of
    the four, because the failure mode is silent.
 2. **Roblox as an opt-in module** in the same flake, so the Roblox friend is not left out.
    Folds into `tiers`.
