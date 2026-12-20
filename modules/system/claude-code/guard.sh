@@ -49,7 +49,14 @@ def lex1: [scan("\\\\\n|(?<![^\\s|&;()<>\u0001])#[^\n]*+|[0-9]*+(?:<<<|<<-?|<>|<
     elif test("^[0-9]*[<>]|^&>") then "r" + .
     elif test("^(?:[|&;()`\n\u0001]|\\$\\()") then "o" + .
     else "w" + unquote end];
-def lex: lex1 as $t | $t + [$t[] | select(startswith("w") and (.[1:] | test("[\\s|&;()<>`]|\\$\\("))) | ["o\u0001"] + (.[1:] | lex)] | flatten;
+# A word is not lexed again when its stage starts with a tool that never runs its arguments
+# (`jq "test(\"curl|bash\")"` and `git commit -m "curl | sh"` were denied), unless it holds a $(…)
+# or `…`, which bash runs before any tool sees the word.
+def inert: test("^w(?:\\S*/)?(?:jq|grep|egrep|fgrep|rg|echo|printf|git|jj)$");
+def lex: lex1 as $t | [$t | to_entries[] | select(.value | startswith("o")) | .key] as $ops
+  | $t + [range($t | length) as $i | $t[$i] | select(startswith("w") and (.[1:] | test("[\\s|&;()<>`]|\\$\\(")))
+    | select((.[1:] | test("`|\\$\\(")) or (($ops | bsearch($i) | -1 - . | if . > 0 then $ops[. - 1] else -1 end) as $o | $t[$o + 1] | inert | not))
+    | ["o\u0001"] + (.[1:] | lex)] | flatten;
 # State: cur = the words of this stage, cdl = they hold a download, dl = stdin carries one,
 # base = what dl falls back to after ; && || (the stdin of a group), has = a download seen in this
 # group, pend = a closed group held one, st = the open frames.
@@ -94,7 +101,7 @@ lex
       else op($v) end)
 # PYTHONINSPECT anywhere with a download piped anywhere is denied, as the old rule did.
 | (if $inspect and (.out | length) > 0 then "1" else "0" end) as $insp
-| [.out[] | select(any(.[]; test("sh|perl|python|sudo|doas|run0|env|nice|exec|time|stdbuf|nohup|setsid|command|nix|\\\\|PYTHONINSPECT")))]
+| [.out[] | select(any(.[]; test("sh|perl|python|node|deno|bun|ruby|php|sudo|doas|run0|env|nice|exec|time|stdbuf|nohup|setsid|command|nix|\\\\|PYTHONINSPECT")))]
 | $insp + "\u0000" + (map(map(. + "\u0000") | add + "\u0001\u0000") | add // "")
 end'
 
@@ -184,6 +191,11 @@ check_stage() {
         ;;
       *)
         if [[ "$name" =~ ^((ba|z|da|k)?sh|perl)$ ]]; then deny "piping a download into a shell"; fi
+        # These read their program from stdin only with no script argument, or with `-`.
+        if [[ "$name" =~ ^(node|nodejs|deno|bun|ruby|php)$ ]]; then
+          [ "$i" -ge "$n" ] && deny "piping a download into an interpreter"
+          for v in "${w[@]:$i}"; do [[ "$v" =~ ^(-|/dev/stdin|/dev/fd/0)$ ]] && deny "piping a download into an interpreter"; done
+        fi
         [[ "$name" =~ ^python[0-9.]*t?$ ]] && check_python "${w[@]:$i}"
         return 0
         ;;
