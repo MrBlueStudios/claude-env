@@ -183,6 +183,20 @@ def git(cwd, *args):
         return ""
 
 
+def compact_window():
+    """autoCompactWindow from settings.json (claude-env's settings.nix), or None."""
+    path = os.path.join(
+        os.environ.get("CLAUDE_CONFIG_DIR", os.path.expanduser("~/.claude")),
+        "settings.json",
+    )
+    try:
+        with open(path) as fh:
+            value = json.load(fh).get("autoCompactWindow")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return value if isinstance(value, (int, float)) and value > 0 else None
+
+
 def save_limits(data, sid, cost, tokens):
     """Persist the limit, context and session figures for the dashboard's STATUS pane.
 
@@ -256,7 +270,10 @@ def main():
     window = get(data, "context_window", "context_window_size")
     in_ctx = get(data, "context_window", "total_input_tokens")
     if pct is not None:
-        colour = GREEN if pct < 60 else AMBER if pct < 80 else RED
+        limit = compact_window()
+        # Colour against the auto-compact point: at 400k of a 1M window, 60% of the window never shows.
+        fill = pct * window / limit if window and limit and limit < window else pct
+        colour = GREEN if fill < 60 else AMBER if fill < 80 else RED
         text = f"{colour}ctx {pct:.0f}%{RST}"
         if window:
             text += f"{DIM} of {human(window)}{RST}"

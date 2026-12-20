@@ -588,6 +588,20 @@ assert_contains "cache: 5m bucket, 2 min ago, 3m left"   "cache 3m"  "$(statusli
 assert_contains "cache: 5m bucket, 10 min ago, cold"     "cache cold" "$(statusline 10 0 5)"
 assert_lacks    "cache: no transcript, no segment" "cache" "$(echo '{"session_id":"x"}' | XDG_STATE_HOME="$TMP/state" python3 "$HERE/claude-statusline.py")"
 
+# ── statusline: context gauge ────────────────────────────────────────────────
+# Colours count against autoCompactWindow (settings.nix: 400k of a 1M window), not the window:
+# sessions compact near 37% of 1M, so a 60%-of-window amber step never showed.
+mkdir -p "$TMP/cfg-400k" "$TMP/cfg-none"
+echo '{"autoCompactWindow":400000}' > "$TMP/cfg-400k/settings.json"
+ctx() {  # $1 = used_percentage, $2 = config dir
+  printf '{"session_id":"c","context_window":{"used_percentage":%s,"context_window_size":1000000}}' "$1" \
+    | CLAUDE_CONFIG_DIR="$2" XDG_STATE_HOME="$TMP/state" python3 "$HERE/claude-statusline.py" 2>&1
+}
+assert_contains "ctx: 20% of 1M is half of 400k, green" $'\e[38;2;80;250;123mctx 20%'  "$(ctx 20 "$TMP/cfg-400k")"
+assert_contains "ctx: 30% of 1M is 75% of 400k, amber"  $'\e[38;2;241;250;140mctx 30%' "$(ctx 30 "$TMP/cfg-400k")"
+assert_contains "ctx: 35% of 1M is past 80% of 400k, red" $'\e[38;2;255;85;85mctx 35%' "$(ctx 35 "$TMP/cfg-400k")"
+assert_contains "ctx: no autoCompactWindow, colour by window" $'\e[38;2;80;250;123mctx 35%' "$(ctx 35 "$TMP/cfg-none")"
+
 # ── vat-check ────────────────────────────────────────────────────────────────
 # A wrong VAT validation is an invoice error, so the parsing and verdict logic carry their own
 # asserts (--self-test, offline). A malformed number must fail before any network call.
