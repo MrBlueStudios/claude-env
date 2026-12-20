@@ -54,6 +54,9 @@ test-build:
         printf '%-22s %-8s ' "$d" guard; \
         f="$(cd "$d" && nix build --no-link --print-out-paths {{overrides}} "path:$PWD#nixosConfigurations.guard.config.environment.etc.\"claude-code/managed-settings.json\".source" {{quiet}})" \
           && echo "claude-guard builds: ok" || exit 1; \
+        printf '%-22s %-8s ' "$d" policy; \
+        jq -e '.permissions.disableBypassPermissionsMode == "disable" and (.permissions.deny | index("Read(~/.claude/.credentials.json)") and index("Bash(gh auth token*)")) and (.permissions.ask | index("mcp__claude_ai_Gmail__send_message"))' "$f" >/dev/null \
+          && echo "bypass off, credential denies and connector asks present: ok" || exit 1; \
         printf '%-22s %-8s ' "$d" guard-jq; \
         bash modules/system/claude-code/guard-test.sh "$(jq -r '.hooks.PreToolUse[0].hooks[0].command' "$f")" || exit 1; \
       done

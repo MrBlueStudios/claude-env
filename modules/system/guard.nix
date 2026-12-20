@@ -67,8 +67,25 @@ let
       "Read(//**/.env)"
       "Read(//**/.env.local)"
       "Read(//**/.env.production)"
+      # Named variants, not `.env.*`, which would also block .env.example.
+      "Read(//**/.env.development)"
+      "Read(//**/.env.staging)"
+      "Read(//**/.env.test)"
+      "Read(//**/.env.dev)"
+      "Read(//**/.env.prod)"
+      "Read(//**/.env.*.local)"
       "Read(//run/agenix/**)"
       "Read(~/.ssh/id_*)"
+      # Tokens Claude Code, MCP servers, gh, docker and gpg keep in the home directory. The
+      # .claude.json glob covers its .backup and .tmp copies, which hold older MCP env values.
+      "Read(~/.claude/.credentials.json)"
+      "Read(~/.claude.json*)"
+      "Read(~/.mcp-auth/**)"
+      "Read(~/.config/gh/hosts.yml)"
+      "Read(~/.docker/config.json)"
+      "Read(~/.gnupg/**)"
+      # Prints the GitHub token into the transcript; `gh auth status` stays allowed.
+      "Bash(gh auth token*)"
       # The vault's Keep import (some notes hold secrets) and its hand-tuned Obsidian config.
       # `Edit(path)` covers Write and NotebookEdit too; a `Write(path)` rule would match nothing.
       "Edit(~/project-brain/Keep/**)"
@@ -89,7 +106,22 @@ let
       "mcp__atlassian__addGraphContext"
       "mcp__atlassian__executeWrite"
       "mcp__atlassian__executeDestructive"
+      # claude.ai connectors: the tools that reach other people (mail, invites, shares) or move
+      # money. A bare server name asks for every tool of that server; nothing here uses them.
+      "mcp__claude_ai_Gmail__send_message"
+      "mcp__claude_ai_Gmail__reply"
+      "mcp__claude_ai_Gmail__forward"
+      "mcp__claude_ai_Google_Calendar__create_event"
+      "mcp__claude_ai_Google_Calendar__update_event"
+      "mcp__claude_ai_Google_Calendar__delete_event"
+      "mcp__claude_ai_Google_Calendar__respond_to_event"
+      "mcp__claude_ai_Google_Drive__share_file"
+      "mcp__claude_ai_Stripe"
+      "mcp__claude_ai_Intuit_QuickBooks"
     ];
+    # No session can switch to bypassPermissions (--dangerously-skip-permissions), which would
+    # skip every ask above. cmode and the away runs use plan and auto only.
+    permissions.disableBypassPermissionsMode = "disable";
   };
 in
 {
