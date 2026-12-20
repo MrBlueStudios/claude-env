@@ -252,6 +252,12 @@ has "${reader}/\\.ssh/id_[\\w-]++(?!\\.pub)" && deny "reading an SSH private key
 has "${reader}(^|[\\s/'\"])\\.env(?!\\.(example|sample|template|dist)\\b)(\\.[\\w-]+)?(?=\$|[\\s'\";|&)])" &&
   deny "reading a .env file (use .env.example, or ask Léon for the value)"
 
+# The vault's Keep/ import and .obsidian/ config are never written; reads (rg, cat) stay allowed.
+# cp is caught whichever side the path is on: copying Keep notes out spreads their secrets.
+# shortcut: a write through python/node or a variable holding the path is not seen; upgrade if one happens.
+has '(\b(mv|cp|rm|rmdir|tee|touch|truncate|ln|install|chmod|rsync)\b|\bsed\s+(-\w+\s+)*-i|>)[^;&|]*project-brain/(Keep|\.obsidian)(/|\s|$|["'"'"'])' &&
+  deny "writing to project-brain/Keep or .obsidian (Keep is a read-only import; .obsidian is hand-tuned)"
+
 # Force-push: never to main/master, ask otherwise.
 #
 # The force flags are looked for in the `git push` command itself, not anywhere in the string.

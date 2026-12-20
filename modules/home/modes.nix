@@ -133,20 +133,31 @@ lib.mkIf config.claude-env.modes.enable {
   xdg.mimeApps.defaultApplications."x-scheme-handler/cmode-graph" = [ "cmode-graph.desktop" ];
 
   # Keep the vault's graph current without anyone remembering to run brain-sync. It only rewrites
-  # its own generated notes, so a daily run is safe while Obsidian is open.
+  # its own generated notes, so running it while Obsidian is open is safe. A map edit syncs
+  # seconds later (the .path unit); the hourly timer catches what no single file shows: new repos
+  # and changed repo docs. Never watch the vault itself: brain-sync writes there and would loop.
   systemd.user.services.brain-sync = {
     Unit.Description = "Mirror projects into the project-brain Obsidian vault";
     Service = {
       Type = "oneshot";
+      # Lets an editor's burst of saves land first; triggers during the wait merge into this run.
+      ExecStartPre = "${pkgs.coreutils}/bin/sleep 2";
       ExecStart = "${brainSync}/bin/brain-sync";
       Nice = 10;
     };
   };
+  # PathChanged fires on an in-place save and on a temp-file-then-rename save (both measured).
+  # A half-written map is harmless: invalid YAML makes brain-sync exit before it writes anything.
+  systemd.user.paths.brain-sync = {
+    Unit.Description = "Run brain-sync when brain-map.yaml changes";
+    Path.PathChanged = "%h/Projects/docs/brain-map.yaml";
+    Install.WantedBy = [ "paths.target" ];
+  };
   systemd.user.timers.brain-sync = {
-    Unit.Description = "Run brain-sync daily";
+    Unit.Description = "Run brain-sync hourly";
     Timer = {
-      OnCalendar = "daily";
-      Persistent = true; # a laptop that was asleep at midnight catches up on wake
+      OnCalendar = "hourly";
+      Persistent = true; # a laptop that was asleep catches up on wake
       RandomizedDelaySec = "15m";
     };
     Install.WantedBy = [ "timers.target" ];

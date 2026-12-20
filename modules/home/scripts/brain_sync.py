@@ -185,8 +185,11 @@ def repo_meta(repo: Path):
 
 def yaml_value(v) -> str:
     """Quote any string YAML would not read back as the same plain string ([[links]], "28", "a: b")."""
-    if not isinstance(v, str) or re.fullmatch(r"[A-Za-z][^:#\[\]{},&*!|>'\"%@`\n\r]*", v) and v.lower() not in (
-        "yes", "no", "true", "false", "null", "on", "off", "y", "n"
+    if (
+        not isinstance(v, str)
+        or re.fullmatch(r"[A-Za-z][^:#\[\]{},&*!|>'\"%@`\n\r]*", v)
+        and v.lower()
+        not in ("yes", "no", "true", "false", "null", "on", "off", "y", "n")
     ):
         return str(v)
     return json.dumps(v, ensure_ascii=False)
@@ -527,7 +530,38 @@ def sync(roots, vault: Path, dry: bool, bmap=None, retire: bool = True) -> int:
         verb = "would move" if dry else "moved"
         print(f"            stale notes {verb} to .trash/: {retired}")
     if not retire:
-        print("            stale notes: not retired (--roots narrows the scan; add --retire)")
+        print(
+            "            stale notes: not retired (--roots narrows the scan; add --retire)"
+        )
+    return 0
+
+
+def dependents(bmap: dict, target: str) -> int:
+    """Breadth-first over reversed depends_on: who breaks, and how many hops away, if target changes."""
+    projects = bmap.get("projects", {})
+    rel = lambda p: str(p.relative_to(HOME)) if HOME in p.parents else str(p)  # noqa: E731
+    by_name = {v.get("name"): k for k, v in projects.items() if v.get("name")}
+    start = by_name.get(target) or (
+        Path(target) if target.startswith("/") else HOME / target
+    )
+    if start not in projects:
+        print(f"brain-sync: {target} is not a project in the map", file=sys.stderr)
+        return 2
+    users: dict[Path, list[Path]] = {}
+    for k, v in projects.items():
+        for d in v.get("depends_on") or []:
+            users.setdefault(Path(d) if d.startswith("/") else HOME / d, []).append(k)
+    seen, frontier, hops = {start}, [start], 0
+    while frontier:
+        hops += 1
+        nxt = []
+        for p in frontier:
+            for u in sorted(users.get(p, [])):
+                if u not in seen:
+                    seen.add(u)
+                    nxt.append(u)
+                    print(f"{hops}\t{rel(u)}\t{projects[u].get('name') or u.name}")
+        frontier = nxt
     return 0
 
 
@@ -545,6 +579,12 @@ def main() -> int:
     ap.add_argument("--vault", help="vault directory (default ~/project-brain)")
     ap.add_argument(
         "--map", help=f"groups, links and status per repo (default {DEFAULT_MAP})"
+    )
+    ap.add_argument(
+        "--dependents",
+        metavar="PROJECT",
+        help="print every project that depends on PROJECT (repo path or map name), "
+        "directly or through others, as 'hops<TAB>path<TAB>name'; writes nothing",
     )
     args = ap.parse_args()
 
@@ -564,6 +604,8 @@ def main() -> int:
         print(f"brain-sync: map file not found: {args.map}", file=sys.stderr)
         return 2
     bmap = load_map(Path(args.map).expanduser() if args.map else DEFAULT_MAP)
+    if args.dependents:
+        return dependents(bmap, args.dependents)
     return sync(roots, vault, args.dry_run, bmap, retire=not args.roots or args.retire)
 
 

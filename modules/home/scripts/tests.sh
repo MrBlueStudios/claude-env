@@ -694,6 +694,14 @@ assert_contains "brain-sync: a multi-line value is quoted, not broken frontmatte
 assert_contains "brain-sync: stale note reported" "stale notes moved to .trash/: 1" "$out"
 [[ -f "$BV/.trash/Projects/gone.md" && ! -e "$BV/Projects/gone.md" ]] && ok || bad "brain-sync: stale note moved to .trash" "moved" "not moved"
 [[ -f "$BV/Projects/hand.md" ]] && ok || bad "brain-sync: hand-written note kept" "kept" "gone"
+out="$(bs --dependents Projects/lib)"; rc=$?
+assert_rc       "brain-sync: --dependents succeeds" 0 "$rc"
+assert_contains "brain-sync: --dependents lists who depends on it" $'1\tProjects/app\tThe App' "$out"
+out="$(bs --dependents 'The App')"; rc=$?
+assert_rc       "brain-sync: --dependents takes a map name" 0 "$rc"
+assert_lacks    "brain-sync: --dependents of a leaf is empty" "Projects/" "$out"
+out="$(bs --dependents Projects/nope)"; rc=$?
+assert_rc       "brain-sync: --dependents of an unknown project is an error" 2 "$rc"
 
 # ── cmode tasks pane ─────────────────────────────────────────────────────────
 # The pane must show only ~/.claude/tasks/<CMODE_SESSION_ID>/ (dir format owned by Claude Code, id

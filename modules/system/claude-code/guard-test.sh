@@ -209,6 +209,18 @@ run allow "$P" 'cp .env.example .env.example.bak'
 run allow "$P" 'cat .envrc'
 run allow "$P" 'ls /run/agenix/'
 run allow "$P" 'set -a; source .env; set +a; pytest'
+
+# project-brain: Keep/ and .obsidian/ are never written from the shell; reading them is fine
+run deny  "$P" 'echo x > ~/project-brain/Keep/a.md'
+run deny  "$P" 'sed -i s/a/b/ ~/project-brain/Keep/a.md'
+run deny  "$P" 'mv ~/project-brain/Keep/a.md ~/project-brain/Ideas/'
+run deny  "$P" 'cp ~/project-brain/Keep/a.md /tmp/'
+run deny  "$P" 'rm -r "$HOME/project-brain/.obsidian"'
+run deny  "$P" 'printf x | tee /home/tester/project-brain/.obsidian/graph.json'
+run allow "$P" 'rg -l koro ~/project-brain'
+run allow "$P" 'cat ~/project-brain/Keep/a.md'
+run allow "$P" 'rg -c x ~/project-brain/Keep > /tmp/counts'
+run allow "$P" 'echo x > ~/project-brain/Guides/a-claude.md'
 # git
 run deny  "$P" 'git push --force origin main'
 run deny  "$P" 'git push -f origin master'

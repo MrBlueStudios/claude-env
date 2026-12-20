@@ -39,7 +39,8 @@ let
     ];
     text = ''
       export SECRET_GATE_CONFIG=${./claude-code/gitleaks.toml}
-    '' + builtins.readFile ./claude-code/secret-gate.sh;
+    ''
+    + builtins.readFile ./claude-code/secret-gate.sh;
   };
 
   policy = {
@@ -68,6 +69,10 @@ let
       "Read(//**/.env.production)"
       "Read(//run/agenix/**)"
       "Read(~/.ssh/id_*)"
+      # The vault's Keep import (some notes hold secrets) and its hand-tuned Obsidian config.
+      # `Edit(path)` covers Write and NotebookEdit too; a `Write(path)` rule would match nothing.
+      "Edit(~/project-brain/Keep/**)"
+      "Edit(~/project-brain/.obsidian/**)"
     ];
     # Writes to the shared Jira and Confluence land in front of the whole crew, so they are
     # asked here rather than at user level: `ask` outranks an `allow`, and a managed rule
