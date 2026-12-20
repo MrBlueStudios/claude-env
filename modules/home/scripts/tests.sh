@@ -1152,7 +1152,7 @@ assert_contains "backlog: a todo with no kind has no argv" "None" "$(blpy 'print
 assert_contains "backlog: an unknown kind has no argv" "None" "$(blpy 'print(c.launch_argv(it["a-bad"], d))')"
 rm -f "$CT/kitten.log"
 assert_contains "backlog: no kind launches nothing, kitten never runs" "False False" "$(blpy 'print(c.launch_session(it["a-nokind"], d), os.path.exists(os.environ["BL_LOG"]))')"
-assert_eq "backlog: kitten @ launch gets tab, cwd, title, PATH and the argv after --" "OK" "$(blpy 'ok = c.launch_session(it["a-build"], d); got = open(os.environ["BL_LOG"], "rb").read().decode().split("\0")[:-1]; want = ["@", "launch", "--type=tab", "--cwd", str(d), "--tab-title", "App: a-build", "--env", "PATH=" + os.environ["PATH"], "--"] + c.launch_argv(it["a-build"], d); print("OK" if ok and got == want else (ok, got, want))')"
+assert_eq "backlog: kitten @ launch gets its own OS window, cwd, title, PATH and the argv after --" "OK" "$(blpy 'ok = c.launch_session(it["a-build"], d); got = open(os.environ["BL_LOG"], "rb").read().decode().split("\0")[:-1]; want = ["@", "launch", "--type=os-window", "--cwd", str(d), "--tab-title", "App: a-build", "--env", "PATH=" + os.environ["PATH"], "--"] + c.launch_argv(it["a-build"], d); print("OK" if ok and got == want else (ok, got, want))')"
 assert_contains "backlog: a failing kitten reports failure" "False" "$(BL_FAIL=1 blpy 'print(c.launch_session(it["a-build"], d))')"
 assert_contains "backlog: b toggles the backlog view and back" "backlog list" "$(blpy 'a = c.TodoApp(); a._view = "list"; a._dirs, a._dirs_at = [], 0.0
 async def rp(force=False): pass

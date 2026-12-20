@@ -1000,14 +1000,14 @@ def launch_argv(todo, project_dir):
 
 
 def launch_session(todo, project_dir) -> bool:
-    """Open the item as a new Claude Code tab in its project, through the kitty remote control."""
+    """Open the item as Claude Code in its own kitty OS window (so Hyprland tiles it), in its project."""
     argv = launch_argv(todo, project_dir)
     if argv is None:
         return False
     title = argv[argv.index("--name") + 1]
     # the kitty server's PATH is not ours: without --env the tab cannot find `claude`
     env = f"PATH={os.environ.get('PATH', '')}"
-    cmd = ["kitten", "@", "launch", "--type=tab", "--cwd", str(project_dir)]
+    cmd = ["kitten", "@", "launch", "--type=os-window", "--cwd", str(project_dir)]
     cmd += ["--tab-title", title, "--env", env, "--"]
     try:
         done = subprocess.run(
