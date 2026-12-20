@@ -4,7 +4,7 @@ description: Use when asked to check a project's security, scan for vulnerabilit
 allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Skill
 ---
 
-<!-- Léon's own skill, written for this repo's crew: copied from Claude_testing (claude-lab) skills/security-audit on 2026-11-28. -->
+<!-- Léon's own skill, written for this repo's crew: copied from Claude_testing (claude-lab) skills/security-audit on 2026-11-28; XSS-lint section synced 2026-12-20. -->
 
 Security audit of $ARGUMENTS. Background: `docs/research/security-tooling.md`.
 
@@ -60,6 +60,20 @@ block only if pointed at extracted TS — it will never find `{@html}` XSS. Run
 `eslint-plugin-svelte` for templates (`svelte/no-at-html-tags`, `svelte/no-target-blank`) and say
 in the report that Svelte markup was covered by ESLint, not Semgrep. Claiming Semgrep covered the
 frontend is the most plausible-sounding false clean in this stack.
+
+**Rerun the Svelte/Astro XSS lint** (scratch dir, so no repo's `package.json` changes; all MIT except
+TypeScript, Apache-2.0).
+
+    S=~/.cache/auto/ws/svelte-xss-lint; mkdir -p $S; cd $S; npm init -y; npm pkg set type=module
+    npm i --ignore-scripts --legacy-peer-deps eslint@9 eslint-plugin-svelte svelte typescript typescript-eslint eslint-plugin-astro
+    # eslint.config.js: files ['**/*.svelte'], plugins {svelte}, processor svelte.processors.svelte,
+    #   languageOptions.parser svelte-eslint-parser, parserOptions.parser ts.parser,
+    #   rules {'svelte/no-at-html-tags':'error'}   (Astro: astro.configs.base + 'astro/no-set-html-directive')
+    cd <repo>; $S/node_modules/.bin/eslint -c $S/eslint.config.js --no-warn-ignored -f json 'src/**/*.svelte'
+
+Run from inside the repo (ESLint ignores files outside the config's base path unless `-c` is given
+from the cwd). Prove it fires with a canary `{@html x}` file, count `fatal` parse errors in the
+JSON, and triage each hit as constant, user-controlled or model-written.
 
 **Never `--config auto`.** It refuses to run with `--metrics=off` — "Cannot create auto config
 when metrics are off" — because resolving it uploads project metadata to semgrep.dev. His code
