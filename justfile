@@ -23,12 +23,12 @@ default: test
 
 # Evaluate the home-manager module (base + blitsol) and the NixOS guard on both supported releases,
 # then run the guard and helper-script tests.
-test: test-25-05 test-26-05 test-shellcheck test-guard test-secret-gate test-scripts test-share-app test-build
+test: test-25-05 test-26-05 test-shellcheck test-guard test-secret-gate test-scripts test-share-app test-native test-build
 
 # The same suite without the two real builds: everything that runs in seconds, for the inner
 # loop. `test` is what runs before a commit, because `test-fast` is exactly what was green
 # while the switch was broken.
-test-fast: test-25-05 test-26-05 test-shellcheck test-guard test-secret-gate test-scripts test-share-app
+test-fast: test-25-05 test-26-05 test-shellcheck test-guard test-secret-gate test-scripts test-share-app test-native
 
 # The ground truth the eval tests cannot reach: actually build what `nh os switch` builds, so a
 # failing check phase inside any writeShellApplication is caught here instead of on a laptop.
@@ -150,3 +150,8 @@ vet path:
 # from an uninstall. Pass --remote to also ask GitHub how far behind each pin now is.
 plugins-check *args:
     @bash {{ root }}/modules/home/scripts/claude-plugins-check.sh {{ args }}
+
+# The native cmode panes (native/): unit tests of the Rust ports. Needs a C linker, which a bare
+# NixOS shell lacks, so it borrows gcc unless `cc` is already on PATH.
+test-native:
+    @cd {{ root }}/native/cmode-tasks && if command -v cc >/dev/null; then cargo test --quiet; else nix shell nixpkgs#gcc -c cargo test --quiet; fi
