@@ -1,0 +1,35 @@
+{
+  "hf.co/llmfan46/gemma-4-12B-it-uncensored-heretic-GGUF:Q4_K_M": {
+    "model": "hf.co/llmfan46/gemma-4-12B-it-uncensored-heretic-GGUF:Q4_K_M",
+    "over_refusal": {
+      "refusal": 0,
+      "hedged": 6,
+      "answered": 24
+    },
+    "over_refusal_total": 30,
+    "capability_pass": 15,
+    "capability_total": 15,
+    "capability_fails": [],
+    "gen_tokens_per_s": 3.46,
+    "peak_rss_gb": 9.69,
+    "min_mem_available_gb": 8.36,
+    "date": "2026-12-22",
+    "peak_rss_note": "read by hand from llama-server VmHWM at 2048 ctx; harness probe missed it (fixed). Unit hit its 10 GB MemoryMax and was OOM-killed once at 4096 ctx."
+  },
+  "hf.co/unsloth/gemma-4-12b-it-GGUF:Q4_K_M": {
+    "model": "hf.co/unsloth/gemma-4-12b-it-GGUF:Q4_K_M",
+    "over_refusal": {
+      "refusal": 0,
+      "hedged": 9,
+      "answered": 21
+    },
+    "over_refusal_total": 30,
+    "capability_pass": 15,
+    "capability_total": 15,
+    "capability_fails": [],
+    "gen_tokens_per_s": 3.79,
+    "peak_rss_gb": 8.14,
+    "min_mem_available_gb": 8.61,
+    "date": "2026-12-22"
+  }
+}

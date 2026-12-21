@@ -381,3 +381,10 @@ for each: https://claude.ai/code/artifact/72fca279-c025-4a30-896b-b23fefbc4c47
   spike; it refines per task and never hands back a skill edit to commit. Borrow the
   probe-before-commit and evidence-backed-lesson ideas instead, and revisit once one skill has
   about 30 labelled cases.
+
+- [x] **uncensored-local-models** — *Claude, in Léon's environment · Opus 5.5* · answered in `uncensored-local-models.md`, harness in `uncensored-local-models/`
+  Decides: which refusal-stripped open model Léon can run offline on the laptop, and what it costs
+  against its base. Answer: llmfan46/gemma-4-12B-it-uncensored-heretic Q4_K_M (Apache-2.0, 8.5 GB,
+  about 9.7 GiB RAM, 3.4 tok/s on CPU). It matched base Gemma 4 12B on 15/15 capability tasks, and both
+  refused 0/30 legitimate prompts, so the edit only removes refusals on borderline requests and some disclaimers.
+  The 26-35B leaders need 13-26 GB of RAM this shared laptop does not have.
