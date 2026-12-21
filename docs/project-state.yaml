@@ -17,7 +17,7 @@ non_goals:
   - >-
     Building the booking starter or the client legal-document generator — both are real gaps the
     coverage audit found, and both belong in their own repos
-updated: '2026-12-14T12:00:00Z'
+updated: '2026-12-20T17:00:00Z'
 suite:
   command: just test
   result: green
@@ -1542,6 +1542,17 @@ claude_todos:
     paths: []
     note: >-
       Measured on crew-vault #315 in the 2026-12-14 inbox run. Threads had one login-walled post (#283) out of seven; the rest worked through Jina.
+  - id: ct-muse-glimmer-cpu-trial
+    text: >-
+      Run one CPU trial of Meta's Muse Glimmer 1.5 (native-int4) on this laptop and measure tokens per second
+    kind: research
+    status: blocked
+    done_when: >-
+      crew-vault Ideas/muse-glimmer-local-open-model.md records peak RAM, tokens per second and one coding answer from the CPU path, and says whether a local model has any job in the crew
+    paths:
+    - crew-vault/Ideas/muse-glimmer-local-open-model.md
+    note: >-
+      From the 2026-12-20 share of youtube shorts/6iytjsXo3xE. Blocked until the laptop disk work in /etc/nixos docs/project-state.yaml (disk-delete-old-generations, borg-local-stale-lock) is done and the machine is idle: native-int4 is 15.7 GB model.ptn plus 2.3 GB dflash2.ptn, and on 2026-12-20 only 9 GB RAM was available and 39 GB of disk was free (96% full). Weights licence checked Apache-2.0. Read crew-vault Ideas/safe-model-downloads-checklist.md first (done 2026-12-20; the .ptn format is the one open point). Download only native-int4/ and install muse-inference in a scratchpad venv; keep the 6 GB free-memory floor and run nothing else in parallel.
 
 my_todos:
   - id: mt-mcp-philosophy
