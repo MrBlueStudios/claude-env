@@ -37,11 +37,13 @@ Fixture session of 4 tasks, 200x50 pty, 5 s warm-up then 30 s window, two runs e
 About 22x less memory, CPU below the tick resolution (0.01 %). The Kitty window around each
 pane is not counted on either side.
 
-## Not ported yet (tasks)
+## Parity (tasks)
 
-The kitty tab title and `focus-tab` on attention, and the Enter detail card. Notifications,
-the attention banner and the shared `cmode-notified-<sid>` file are ported, so both versions
-can run side by side. Do not wire `cmode-tasks` into `claude-mode` before those two exist.
+Ported: list, progress bar, attention banner, notify-send, the shared `cmode-notified-<sid>`
+file (both versions can run side by side), the kitty tab title and `focus-tab`, and the Enter
+detail card (j/k select, Enter opens, Esc/q/Enter closes). The kitty calls only run inside kitty
+and are not covered by a test; the rest is. Still open: packaging in Nix (buildRustPackage) and
+pointing `claude-mode` at `cmode-tasks`.
 
 ## Build and test
 
