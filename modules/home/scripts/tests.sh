@@ -1394,6 +1394,13 @@ assert_contains "dash: tab launch passes the chat window" "CMODE_CLAUDE_WIN=1" "
 assert_contains "dash: tab launch sets the pane var" "--var cmode_pane=brain" "$LOG"
 assert_contains "dash: artifacts is the fifth tab" "--var cmode_pane=artifacts" "$LOG"
 assert_contains "dash: artifacts tab runs cmode artifacts" "cmode artifacts" "$LOG"
+assert_contains "dash: tasks tab falls back to cmode tasks without cmode-tasks" "cmode tasks" "$LOG"
+printf '#!/usr/bin/env bash\n:\n' > "$DB/bin/cmode-tasks"; chmod +x "$DB/bin/cmode-tasks"
+rm -f "$DB/n"; dashrun ls0.json dash >/dev/null
+LOGN="$(cat "$DB/log")"
+assert_contains "dash: tasks tab runs the native cmode-tasks when installed" "dash/bin/cmode-tasks" "$LOGN"
+assert_lacks "dash: native tasks tab does not also run cmode tasks" "cmode tasks" "$LOGN"
+rm -f "$DB/bin/cmode-tasks"
 assert_contains "dash: moved to the other monitor's workspace" "hyprctl dispatch movetoworkspacesilent 2,address:0xabc" "$LOG"
 assert_contains "dash: state file lists the six panes" "dash 10 11 12 13 14 15" "$(cat "$DB/run/claude-mode-42.state")"
 dashrun ls1.json dash >/dev/null

@@ -113,6 +113,12 @@ resolve_claude_win() {
 # `cmode` is not necessarily on its PATH (it is on ours, via this wrapper's runtimeInputs).
 # Resolve it here and launch panes by absolute path.
 CMODE_BIN="$(command -v cmode 2>/dev/null || true)"
+# The tasks pane is native (cmode-tasks) when installed; the Python pane is the fallback.
+if TASKS_BIN="$(command -v cmode-tasks 2>/dev/null)" && [ -n "$TASKS_BIN" ]; then
+  TASKS_CMD=("$TASKS_BIN")
+else
+  TASKS_CMD=("$CMODE_BIN" tasks)
+fi
 
 require_cmode() {
   [ -n "$CMODE_BIN" ] || die "cmode is not on PATH — run \`nh os switch .\` to install the panes"
@@ -352,7 +358,7 @@ mode_dash() {
   ws=$(dash_target_ws)
   teardown
   state_write dash # the status pane reads this file on its first frame
-  first=$(pane os-window "$CLAUDE_WIN" tasks "$CMODE_BIN" tasks)
+  first=$(pane os-window "$CLAUDE_WIN" tasks "${TASKS_CMD[@]}")
   [ -n "$first" ] || die "could not open the dash window (is \`cmode\` on PATH?)"
   ids="$first"
   for label in todo brain status artifacts sites; do
@@ -397,7 +403,7 @@ mode_dock() {
   teardown
   state_write dock
   kitten @ goto-layout splits >/dev/null 2>&1
-  tasks=$(pane vsplit "$CLAUDE_WIN" tasks "$CMODE_BIN" tasks)
+  tasks=$(pane vsplit "$CLAUDE_WIN" tasks "${TASKS_CMD[@]}")
   [ -n "$tasks" ] || die "could not create the task pane (is \`cmode\` on PATH?)"
   state_write dock "$tasks"
   finish
@@ -412,7 +418,7 @@ mode_rapid() {
   # and would otherwise label itself "normal" until its next poll.
   state_write "$MODE_NAME"
   kitten @ goto-layout splits >/dev/null 2>&1
-  tasks=$(pane vsplit "$CLAUDE_WIN" tasks "$CMODE_BIN" tasks)
+  tasks=$(pane vsplit "$CLAUDE_WIN" tasks "${TASKS_CMD[@]}")
   [ -n "$tasks" ] || die "could not create the task pane (is \`cmode\` on PATH?)"
   state_write rapid "$tasks"
   finish
@@ -426,7 +432,7 @@ mode_council() {
   # and would otherwise label itself "normal" until its next poll.
   state_write "$MODE_NAME"
   kitten @ goto-layout splits >/dev/null 2>&1
-  tasks=$(pane hsplit "$CLAUDE_WIN" tasks "$CMODE_BIN" tasks)
+  tasks=$(pane hsplit "$CLAUDE_WIN" tasks "${TASKS_CMD[@]}")
   [ -n "$tasks" ] || die "could not create the task pane (is \`cmode\` on PATH?)"
   to_edge "$tasks" top
   agents=$(pane vsplit "$CLAUDE_WIN" council "$CMODE_BIN" council)
@@ -455,7 +461,7 @@ mode_roblox() {
   # and would otherwise label itself "normal" until its next poll.
   state_write "$MODE_NAME"
   kitten @ goto-layout splits >/dev/null 2>&1
-  tasks=$(pane hsplit "$CLAUDE_WIN" tasks "$CMODE_BIN" tasks)
+  tasks=$(pane hsplit "$CLAUDE_WIN" tasks "${TASKS_CMD[@]}")
   [ -n "$tasks" ] || die "could not create the task pane (is \`cmode\` on PATH?)"
   to_edge "$tasks" top
   rbx=$(pane vsplit "$CLAUDE_WIN" roblox "$CMODE_BIN" roblox)

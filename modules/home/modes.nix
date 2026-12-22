@@ -71,6 +71,25 @@ let
       libnotify # the tasks pane's "Needs you" notification
     ]
   );
+  # The native tasks pane (native/cmode-tasks, MIT; crossterm and serde_json are MIT/Apache-2.0).
+  # Same job as `cmode tasks`, ~2 MiB instead of ~52 MiB. kitten and notify-send as for cmode.
+  cmodeTasksRaw = pkgs.rustPlatform.buildRustPackage {
+    pname = "cmode-tasks";
+    version = "0.1.0";
+    # target/ is a local build directory, and would change the hash on every cargo run.
+    src = lib.cleanSourceWith {
+      src = ../../native/cmode-tasks;
+      filter = path: _: baseNameOf path != "target";
+    };
+    cargoLock.lockFile = ../../native/cmode-tasks/Cargo.lock;
+  };
+  cmodeTasks = wrap cmodeTasksRaw "cmode-tasks" (
+    with pkgs;
+    [
+      kitty
+      libnotify
+    ]
+  );
   # procps for the pgrep that checks whether Obsidian is running before editing its config.
   brainSync = wrap brainSyncRaw "brain-sync" (
     with pkgs;
@@ -100,6 +119,7 @@ let
       pkgs.kitty
       pkgs.jq
       cmode
+      cmodeTasks
       brainGraph
     ];
     # No errexit: the script is full of probes where a non-zero exit is a normal answer.
@@ -115,6 +135,7 @@ lib.mkIf config.claude-env.modes.enable {
   home.packages = [
     claudeMode
     cmode
+    cmodeTasks
     brainSync
     brainGraph
     obsidianGraph
