@@ -1394,7 +1394,16 @@ printf '%s' "$MON2" > "$DB/monitors.json"
 dashrun() { # $1 = ls fixture, rest = claude-mode args
   local ls="$1"; shift
   : > "$DB/log"
-  env -i PATH="$DB/bin:$PATH" HOME="$DB/run" XDG_RUNTIME_DIR="$DB/run" KITTY_WINDOW_ID=1 KITTY_LISTEN_ON=x KITTY_PID=42 \
+  # Hide the host's real cmode-tasks (a mirror of its dir without it), so the test alone decides
+  # whether the native pane exists.
+  local path="" d i=0
+  while read -r d; do
+    if [ -x "$d/cmode-tasks" ]; then
+      i=$((i + 1)); mkdir -p "$DB/hostbin$i"; ln -sf "$d"/* "$DB/hostbin$i/"; rm -f "$DB/hostbin$i/cmode-tasks"; d="$DB/hostbin$i"
+    fi
+    path+="$d:"
+  done < <(tr : '\n' <<<"$PATH")
+  env -i PATH="$DB/bin:${path%:}" HOME="$DB/run" XDG_RUNTIME_DIR="$DB/run" KITTY_WINDOW_ID=1 KITTY_LISTEN_ON=x KITTY_PID=42 \
     CLAUDE_CODE_SESSION_ID=sess-1 DASH_LOG="$DB/log" DASH_LS="$DB/$ls" DASH_N="$DB/n" \
     DASH_CLIENTS="$DB/clients.json" DASH_MONITORS="$DB/monitors.json" bash "$HERE/claude-mode.sh" "$@" 2>&1
 }
