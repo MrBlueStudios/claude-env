@@ -57,6 +57,18 @@ let
       `- [x]`, only that one line. Never untick, reorder or rewrite anything else there.
     If you are unsure the item is fully done (its `done_when` not met, tests red), leave it open.
 
+    ## Put new work on the board
+    The todo tab shows only those two files, so a task that lives only in a roadmap, decision
+    log, questions file or chat never reaches it. When work creates a task, follow-up or idea
+    worth doing, add it in the same turn:
+    - Claude can do it: a `claude_todos` entry in that repo's `docs/project-state.yaml` with `id`,
+      `text`, `status: open`, `added`, `done_when` and `kind` (research|plan|build|review; the
+      kind picks the launched session's model and effort). No such file in the repo: use the
+      planning repo it belongs to.
+    - Only ${cfg.user.name} can do it (a password, a decision, a physical act): a `- [ ]` line under
+      the project's heading in the vault's `Inbox/My Todos.md`.
+    Look for an existing entry first and update it rather than adding a duplicate.
+
     ## Interfaces across repos or sessions
     When a change touches something another repo or session reads (a file format, a CLI's output,
     a vault field, an API), name that interface and its owner (repo and file) in the commit
