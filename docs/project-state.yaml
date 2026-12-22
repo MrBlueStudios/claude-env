@@ -1553,6 +1553,30 @@ claude_todos:
     - crew-vault/Ideas/muse-glimmer-local-open-model.md
     note: >-
       From the 2026-12-20 share of youtube shorts/6iytjsXo3xE. Blocked until the laptop disk work in /etc/nixos docs/project-state.yaml (disk-delete-old-generations, borg-local-stale-lock) is done and the machine is idle: native-int4 is 15.7 GB model.ptn plus 2.3 GB dflash2.ptn, and on 2026-12-20 only 9 GB RAM was available and 39 GB of disk was free (96% full). Weights licence checked Apache-2.0. Read crew-vault Ideas/safe-model-downloads-checklist.md first (done 2026-12-20; the .ptn format is the one open point). Download only native-int4/ and install muse-inference in a scratchpad venv; keep the 6 GB free-memory floor and run nothing else in parallel.
+  - id: ct-voicebox-cpu-trial
+    text: >-
+      Try Voicebox (jamiepine/voicebox, MIT) on this laptop's CPU with the Kokoro engine and compare it with the kokoro-onnx path in research/local-voice.md
+    kind: research
+    status: open
+    added: 2026-12-23
+    done_when: >-
+      crew-vault Ideas/voicebox-local-voice-studio.md records the time for one 15-second male-voice line, peak RAM, and the licence of each engine it ships, and says whether Voicebox replaces kokoro-onnx for local voice-out or showcase voiceovers
+    paths:
+    - crew-vault/Ideas/voicebox-local-voice-studio.md
+    note: >-
+      From inbox #332 (2026-12-23, 9/12). Linux AppImage, CPU build (Intel Arc only from source). OmniVoice weights are non-commercial; use Kokoro (Apache-2.0). Keep the 6 GB free-memory floor.
+  - id: ct-youtube-to-agent-trial
+    text: >-
+      Run youtube-to-agent (JensHeitmann/youtube-to-agent, MIT) by hand on one video Léon shared for study and compare its cited skill with Claude's own notes from that video
+    kind: research
+    status: open
+    added: 2026-12-23
+    done_when: >-
+      crew-vault Ideas/youtube-to-agent-cited-skills.md says whether the cited skill beats Claude's notes on the same video, and if so how claude-env would ship it through home-manager instead of its curl installer
+    paths:
+    - crew-vault/Ideas/youtube-to-agent-cited-skills.md
+    note: >-
+      From inbox #336 (2026-12-23, 9/12). Two weeks old, 91 stars: run from a scratch clone, never its install script.
 
 my_todos:
   - id: mt-mcp-philosophy
