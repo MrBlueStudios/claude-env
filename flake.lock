@@ -3,11 +3,11 @@
     "claude-web-stack": {
       "flake": false,
       "locked": {
-        "lastModified": 1793972210,
-        "narHash": "sha256-koMbNwfsgenm/QUf5LleG4NiLNxiXkGqS36gg++uam0=",
+        "lastModified": 1797936806,
+        "narHash": "sha256-0Cjhy6ffaboOqtYMzsF2nCWdT9fnM/uXkGvQ7JD7AT4=",
         "ref": "main",
-        "rev": "19130c1e02d2befe33e4aa2a18633929dc04c9b5",
-        "revCount": 4,
+        "rev": "cdf4ab40af28e2239f15fe55ce5c55e8742e34e7",
+        "revCount": 14,
         "type": "git",
         "url": "ssh://git@github.com/MrBlueStudios/claude-web-stack"
       },
