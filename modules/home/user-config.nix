@@ -17,8 +17,9 @@ let
       chooses the purchase. A free tier counts only if its terms allow commercial use from the EEA.
     - Everything we build on must be licensed for commercial use, so the crew can sell what it
       makes: MIT, Apache-2.0, BSD, ISC and similar are fine. Flag GPL/AGPL for anything shipped or
-      hosted for customers. Non-commercial or research-only licences are out. State the licence
-      when you recommend a tool, library or model.
+      hosted for customers. Non-commercial or research-only licences are out. MIT + NO CLAUDE
+      (MITNC-1.0) is custom: read it, never ship it. State the licence when you recommend a tool,
+      library or model.
 
     ## Subagents
     - A fully briefed implementation task goes to subagent_type `worker` (Sonnet, a much smaller start context), not general-purpose.

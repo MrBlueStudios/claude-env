@@ -111,6 +111,21 @@ else
   high "No LICENSE anywhere above this tree. This repo is public, so vendoring an unlicensed tree is a real problem, not a formality. If the licence lives in the upstream repo root, record it as \"$NAME LICENSE — <where it is>\" in $WHERE."
 fi
 
+# MIT + NO CLAUDE (MITNC-1.0, github.com/the-shop/mitnc, 2026-12-19) grants MIT terms to everyone
+# except Anthropic, and its section 1 makes every derivative carry that exclusion. Reading is
+# fine, so this is a note; but nothing under it may go into a product we ship. Looked for in
+# licence files, manifest licence fields and SPDX headers, and in the licence found above the tree.
+MITNC='LicenseRef-MITNC|MITNC-1\.0|MIT \+ NO CLAUDE'
+MITNC_HITS="$( { "${RG[@]}" -il -e "$MITNC" --glob 'LICENSE*' --glob 'COPYING*' "$ROOT"
+                 "${RG[@]}" -il -e "licen[sc]e.*($MITNC)" --glob package.json --glob pyproject.toml --glob Cargo.toml --glob plugin.json "$ROOT"
+                 "${RG[@]}" -il -e "SPDX-License-Identifier:.*($MITNC)" "$ROOT"
+                 [ -n "$LIC" ] && rg -il -e "$MITNC" "$LIC"; } 2>/dev/null | sort -u)"
+if [ -n "$MITNC_HITS" ]; then
+  # shellcheck disable=SC2001  # per-line prefix; see the note above
+  printf '  MITNC found in:\n%s\n' "$(echo "$MITNC_HITS" | sed 's/^/    /')"
+  warn "MITNC-1.0: custom licence, the anti-Anthropic exclusion flows down to derivatives; read-only, keep out of shipped products"
+fi
+
 if [ -n "$MANIFEST" ] && [ "$(jq -r '(.author.name // .author // "") | length' "$MANIFEST")" = 0 ]; then
   high "No named author in the manifest. The crew's bar is an official or identifiable author."
 fi

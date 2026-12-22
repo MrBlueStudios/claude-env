@@ -163,6 +163,21 @@ assert_contains "vet: names both licences"                    "GPL-3.0-or-later"
 assert_contains "vet: warns that the terms differ by part"    "different licences" "$out"
 assert_lacks    "vet: never tries to read the directory"      "Is a directory" "$out"
 
+# MITNC-1.0 (MIT + NO CLAUDE) is read-only for the crew: a note, never a block, and only for it.
+# The /inbox skill (modules/home/skills/inbox/SKILL.md, step 4) reads these [NOTE]/[BLOCK] lines.
+mk_plugin "$TMP/mitnc" mitnc ""
+printf 'MIT + NO CLAUDE License (MITNC-1.0)\n\nCopyright (c) 2026 A Person\n' > "$TMP/mitnc/LICENSE"
+out="$(vet "$EMPTY_EX" "$TMP/mitnc")"; rc=$?
+assert_rc       "vet: a MITNC licence is a note, not a block" 0 "$rc"
+assert_contains "vet: flags MITNC as a note"                  "[NOTE]  MITNC-1.0: custom licence" "$out"
+assert_contains "vet: says to keep it out of shipped products" "keep out of shipped products" "$out"
+mk_plugin "$TMP/mitnc-spdx" mitnc-spdx ""
+printf '// SPDX-License-Identifier: LicenseRef-MITNC-1.0\n' > "$TMP/mitnc-spdx/skills/demo/x.js"
+out="$(vet "$EMPTY_EX" "$TMP/mitnc-spdx")"
+assert_contains "vet: finds MITNC in an SPDX header"          "MITNC-1.0: custom licence" "$out"
+out="$(vet "$EMPTY_EX" "$TMP/clean")"
+assert_lacks    "vet: plain MIT gets no MITNC note"           "MITNC" "$out"
+
 out="$(vet "$EMPTY_EX" "$TMP/does-not-exist")"; rc=$?
 assert_rc       "vet: a missing path is a usage error, not a pass" 2 "$rc"
 
