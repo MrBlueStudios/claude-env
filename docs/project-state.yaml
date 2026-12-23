@@ -951,6 +951,7 @@ claude_todos:
     paths:
       - /home/leon-new/Projects/claude-env/docs/guide.md
   - id: ct-laya-clm
+    kind: build
     text: >-
       Fold Laya into the module at user scope, with CLM registered only when a tailnet host
       resolves
@@ -1473,6 +1474,8 @@ claude_todos:
       before changing it.
 
   - id: ct-unhobbling-audit
+
+    skills: [writing-for-agents]
     text: >-
       Run Anthropic's prompt-audit and harness-audit guides (anthropics/skills) against claude-env's CLAUDE.md files, skills and agents
     kind: review
