@@ -1557,6 +1557,7 @@ claude_todos:
     text: >-
       Try Voicebox (jamiepine/voicebox, MIT) on this laptop's CPU with the Kokoro engine and compare it with the kokoro-onnx path in research/local-voice.md
     kind: research
+    tools: [Write, Edit, Bash]
     status: open
     added: 2026-12-23
     done_when: >-
@@ -1569,6 +1570,7 @@ claude_todos:
     text: >-
       Run youtube-to-agent (JensHeitmann/youtube-to-agent, MIT) by hand on one video Léon shared for study and compare its cited skill with Claude's own notes from that video
     kind: research
+    tools: [Write, Edit, Bash]
     status: open
     added: 2026-12-23
     done_when: >-
@@ -1577,6 +1579,125 @@ claude_todos:
     - crew-vault/Ideas/youtube-to-agent-cited-skills.md
     note: >-
       From inbox #336 (2026-12-23, 9/12). Two weeks old, 91 stars: run from a scratch clone, never its install script.
+  - id: ct-t3code-cockpit-trial
+    text: Try T3 Code (MIT) as the crew's agent cockpit on one laptop and list which Loya OS features it
+      still lacks
+    kind: research
+    status: open
+    added: '2026-12-23'
+    done_when: 'Ideas/agent-cockpit-t3code.md records what works, what is missing against the Loya OS list
+      from inbox #217, and whether a fork or a small claude-env add-on is the next step'
+    tools:
+    - Write
+    - Edit
+    - Bash(nix run:*)
+    - Bash
+    paths:
+    - crew-vault/Ideas/agent-cockpit-t3code.md
+    note: 'Recovered 2026-12-23: inbox #206 and #217 had a next step that never reached the board.'
+  - id: ct-prompt-optimizer-ambition-pass
+    text: Add the six ambitious-prompt lines to the prompt-optimizer skill as its last pass and test them
+      on two real prompts
+    kind: build
+    status: open
+    added: '2026-12-23'
+    done_when: the skill has the pass, and the idea note records the two before/after prompts
+    skills:
+    - writing-skills
+    paths:
+    - crew-vault/Ideas/ambitious-prompts-checklist.md
+    note: 'Recovered 2026-12-23: Ideas/ambitious-prompts-checklist.md had a next step that never reached
+      the board.'
+  - id: ct-bash-only-worker-ab
+    text: Compare a Bash-only copy of the worker agent with the normal worker on the same three briefs
+    kind: research
+    status: open
+    added: '2026-12-23'
+    done_when: the idea note records tokens, time and result quality per brief for both arms, and whether
+      a Bash-only worker is worth keeping
+    tools:
+    - Write
+    - Edit
+    - Bash
+    paths:
+    - crew-vault/Ideas/bash-only-agent-harness.md
+    note: 'Recovered 2026-12-23: Ideas/bash-only-agent-harness.md had a next step that never reached the
+      board.'
+  - id: ct-projects-coordinator-trial
+    text: Run one non-client repo (crew-vault-shaper) as a Claude Code Project for one real task and judge
+      it as a coordinator
+    kind: research
+    status: open
+    added: '2026-12-23'
+    done_when: the idea note says what the Project feature added over plain sessions on that task, with
+      the task named
+    tools:
+    - Write
+    - Edit
+    - Bash
+    paths:
+    - crew-vault/Ideas/claude-code-projects-coordinator.md
+    note: 'Recovered 2026-12-23: Ideas/claude-code-projects-coordinator.md had a next step that never reached
+      the board.'
+  - id: ct-router-workers-deepseek
+    text: Find the DeepSeek router-and-workers write-up, read it and check the crew's setup against its
+      routing rules
+    kind: research
+    status: open
+    added: '2026-12-23'
+    done_when: the idea note links the write-up and lists which of its rules the crew already follows and
+      which it lacks
+    tools:
+    - Write
+    - Edit
+    paths:
+    - crew-vault/Ideas/router-and-workers-super-agent.md
+    note: 'Recovered 2026-12-23: Ideas/router-and-workers-super-agent.md had a next step that never reached
+      the board.'
+  - id: ct-observe-corrections-rung
+    text: Add a rung to the /observe ladder that asks whether a claude-guard rule, a just check or a tests.sh
+      test can catch a habit before it becomes a CLAUDE.md line
+    kind: build
+    status: open
+    added: '2026-12-23'
+    done_when: the observe skill has the rung, just test is green, and the idea note links the commit
+    skills:
+    - writing-skills
+    paths:
+    - crew-vault/Ideas/corrections-become-checks.md
+    note: 'Recovered 2026-12-23: Ideas/corrections-become-checks.md had a next step that never reached the
+      board.'
+  - id: ct-advisor-ab-result
+    text: Find the result of the 2026-12-09 Sonnet vs Sonnet+Opus-advisor A/B, or re-run it with launch
+      flags only
+    kind: research
+    status: open
+    added: '2026-12-23'
+    done_when: the idea note records both arms' cost and result per task, with each arm's modelUsage checked,
+      and says whether the worker launch line gets --advisor opus
+    tools:
+    - Write
+    - Edit
+    - Bash
+    paths:
+    - crew-vault/Ideas/claude-code-advisor-mode.md
+    note: 'Recovered 2026-12-23: Ideas/claude-code-advisor-mode.md (its 2026-12-09 arm was spoiled by a
+      persisted /advisor setting) had a next step that never reached the board.'
+  - id: ct-rea-mcp-ghidra-plan
+    text: Plan declaring REA's MCP server in mcp.nix with Ghidra only (no npx installer), for vibe-code-rescue
+      audits of software we may examine
+    kind: plan
+    status: open
+    added: '2026-12-23'
+    done_when: a plan names the mcp.nix entry, the Ghidra package and licence, and the legal limits from
+      the idea note, ready to build
+    skills:
+    - legal-audit
+    paths:
+    - crew-vault/Ideas/rea-reverse-engineer-anything.md
+    note: 'Recovered 2026-12-23: Ideas/rea-reverse-engineer-anything.md had a next step that never reached
+      the board.'
+
 
 my_todos:
   - id: mt-mcp-philosophy
