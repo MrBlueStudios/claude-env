@@ -192,8 +192,10 @@ new slugs.
      `~/Projects/docs/project-state.yaml` when that repo has none. Fields: `id`, `text` (the next
      step), `kind` (`research`, `plan`, `build` or `review`), `status: open`, `added` (today),
      `done_when` (what the note records once it is done), `paths: [crew-vault/Ideas/<slug>.md]`
-     and `note: From inbox #N (<date>, <score>/12).` Match the list's existing indentation and
-     load the file with `yaml.safe_load` afterwards.
+     and `note: From inbox #N (<date>, <score>/12).` Add what the launched session needs beyond
+     its kind's defaults: `tools` (a research session cannot write its finding without `Write`),
+     `mcp`, `skills`, and `model`/`effort` when the default is wrong for it. Match the list's
+     existing indentation and load the file with `yaml.safe_load` afterwards.
    - **Only Léon can do it** (a purchase, a login, a decision): a `- [ ]` line under the project's
      heading in the vault's `Inbox/My Todos.md` naming the issue, and nothing else in that file.
    Commit each touched state file in its own repo with `docs(state): add inbox #N todos`, staging

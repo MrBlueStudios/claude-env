@@ -1163,6 +1163,13 @@ assert_eq "backlog: absent done_when, paths and note leave no empty lines" "Rese
 $(printf "$CLOSE" a-res)" "$(blpy 'print(c.launch_argv(it["a-res"], d)[-1])')"
 assert_contains "backlog: review prompt starts with /review" "/review review it" "$(blpy 'print(c.launch_argv(it["a-rev"], d)[-1].splitlines()[0])')"
 assert_contains "backlog: quotes, \$(), backticks and newlines stay inside one argv element" "13 True False" "$(blpy 'a = c.launch_argv(it["a-evil"], d); print(len(a), "say \"hi\" it'"'"'s $(touch /tmp/pwn) `id`\nline two; echo done" in a[-1], any("touch" in x for x in a[:-1]))')"
+RICH='r = {"id": "r", "text": "t", "kind": "research", "model": "opus", "effort": "xhigh", "tools": ["Write", "Bash(nix run:*)"], "mcp": ["playwright", "nope"], "skills": "research, dataviz"}; a = c.launch_argv(r, d, {"playwright": {"command": "p"}, "other": {"command": "o"}})'
+assert_contains "backlog: an item's model and effort override its kind" "opus {\"effortLevel\":\"xhigh\"}" "$(blpy "$RICH; print(a[a.index('--model') + 1], a[a.index('--settings') + 1])")"
+assert_contains "backlog: an unknown model or effort falls back to the preset" "sonnet {\"effortLevel\":\"medium\"}" "$(blpy 'a = c.launch_argv({"id": "r", "text": "t", "kind": "research", "model": "gpt", "effort": "huge"}, d); print(a[a.index("--model") + 1], a[a.index("--settings") + 1])')"
+assert_contains "backlog: item tools join the allow-list and their base names the built-in set, skills add Skill" "Read,Grep,Glob,WebSearch,WebFetch,Bash,Write,Skill | Read,Grep,Glob,WebSearch,WebFetch,Bash(rg:*),Bash(fd:*),Write,Bash(nix run:*)" "$(blpy "$RICH; print(a[a.index('--tools') + 1], '|', a[a.index('--allowedTools') + 1])")"
+assert_contains "backlog: item tools on a kind with no allow-list become one" "Write" "$(blpy 'a = c.launch_argv({"id": "r", "text": "t", "kind": "build", "tools": ["Write"]}, d); print(a[a.index("--allowedTools") + 1], "--tools" in a)')"
+assert_contains "backlog: only the named, declared MCP servers are passed, still strictly" "True {'mcpServers': {'playwright': {'command': 'p'}}}" "$(blpy "$RICH; print('--strict-mcp-config' in a, json.loads(a[a.index('--mcp-config') + 1]))")"
+assert_contains "backlog: skills and undeclared MCP servers are named in the prompt" "Use these skills: research, dataviz|not declared, so work without them: nope" "$(blpy "$RICH; p = a[-1]; print(p.split(chr(10))[1] + '|' + p.split('but are ')[1].split(chr(10))[0])")"
 assert_contains "backlog: a todo with no kind has no argv" "None" "$(blpy 'print(c.launch_argv(it["a-nokind"], d))')"
 assert_contains "backlog: an unknown kind has no argv" "None" "$(blpy 'print(c.launch_argv(it["a-bad"], d))')"
 rm -f "$CT/kitten.log"

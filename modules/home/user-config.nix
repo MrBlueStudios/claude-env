@@ -64,7 +64,12 @@ let
     - Claude can do it: a `claude_todos` entry in that repo's `docs/project-state.yaml` with `id`,
       `text`, `status: open`, `added`, `done_when` and `kind` (research|plan|build|review; the
       kind picks the launched session's model and effort). No such file in the repo: use the
-      planning repo it belongs to.
+      planning repo it belongs to. The session starts with only its kind's tools and no MCP
+      servers (research: sonnet/medium, read and web only, no Write; plan: opus/high, plan mode;
+      build: sonnet/medium, all built-ins; review: opus/high, read only), so add what the task
+      needs: `tools` (e.g. `[Write, "Bash(nix run:*)"]`), `mcp` (server names from
+      `~/.claude.json`, e.g. `[playwright]`), `skills` (e.g. `[legal-audit]`), and `model` or
+      `effort` only when the kind's default is wrong for it.
     - Only ${cfg.user.name} can do it (a password, a decision, a physical act): a `- [ ]` line under
       the project's heading in the vault's `Inbox/My Todos.md`.
     Look for an existing entry first and update it rather than adding a duplicate.

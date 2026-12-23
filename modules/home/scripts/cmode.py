@@ -227,7 +227,9 @@ class PaneApp(App):
         self._head = (self.TITLE_TEXT, "")
         await self.refresh_pane(force=True)
         self.set_interval(self.POLL, self.refresh_pane)
-        self.set_interval(5.0, self.tick_head)  # keeps 'updated Ns ago' moving between rebuilds
+        self.set_interval(
+            5.0, self.tick_head
+        )  # keeps 'updated Ns ago' moving between rebuilds
 
     async def action_force(self) -> None:
         await self.refresh_pane(force=True)
@@ -436,7 +438,9 @@ def attention(tasks):
     key = lambda t: str(t.get("id") or t["subject"])  # noqa: E731
     flag = attention_flag()
     if flag:
-        items.append({"id": f"prompt-{flag[1]}", "subject": flag[2] or "waiting for you"})
+        items.append(
+            {"id": f"prompt-{flag[1]}", "subject": flag[2] or "waiting for you"}
+        )
     new = [t for t in items if key(t) not in seen]
     if not new:
         return []
@@ -447,7 +451,17 @@ def attention(tasks):
     if in_dash():
         run(["kitten", "@", "focus-tab"] + tab_match())
     for t in new:
-        run(["notify-send", "-a", "Claude Code", "-u", "normal", "Needs you", t["subject"][:200]])
+        run(
+            [
+                "notify-send",
+                "-a",
+                "Claude Code",
+                "-u",
+                "normal",
+                "Needs you",
+                t["subject"][:200],
+            ]
+        )
     return new
 
 
@@ -488,7 +502,11 @@ class TasksApp(PaneApp):
             attention_flag()
         )
         if alert != getattr(self, "_alert", False) and in_dash():
-            run(["kitten", "@", "set-tab-title"] + tab_match() + ["▲ tasks" if alert else "tasks"])
+            run(
+                ["kitten", "@", "set-tab-title"]
+                + tab_match()
+                + ["▲ tasks" if alert else "tasks"]
+            )
         self._alert = alert
         self._keep = self._list_index()
         total = len(self._tasks)
@@ -807,7 +825,11 @@ def read_todo_groups() -> list:
         groups = parse_todos(TODO_FILE.read_text(errors="replace"))
     except OSError:
         return []
-    want = [w.strip().lower() for w in os.environ.get("CMODE_PROJECTS", "").split(",") if w.strip()]
+    want = [
+        w.strip().lower()
+        for w in os.environ.get("CMODE_PROJECTS", "").split(",")
+        if w.strip()
+    ]
     if not want:
         return groups
     return [g for g in groups if any(w in g["project"].lower() for w in want)]
@@ -825,7 +847,9 @@ def todo_view():
 
 def save_todo_view(collapsed, show_done: bool) -> None:
     try:
-        TODO_VIEW.write_text(json.dumps({"collapsed": sorted(collapsed), "done": show_done}))
+        TODO_VIEW.write_text(
+            json.dumps({"collapsed": sorted(collapsed), "done": show_done})
+        )
     except OSError:
         pass  # the view just resets on the next start
 
@@ -881,7 +905,9 @@ def todo_item_lines(it, width: int) -> list:
         "~": (f"[{DIM}]⏸[/]", DIM),
         "x": (f"[{OK}]✓[/]", DIM),
     }[it["state"]]
-    plain = wrap_hang(it["text"], width - 2)  # 2 columns of indent under the project header
+    plain = wrap_hang(
+        it["text"], width - 2
+    )  # 2 columns of indent under the project header
     tag = it["guides"] and "guide"
     extra = []
     if tag and len(plain[-1]) + 2 + len(tag) <= width - 4:
@@ -917,7 +943,16 @@ def toggle_todo(lineno: int) -> None:
 
 PROJECTS_DIR = HOME / "Projects"
 BACKLOG_DEPTH = 4  # how far under PROJECTS_DIR to look for repos
-BACKLOG_SKIP = {"node_modules", "venv", "target", "dist", "build", "result", "vendor", "__pycache__"}
+BACKLOG_SKIP = {
+    "node_modules",
+    "venv",
+    "target",
+    "dist",
+    "build",
+    "result",
+    "vendor",
+    "__pycache__",
+}
 # next/later/in_progress are what claude_todos really use ("open" is the my_todos word); blocked
 # waits on something and done is closed, so neither is offered for launching.
 BACKLOG_OPEN = ("open", "in_progress", "next", "later")
@@ -968,32 +1003,80 @@ LAUNCH_PRESETS = {
 }
 
 
-def launch_argv(todo, project_dir):
+MODELS = ("haiku", "sonnet", "opus", "fable")
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+
+
+def declared_mcp_servers():
+    """{name: config} of the user-scope MCP servers home-manager wrote into ~/.claude.json (mcp.nix)."""
+    try:
+        return json.loads((HOME / ".claude.json").read_text()).get("mcpServers") or {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _names(val):
+    """A yaml list or comma string as a list of non-empty names."""
+    items = val if isinstance(val, list) else str(val or "").split(",")
+    return [str(x).strip() for x in items if str(x).strip()]
+
+
+def launch_argv(todo, project_dir, servers=None):
     """The `claude` command line for one backlog item, or None when its kind is not a preset.
 
-    Pure, and an argv rather than a shell string, so quotes, `$()` and newlines in the task text
-    stay inside the one prompt argument.
+    The item may override the preset's `model` and `effort`, and add `tools` (allow-list entries such
+    as Write or Bash(nix run:*)), `mcp` (names of servers in ~/.claude.json, or `servers`) and `skills`
+    (named in the prompt). Pure, and an argv rather than a shell string, so quotes, `$()` and newlines
+    in the task text stay inside the one prompt argument.
     """
     preset = LAUNCH_PRESETS.get(todo.get("kind"))
     if preset is None:
         return None
     name = todo.get("project") or Path(project_dir).name
     prompt = [preset["lead"] + todo["text"]]
-    for label, key in (("Done when", "done_when"), ("Relevant paths", "paths"), ("Note", "note")):
+    for label, key in (
+        ("Done when", "done_when"),
+        ("Relevant paths", "paths"),
+        ("Note", "note"),
+    ):
         val = todo.get(key)
         if isinstance(val, list):
             val = ", ".join(str(v) for v in val)
         if val:
             prompt.append(f"{label}: {str(val).strip()}")
+    skills, extra, wanted = (
+        _names(todo.get("skills")),
+        _names(todo.get("tools")),
+        _names(todo.get("mcp")),
+    )
+    if skills:
+        prompt.append("Use these skills: " + ", ".join(skills))
+    servers = declared_mcp_servers() if servers is None and wanted else (servers or {})
+    chosen = {s: servers[s] for s in wanted if s in servers}
+    if missing := [s for s in wanted if s not in servers]:
+        prompt.append(
+            "These MCP servers were asked for but are not declared, so work without them: "
+            + ", ".join(missing)
+        )
     prompt.append(CLOSING.format(today=time.strftime("%Y-%m-%d"), id=todo["id"]))
-    settings = json.dumps({"effortLevel": preset["effort"]}, separators=(",", ":"))
-    mcp = json.dumps({"mcpServers": preset.get("mcp", {})}, separators=(",", ":"))
-    argv = ["claude", "--model", preset["model"], "--settings", settings]
+    model = todo.get("model") if todo.get("model") in MODELS else preset["model"]
+    effort = todo.get("effort") if todo.get("effort") in EFFORTS else preset["effort"]
+    settings = json.dumps({"effortLevel": effort}, separators=(",", ":"))
+    mcp = json.dumps(
+        {"mcpServers": {**preset.get("mcp", {}), **chosen}}, separators=(",", ":")
+    )
+    argv = ["claude", "--model", model, "--settings", settings]
     argv += ["--strict-mcp-config", "--mcp-config", mcp]
     if "builtin" in preset:
-        argv += ["--tools", preset["builtin"]]
-    if "tools" in preset:
-        argv += ["--allowedTools", preset["tools"]]
+        builtin = (
+            preset["builtin"].split(",")
+            + [t.split("(")[0] for t in extra]
+            + (["Skill"] if skills else [])
+        )
+        argv += ["--tools", ",".join(dict.fromkeys(builtin))]
+    if "tools" in preset or extra:
+        allowed = ([preset["tools"]] if "tools" in preset else []) + extra
+        argv += ["--allowedTools", ",".join(allowed)]
     if "mode" in preset:
         argv += ["--permission-mode", preset["mode"]]
     return argv + ["--name", f"{name}: {todo['id']}", "\n".join(prompt)]
@@ -1025,7 +1108,17 @@ def launch_session(todo, project_dir) -> bool:
 def open_window(argv, cwd) -> bool:
     """Run argv in a new kitty OS window through the remote control (same route as launch_session)."""
     env = f"PATH={os.environ.get('PATH', '')}"  # the kitty server's PATH is not ours
-    cmd = ["kitten", "@", "launch", "--type=os-window", "--cwd", str(cwd), "--env", env, "--"]
+    cmd = [
+        "kitten",
+        "@",
+        "launch",
+        "--type=os-window",
+        "--cwd",
+        str(cwd),
+        "--env",
+        env,
+        "--",
+    ]
     try:
         done = subprocess.run(
             cmd + argv,
@@ -1049,7 +1142,9 @@ def backlog_dirs(root: Path = PROJECTS_DIR) -> list:
     found = []
     for dirpath, dirnames, _ in os.walk(root):
         here = Path(dirpath)
-        dirnames[:] = [d for d in dirnames if not d.startswith(".") and d not in BACKLOG_SKIP]
+        dirnames[:] = [
+            d for d in dirnames if not d.startswith(".") and d not in BACKLOG_SKIP
+        ]
         if len(here.parts) - len(root.parts) >= BACKLOG_DEPTH:
             dirnames[:] = []
         if (here / "docs/project-state.yaml").is_file() and not (
@@ -1067,11 +1162,20 @@ def read_backlog(dirs) -> list:
             state = yaml.safe_load((d / "docs/project-state.yaml").read_text())
             todos = state["claude_todos"]
             name = state.get("project")
-        except (OSError, ValueError, yaml.YAMLError, TypeError, KeyError, AttributeError):
+        except (
+            OSError,
+            ValueError,
+            yaml.YAMLError,
+            TypeError,
+            KeyError,
+            AttributeError,
+        ):
             continue  # unreadable, not a mapping, or no backlog
         items = []
         for t in todos if isinstance(todos, list) else []:
-            if not (isinstance(t, dict) and t.get("id") and isinstance(t.get("text"), str)):
+            if not (
+                isinstance(t, dict) and t.get("id") and isinstance(t.get("text"), str)
+            ):
                 continue
             if t.get("status") in BACKLOG_OPEN:
                 items.append({**t, "id": str(t["id"]), "project": str(name or d.name)})
@@ -1085,14 +1189,19 @@ def backlog_rows(groups) -> list:
     rows = []
     for g in groups:
         rows.append(("head", g["project"], g))
-        rows += [("item", f"{g['dir']}:{it['id']}", {**it, "dir": g["dir"]}) for it in g["items"]]
+        rows += [
+            ("item", f"{g['dir']}:{it['id']}", {**it, "dir": g["dir"]})
+            for it in g["items"]
+        ]
     return rows
 
 
 def backlog_item_lines(it, width: int) -> list:
     """A backlog item as todo_item_lines draws it, with its kind as a leading badge."""
     badge = it.get("kind") if it.get("kind") in LAUNCH_PRESETS else "?"
-    return todo_item_lines({"state": " ", "text": f"[{badge}] {it['text']}", "guides": []}, width)
+    return todo_item_lines(
+        {"state": " ", "text": f"[{badge}] {it['text']}", "guides": []}, width
+    )
 
 
 class TodoApp(PaneApp):
@@ -1123,7 +1232,9 @@ class TodoApp(PaneApp):
 
     def _cursor_row(self):
         idx = self._list_index()
-        return self._rows[idx] if idx is not None and 0 <= idx < len(self._rows) else None
+        return (
+            self._rows[idx] if idx is not None and 0 <= idx < len(self._rows) else None
+        )
 
     async def action_send_todo(self) -> None:
         """Hand the highlighted todo to Claude as the next thing to work on."""
@@ -1162,7 +1273,11 @@ class TodoApp(PaneApp):
     def signature(self):
         if self._view == "backlog":
             files = [d / "docs/project-state.yaml" for d in self._projects()]
-            return ("backlog", self.cols(), *[(f, f.stat().st_mtime) for f in files if f.is_file()])
+            return (
+                "backlog",
+                self.cols(),
+                *[(f, f.stat().st_mtime) for f in files if f.is_file()],
+            )
         sel = SELECTION
         return (
             self._view,
@@ -1178,7 +1293,9 @@ class TodoApp(PaneApp):
 
     async def action_swap(self) -> None:
         # Opened from a todo with a guide, show that one; otherwise BRAIN's pick (SELECTION).
-        self._guide_path = todo_guide_path(self._cursor_row()) if self._view == "list" else None
+        self._guide_path = (
+            todo_guide_path(self._cursor_row()) if self._view == "list" else None
+        )
         self._view = "guide" if self._view == "list" else "list"
         await self.refresh_pane(force=True)
 
@@ -1200,11 +1317,18 @@ class TodoApp(PaneApp):
             if kind == "head":
                 n = len(obj["items"])
                 text = f"[{LAV}][b]{esc(obj['project'])}[/b][/]  [{TEXT}]open {n}[/]"
-                items.append(ListItem(Label(text), classes="grp first" if i == 0 else "grp"))
+                items.append(
+                    ListItem(Label(text), classes="grp first" if i == 0 else "grp")
+                )
             else:
-                items.append(ListItem(Label("\n".join(backlog_item_lines(obj, self.cols())))))
+                items.append(
+                    ListItem(Label("\n".join(backlog_item_lines(obj, self.cols()))))
+                )
         n_open = sum(len(g["items"]) for g in groups)
-        return [ListView(*items)], ("CLAUDE BACKLOG", f"open {n_open} · enter launches · b back")
+        return [ListView(*items)], (
+            "CLAUDE BACKLOG",
+            f"open {n_open} · enter launches · b back",
+        )
 
     def _build_guide(self):
         sel = SELECTION
@@ -1230,13 +1354,19 @@ class TodoApp(PaneApp):
         for kind, _, obj in self._rows:
             if kind == "head":
                 text = todo_head_text(obj, self._collapsed, self._show_done)
-                items.append(ListItem(Label(text), classes="grp first" if first else "grp"))
+                items.append(
+                    ListItem(Label(text), classes="grp first" if first else "grp")
+                )
                 first = False
             else:
-                items.append(ListItem(Label("\n".join(todo_item_lines(obj, self.cols())))))
+                items.append(
+                    ListItem(Label("\n".join(todo_item_lines(obj, self.cols()))))
+                )
         every = [i for g in groups for i in g["items"]]
         n_open, _, _ = todo_counts(every)
-        meta = f"open {n_open}/{len(every)}" + (" · done shown" if self._show_done else "")
+        meta = f"open {n_open}/{len(every)}" + (
+            " · done shown" if self._show_done else ""
+        )
         return [ListView(*items)], ("MY TODO", meta)
 
     def _list_index(self):
@@ -1523,7 +1653,9 @@ WORKING_S, STALLED_S, RECENT_S = 20, 180, 2 * 3600
 def clock(epoch, now) -> str:
     """'14:20' for a time today, 'Thu 14:20' for another day."""
     t = time.localtime(epoch)
-    same_day = time.strftime("%Y%m%d", t) == time.strftime("%Y%m%d", time.localtime(now))
+    same_day = time.strftime("%Y%m%d", t) == time.strftime(
+        "%Y%m%d", time.localtime(now)
+    )
     return time.strftime("%H:%M" if same_day else "%a %H:%M", t)
 
 
@@ -1564,9 +1696,13 @@ def limit_line(pct, resets_at, now, window):
         return DIM, "window has reset since the last update"
     alert = severity(float(pct) / 100)
     if state == "before":
-        return (alert or WARN), f"on pace to hit the limit at {clock(hit, now)} (before reset)"
+        return (
+            alert or WARN
+        ), f"on pace to hit the limit at {clock(hit, now)} (before reset)"
     if hit is not None:
-        return (alert or DIM), f"ok, pace reaches the limit at {clock(hit, now)} (after reset)"
+        return (
+            alert or DIM
+        ), f"ok, pace reaches the limit at {clock(hit, now)} (after reset)"
     return (alert or DIM), "ok"
 
 
@@ -1605,7 +1741,14 @@ def session_rows(entries, own: str, now, limit: int = 5) -> list:
     rows = []
     for e in live[:limit]:
         age = max(0, now - e["last_write"])
-        rows.append((e["sid"], stall_label(age, e["waiting"], e["in_progress"]), age, e["sid"] == own))
+        rows.append(
+            (
+                e["sid"],
+                stall_label(age, e["waiting"], e["in_progress"]),
+                age,
+                e["sid"] == own,
+            )
+        )
     return rows
 
 
@@ -1618,7 +1761,9 @@ def scan_sessions(cwd: Path) -> list:
     """
     out = []
     try:
-        files = list((PROJECTS_DIR / re.sub(r"[^A-Za-z0-9]", "-", str(cwd))).glob("*.jsonl"))
+        files = list(
+            (PROJECTS_DIR / re.sub(r"[^A-Za-z0-9]", "-", str(cwd))).glob("*.jsonl")
+        )
     except OSError:
         return out
     for f in files:
@@ -1631,11 +1776,15 @@ def scan_sessions(cwd: Path) -> list:
             for t in td.glob("*.json"):
                 try:
                     last = max(last, t.stat().st_mtime)
-                    busy = busy or json.loads(t.read_text()).get("status") == "in_progress"
+                    busy = (
+                        busy or json.loads(t.read_text()).get("status") == "in_progress"
+                    )
                 except (OSError, ValueError, AttributeError):
                     continue
         waiting = (STATE_DIR / f"cmode-attention-{f.stem}").exists()
-        out.append({"sid": f.stem, "last_write": last, "waiting": waiting, "in_progress": busy})
+        out.append(
+            {"sid": f.stem, "last_write": last, "waiting": waiting, "in_progress": busy}
+        )
     return out
 
 
@@ -1771,7 +1920,10 @@ class StatusApp(PaneApp):
         rows = session_rows(scan_sessions(cwd), own, now)
         for sid, label, age, is_own in rows:
             tag = f"  [{LAV}]this session[/]" if is_own else ""
-            row("", f"[{STALL_COLOUR[label]}]{label:<8}[/]{sid[:8]}  [{DIM}]{ago(age)} ago[/]{tag}")
+            row(
+                "",
+                f"[{STALL_COLOUR[label]}]{label:<8}[/]{sid[:8]}  [{DIM}]{ago(age)} ago[/]{tag}",
+            )
         if not rows:
             row("", f"[{DIM}]no recent session in this project[/]")
 
@@ -1785,7 +1937,13 @@ class StatusApp(PaneApp):
         head("KEYS")
         for tip in TIPS:
             first, *rest = wrap_hang(tip, self.cols())
-            widgets.append(Static("\n".join([f"[{DIM}]·[/] {esc(first)}"] + [f"  {esc(r)}" for r in rest])))
+            widgets.append(
+                Static(
+                    "\n".join(
+                        [f"[{DIM}]·[/] {esc(first)}"] + [f"  {esc(r)}" for r in rest]
+                    )
+                )
+            )
         return widgets, ("STATUS", mode)
 
 
@@ -2251,7 +2409,9 @@ def artifact_rows(sid: str):
     if not bin_ or not sid:
         return None
     # --all: without it the CLI keeps only the cwd's project, and a session can write anywhere.
-    out = run([bin_, "--all", "--session", sid, "--limit", "200", "--json"], timeout=5.0)
+    out = run(
+        [bin_, "--all", "--session", sid, "--limit", "200", "--json"], timeout=5.0
+    )
     try:
         rows = json.loads(out)
     except ValueError:
@@ -2287,7 +2447,9 @@ def artifact_groups(rows) -> list:
     by = {}
     for r in rows:
         by.setdefault(r.get("kind") or "code", []).append(r)
-    kinds = [k for k in KIND_ORDER if k in by] + sorted(k for k in by if k not in KIND_ORDER)
+    kinds = [k for k in KIND_ORDER if k in by] + sorted(
+        k for k in by if k not in KIND_ORDER
+    )
     return [(k, by[k]) for k in kinds]
 
 
@@ -2365,7 +2527,9 @@ class ArtifactsApp(PaneApp):
 
     def _cursor_row(self):
         idx = self._list_index()
-        return self._rows[idx] if idx is not None and 0 <= idx < len(self._rows) else None
+        return (
+            self._rows[idx] if idx is not None and 0 <= idx < len(self._rows) else None
+        )
 
     def build(self):
         own = os.environ.get("CMODE_SESSION_ID", "")
@@ -2382,7 +2546,12 @@ class ArtifactsApp(PaneApp):
             )
         rows = artifact_rows(sid)
         if rows is None:
-            return [Static("no artifact index yet, it fills as Claude writes files", classes="empty")], (
+            return [
+                Static(
+                    "no artifact index yet, it fills as Claude writes files",
+                    classes="empty",
+                )
+            ], (
                 self.TITLE_TEXT,
                 "empty",
             )
@@ -2393,12 +2562,16 @@ class ArtifactsApp(PaneApp):
             title = Path(info[1]).name if info else self._pick[:8]
             when = f" · {ago(time.time() - info[2])} ago" if info else ""
             widgets += [
-                Static(f"[{LAV}]other session[/]  {esc(title)}{when}  [{DIM}]S next[/]"),
+                Static(
+                    f"[{LAV}]other session[/]  {esc(title)}{when}  [{DIM}]S next[/]"
+                ),
                 Static(""),
             ]
             meta = f"{title} · {len(rows)} files"
         if not rows:
-            widgets.append(Static("no files written in this session yet", classes="empty"))
+            widgets.append(
+                Static("no files written in this session yet", classes="empty")
+            )
             return widgets, (self.TITLE_TEXT, meta)
         self._newest = max((r.get("last_ts") or 0) for r in rows) or None
         now, base, items, first = time.time(), Path.cwd(), [], True
@@ -2444,7 +2617,10 @@ class ArtifactsApp(PaneApp):
         argv = editor_argv(r["path"]) if r.get("kind") in EDITOR_KINDS else None
         if argv:
             ok = open_window(argv, Path(r["path"]).parent)
-            self.set_head(self.TITLE_TEXT, f"{'opened' if ok else 'could not open'} {Path(r['path']).name[:28]}")
+            self.set_head(
+                self.TITLE_TEXT,
+                f"{'opened' if ok else 'could not open'} {Path(r['path']).name[:28]}",
+            )
             return
         opener = tool("xdg-open")
         if not opener:
@@ -2477,7 +2653,9 @@ class ArtifactsApp(PaneApp):
         if len(ids) == 1:
             self.set_head(self.TITLE_TEXT, "no other session has artifacts")
             return
-        self._pick = ids[(ids.index(self._pick) + 1) % len(ids) if self._pick in ids else 0]
+        self._pick = ids[
+            (ids.index(self._pick) + 1) % len(ids) if self._pick in ids else 0
+        ]
         await self.refresh_pane(force=True)
 
 
@@ -2563,14 +2741,19 @@ def describe_error(exc) -> str:
     if isinstance(reason, (TimeoutError, socket.timeout)):
         return "timeout"
     if isinstance(reason, ssl.SSLError):
-        return "TLS error: " + (getattr(reason, "verify_message", None) or str(reason))[:60]
+        return (
+            "TLS error: "
+            + (getattr(reason, "verify_message", None) or str(reason))[:60]
+        )
     if isinstance(reason, ConnectionRefusedError):
         return "connection refused"
     return (str(reason) or type(reason).__name__)[:60]
 
 
 class _CappedRedirects(urllib.request.HTTPRedirectHandler):
-    max_redirections = SITE_REDIRECTS  # followed hops; the next one raises HTTPError(3xx)
+    max_redirections = (
+        SITE_REDIRECTS  # followed hops; the next one raises HTTPError(3xx)
+    )
 
 
 def make_opener(*handlers):
@@ -2581,7 +2764,9 @@ def peer_tls_days(host: str, timeout: float = SITE_TIMEOUT):
     """Days left on the certificate the host serves on :443, or None when it cannot be read."""
     try:
         with socket.create_connection((host, 443), timeout=timeout) as raw:
-            with ssl.create_default_context().wrap_socket(raw, server_hostname=host) as tls:
+            with ssl.create_default_context().wrap_socket(
+                raw, server_hostname=host
+            ) as tls:
                 return tls_days_left(tls.getpeercert()["notAfter"])
     except (OSError, ssl.SSLError, KeyError, ValueError):
         return None
@@ -2591,7 +2776,15 @@ def check_site(host: str, opener=None, tls_fn=peer_tls_days) -> dict:
     """One HTTPS GET (5s, at most 3 redirects) plus the certificate's days left. Never raises."""
     url = f"https://{host}/"
     req = urllib.request.Request(url, headers={"User-Agent": "cmode-sites/1"})
-    res = {"host": host, "status": None, "ms": None, "redirect": "", "tls_days": None, "error": "", "at": time.time()}
+    res = {
+        "host": host,
+        "status": None,
+        "ms": None,
+        "redirect": "",
+        "tls_days": None,
+        "error": "",
+        "at": time.time(),
+    }
     t0 = time.monotonic()
     try:
         with (opener or make_opener()).open(req, timeout=SITE_TIMEOUT) as r:
@@ -2625,8 +2818,15 @@ class SiteChecker:
         try:
             res = self.check(host)
         except Exception as e:
-            res = {"host": host, "status": None, "ms": None, "redirect": "", "tls_days": None,
-                   "error": describe_error(e), "at": self.clock()}
+            res = {
+                "host": host,
+                "status": None,
+                "ms": None,
+                "redirect": "",
+                "tls_days": None,
+                "error": describe_error(e),
+                "at": self.clock(),
+            }
         with self.lock:
             self.results[host] = res
 
@@ -2691,7 +2891,10 @@ class SitesApp(PaneApp):
             self.checker = SiteChecker()
         hosts = load_sites()
         if not hosts:
-            return [Static(f"no domains in {sites_path()}", classes="empty")], ("SITES", "")
+            return [Static(f"no domains in {sites_path()}", classes="empty")], (
+                "SITES",
+                "",
+            )
         got = self.checker.poll(hosts)
         now = time.time()
         widgets = []
@@ -2699,9 +2902,14 @@ class SitesApp(PaneApp):
             widgets += [Static(fmt_site(got.get(h), now)), Static("")]
         widgets.append(Static(f"[{DIM}]{SITES_NOTE}[/]"))
         down = sum(
-            1 for r in got.values() if classify(r["status"], r["ms"], r["tls_days"]) == "down"
+            1
+            for r in got.values()
+            if classify(r["status"], r["ms"], r["tls_days"]) == "down"
         )
-        return widgets, ("SITES", f"{len(got) - down} up · {down} down" if got else "checking")
+        return widgets, (
+            "SITES",
+            f"{len(got) - down} up · {down} down" if got else "checking",
+        )
 
 
 # --- entry -------------------------------------------------------------------
