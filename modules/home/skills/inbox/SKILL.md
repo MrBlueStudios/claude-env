@@ -199,7 +199,9 @@ new slugs.
    - **Only Léon can do it** (a purchase, a login, a decision): a `- [ ]` line under the project's
      heading in the vault's `Inbox/My Todos.md` naming the issue, and nothing else in that file.
    Commit each touched state file in its own repo with `docs(state): add inbox #N todos`, staging
-   only that file. If the file already held someone else's uncommitted changes, leave it
+   only that file, and run the commit from inside that repo (`cd <repo> && jj commit
+   docs/project-state.yaml …`, or `git` where the repo has no `.jj`): `jj -R <repo>` resolves the
+   path from the current directory and silently commits nothing. If the file already held someone else's uncommitted changes, leave it
    uncommitted and say so in the summary.
 
 **Every judged issue gets the verdict comment**, these six lines:
