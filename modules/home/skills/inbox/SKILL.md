@@ -10,7 +10,8 @@ Every share the crew sent from a phone or laptop is an open issue on `MrBlueStud
 This run takes each one to a **verdict**: filed as an idea and kept open as a `todo`, or closed
 as `skipped` or `unsafe`, with the reason in a comment the sharer sees on their phone. The run
 is done when every issue in the queue has a verdict or a waiting label (`retry`, `needs-you`),
-the vault lints clean, and the summary table is printed.
+the vault lints clean, every worth-it share's next step is on the todo board, and the summary
+table is printed.
 
 Design and reasons: `~/Projects/claude-env/docs/superpowers/specs/2026-11-25-share-inbox-design.md`.
 
@@ -182,6 +183,22 @@ new slugs.
    The body holds the summary, the score line, and where it was already known.
 3. Run `CM lint`, then `CM index`. A lint problem is fixed in the note before going on. The
    vault is committed only when lint is clean.
+4. **Put the next step on the board.** The cmode todo tab reads only `claude_todos` in a
+   `docs/project-state.yaml` and the vault's `Inbox/My Todos.md`, so a note and a `todo` issue
+   alone never reach it. First look for an entry whose `paths` already names this note; if one
+   exists, update it instead of adding another.
+   - **Claude can do it** (a trial, a vet, a comparison): add a `claude_todos` entry to the
+     `docs/project-state.yaml` in the note's `project` repo (its `path` from `CM projects`), or to
+     `~/Projects/docs/project-state.yaml` when that repo has none. Fields: `id`, `text` (the next
+     step), `kind` (`research`, `plan`, `build` or `review`), `status: open`, `added` (today),
+     `done_when` (what the note records once it is done), `paths: [crew-vault/Ideas/<slug>.md]`
+     and `note: From inbox #N (<date>, <score>/12).` Match the list's existing indentation and
+     load the file with `yaml.safe_load` afterwards.
+   - **Only Léon can do it** (a purchase, a login, a decision): a `- [ ]` line under the project's
+     heading in the vault's `Inbox/My Todos.md` naming the issue, and nothing else in that file.
+   Commit each touched state file in its own repo with `docs(state): add inbox #N todos`, staging
+   only that file. If the file already held someone else's uncommitted changes, leave it
+   uncommitted and say so in the summary.
 
 **Every judged issue gets the verdict comment**, these six lines:
 
@@ -221,4 +238,5 @@ git -C ~/Projects/crew-vault commit -m "chore(inbox): file N shares"
 git -C ~/Projects/crew-vault push
 ```
 
-Finish with a table: issue, `kind`, title, verdict, score, `fetch:` line.
+Finish with a table: issue, `kind`, title, verdict, score, `fetch:` line, and for worth it the
+board entry (`claude_todos` id and file, or the My Todos line).
