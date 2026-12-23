@@ -976,10 +976,14 @@ LAUNCH_PRESETS = {
     "research": {
         "model": "sonnet",
         "effort": "medium",
-        "builtin": "Read,Grep,Glob,WebSearch,WebFetch,Bash",
-        "tools": "Read,Grep,Glob,WebSearch,WebFetch,Bash(rg:*),Bash(fd:*)",
-        "lead": "Research this and give a written finding with sources (URLs or file paths). "
-        "Do not edit code. Task: ",
+        # Write/Edit so the finding lands in the note or file `done_when` names; the Bash list is
+        # read-and-fetch only (clone shallow, vet, query), never install or run what was fetched
+        "builtin": "Read,Grep,Glob,WebSearch,WebFetch,Bash,Write,Edit",
+        "tools": "Read,Grep,Glob,WebSearch,WebFetch,Write,Edit,Bash(rg:*),Bash(fd:*),Bash(gh:*),"
+        "Bash(git clone:*),Bash(git log:*),Bash(curl:*),Bash(jq:*),Bash(nix search:*),"
+        "Bash(nix eval:*),Bash(just vet:*)",
+        "lead": "Research this and write the finding with sources (URLs or file paths) where "
+        "'Done when' says. Do not edit code. Task: ",
     },
     "plan": {
         "model": "opus",
@@ -997,7 +1001,8 @@ LAUNCH_PRESETS = {
         "model": "opus",
         "effort": "high",
         "builtin": "Read,Grep,Glob,Bash",
-        "tools": "Read,Grep,Glob,Bash(jj diff:*),Bash(jj log:*),Bash(git diff:*),Bash(git log:*)",
+        "tools": "Read,Grep,Glob,Bash(jj diff:*),Bash(jj log:*),Bash(git diff:*),Bash(git log:*),"
+        "Bash(git clone:*),Bash(gitleaks:*),Bash(just vet:*)",
         "lead": "/review ",
     },
 }
