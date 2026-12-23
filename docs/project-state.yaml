@@ -1697,6 +1697,24 @@ claude_todos:
     - crew-vault/Ideas/rea-reverse-engineer-anything.md
     note: 'Recovered 2026-12-23: Ideas/rea-reverse-engineer-anything.md had a next step that never reached
       the board.'
+  - id: ct-bughunter-vs-security-audit
+    text: Compare Claude-BugHunter's 59 hunt-* web-app skills with the security-audit skill and list the
+      vulnerability classes it covers that ours misses
+    kind: research
+    status: open
+    added: '2026-12-23'
+    done_when: the idea note lists the missing classes with the BugHunter skill names, and says which (if
+      any) to adapt into security-audit, keeping its scope rules
+    tools:
+    - Write
+    - Edit
+    - Bash(git clone:*)
+    skills:
+    - security-audit
+    paths:
+    - crew-vault/Ideas/seven-skills-ffmpeg-opuscar-bughunter.md
+    note: 'From inbox #343 (2026-12-23, 9/12). Read only; never install the 88-skill bundle or point it
+      at anything.'
 
 
 my_todos:
