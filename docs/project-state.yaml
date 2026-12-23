@@ -1474,11 +1474,10 @@ claude_todos:
       before changing it.
 
   - id: ct-unhobbling-audit
-
+    kind: audit
     skills: [writing-for-agents]
     text: >-
       Run Anthropic's prompt-audit and harness-audit guides (anthropics/skills) against claude-env's CLAUDE.md files, skills and agents
-    kind: review
     status: open
     done_when: >-
       a report in docs/ lists every anti-pattern hit with file and line and a cut-or-keep call, and one session is measured before and after the cuts
@@ -1516,9 +1515,9 @@ claude_todos:
     note: >-
       From the 2026-12-14 inbox run, crew-vault #303; details in crew-vault Ideas/context-mode-tool-output-store.md. Licence is Elastic 2.0: crew-internal use only, never in anything hosted for customers.
   - id: ct-sleepytoken-vet
+    kind: vet
     text: >-
       Vet erkamyaman/sleepytoken (MIT, one week old) before anyone lets it spend leftover quota on crew notes overnight
-    kind: review
     status: open
     done_when: >-
       the idea note says install or not, with the vet output, how it picks ideas, and where its agents can write
@@ -1718,6 +1717,51 @@ claude_todos:
     - crew-vault/Ideas/seven-skills-ffmpeg-opuscar-bughunter.md
     note: 'From inbox #343 (2026-12-23, 9/12). Read only; never install the 88-skill bundle or point it
       at anything.'
+  - id: ct-hud-rust-plan
+    text: Plan porting the cmode panes and the claude-mode dashboard to one Rust binary (ratatui), with
+      file watching instead of polling
+    kind: plan
+    status: open
+    added: '2026-12-23'
+    done_when: docs/superpowers/specs/ has a plan with measured targets (all panes under 40 MB RSS together,
+      under 0.5% of one core idle, first frame under 100 ms), the pane-by-pane port order, which data contracts
+      stay (project-state.yaml, My Todos.md, session jsonl) and how tests.sh coverage carries over
+    paths:
+    - modules/home/scripts/cmode.py
+    - docs/superpowers/specs
+    note: 'Asked 2026-12-23. Measured that day: five Python panes 360 MB RSS, about 2.4% of one core, 0.5
+      s to load and read the backlog. The RAM crashes come mostly from browsers, games, local models and
+      parallel sessions (see the /etc/nixos memory-slices plan), so this is about efficiency and quality,
+      not the crash fix. Léon wants own and client apps optimised, lower-level languages where it pays.'
+  - id: ct-local-model-fit
+    text: Work out where local or uncensored Ollama models beat Claude for the crew (cost, privacy, offline,
+      refusals) and which models run usefully on this laptop
+    kind: research
+    status: open
+    added: '2026-12-23'
+    done_when: 'research/local-model-fit.md lists the crew jobs where a local model is the better choice,
+      the model per job with its licence (commercial use allowed), measured tokens per second on this laptop,
+      and which backlog items should switch to model: local:<name>'
+    tools:
+    - Bash
+    paths:
+    - research/uncensored-local-models
+    - research/local-voice.md
+    note: 'Backlog items can now run on model: local:<name> through Ollama''s Anthropic-compatible API (launcher
+      sets ANTHROPIC_BASE_URL). Ollama is installed but not running; keep the 6 GB free-memory floor and
+      run nothing else in parallel.'
+  - id: ct-secret-gate-flaky
+    text: 'Make the secret-gate tests deterministic: the <lookup-id words> cases build random words and
+      fail now and then'
+    kind: build
+    status: open
+    added: '2026-12-23'
+    done_when: modules/system/claude-code/secret-gate-test.sh uses fixed or seeded fixtures for those cases
+      and 20 runs in a row pass
+    paths:
+    - modules/system/claude-code/secret-gate-test.sh
+    note: 'Seen 2026-12-23: one just test run failed 5 of 89 (the five named-key cases), the next six runs
+      all passed.'
 
 
 my_todos:
