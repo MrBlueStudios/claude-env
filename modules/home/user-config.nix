@@ -72,9 +72,15 @@ let
       - `tools` beyond the preset (e.g. `[Bash]` to run a trial), `mcp` (names from
         `~/.claude.json`, e.g. `[playwright]` for live pages), `skills` (e.g. `[legal-audit]`),
         `connectors: true` only when it needs Gmail, Calendar or Drive.
-      - `model`/`effort` only when the kind's default is wrong: haiku for mechanical work, opus
-        for judgement, `local:<ollama model>` for offline, private or free bulk work and where an
-        uncensored model is the point (slow on this laptop's iGPU).
+      - `model` and `effort` on every item, judged for this task (the kind gives the shape, not
+        the difficulty; lint flags an item without them). `model` is how much judgement it needs:
+        haiku for mechanical edits, sonnet for normal building and research, opus for security,
+        money, architecture, legal or anything where a subtle mistake is expensive,
+        `local:<ollama model>` for offline, private or free bulk work and where an uncensored
+        model is the point (slow on this laptop's iGPU). `effort` is how much thinking comes
+        before acting: low when the steps are obvious, medium with a few decisions, high or
+        xhigh when it is ambiguous, has many parts or is hard to undo. When it differs from the
+        kind's default, say why in a comment on the `model:` line.
       - `paths`: the note or docs the session should read; the first three are put in its prompt.
       Then run `cmode lint-backlog`; it names any item that would launch badly.
     - Only ${cfg.user.name} can do it (a password, a decision, a physical act): a `- [ ]` line under

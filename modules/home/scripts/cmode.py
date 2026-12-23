@@ -942,7 +942,9 @@ def toggle_todo(lineno: int) -> None:
 # Panes stay read-only: the launched session is the one told to close the todo in the yaml.
 
 PROJECTS_DIR = HOME / "Projects"
-BACKLOG_ROOT = PROJECTS_DIR  # PROJECTS_DIR is rebound to ~/.claude/projects further down
+BACKLOG_ROOT = (
+    PROJECTS_DIR  # PROJECTS_DIR is rebound to ~/.claude/projects further down
+)
 BACKLOG_DEPTH = 4  # how far under PROJECTS_DIR to look for repos
 BACKLOG_SKIP = {
     "node_modules",
@@ -960,7 +962,9 @@ BACKLOG_OPEN = ("open", "in_progress", "next", "later")
 BACKLOG_TTL = 30.0  # seconds a repo scan is reused
 # state files outside ~/Projects that carry claude_todos too (/etc/nixos holds the laptop's own);
 # CMODE_BACKLOG_EXTRA="" turns them off (the tests do)
-BACKLOG_EXTRA = [Path(x) for x in os.environ.get("CMODE_BACKLOG_EXTRA", "/etc/nixos").split(":") if x]
+BACKLOG_EXTRA = [
+    Path(x) for x in os.environ.get("CMODE_BACKLOG_EXTRA", "/etc/nixos").split(":") if x
+]
 NO_KIND = "no kind on this task - add `kind: research|plan|build|review` in docs/project-state.yaml"
 CLOSING = (
     "When this is finished and verified, set status: done and closed: {today} on claude_todos "
@@ -1121,6 +1125,9 @@ def backlog_problems(todo, servers=None) -> list:
         probs.append(f"model {model!r} is not {', '.join(MODELS)} or local:<name>")
     if todo.get("effort") and todo.get("effort") not in EFFORTS:
         probs.append(f"effort {todo.get('effort')!r} is not {', '.join(EFFORTS)}")
+    for key in ("model", "effort"):
+        if not todo.get(key):
+            probs.append(f"no {key}: judge it per task, the kind default is a fallback")
     if not todo.get("done_when"):
         probs.append("no done_when, so the session cannot tell when it is finished")
     wanted = _names(todo.get("mcp"))
@@ -1142,7 +1149,8 @@ def launch_preview(todo) -> str:
         else preset["model"]
     )
     effort = todo.get("effort") if todo.get("effort") in EFFORTS else preset["effort"]
-    parts = [f"{model} · {effort}"]
+    dflt = {k: "" if todo.get(k) else " (default)" for k in ("model", "effort")}
+    parts = [f"{model}{dflt['model']} · {effort}{dflt['effort']}"]
     if _is_local(model):
         parts.append("needs `ollama serve`")
     for label, key in (("+", "tools"), ("mcp ", "mcp"), ("skills ", "skills")):
@@ -1291,7 +1299,11 @@ def backlog_dirs(root: Path = BACKLOG_ROOT) -> list:
             (here / ".jj/repo").is_file() or (here / ".git").is_file()
         ):
             found.append(here)
-    extra = [x for x in BACKLOG_EXTRA if (x / "docs/project-state.yaml").is_file()] if root == BACKLOG_ROOT else []
+    extra = (
+        [x for x in BACKLOG_EXTRA if (x / "docs/project-state.yaml").is_file()]
+        if root == BACKLOG_ROOT
+        else []
+    )
     return sorted(found) + extra
 
 

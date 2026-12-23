@@ -951,6 +951,8 @@ claude_todos:
     paths:
       - /home/leon-new/Projects/claude-env/docs/guide.md
   - id: ct-laya-clm
+    model: sonnet
+    effort: medium
     kind: build
     text: >-
       Fold Laya into the module at user scope, with CLM registered only when a tailnet host
@@ -1022,6 +1024,8 @@ claude_todos:
     paths:
       - /home/leon-new/Projects/claude-env/justfile
   - id: ct-plugin-channel
+    model: opus  # reaches all four laptops; design choices remain
+    effort: medium
     text: >-
       Give plugins and third-party skills a declarative channel, so what is installed is visible in
       the repo and reaches all four laptops
@@ -1091,6 +1095,8 @@ claude_todos:
       directories (anthropic-skills, obsidian-skills, superpowers) are still to delete or wire up
       (obsidian-bases recommended); the superpowers pin is q-superpowers-pin.
   - id: ct-tool-trials
+    model: sonnet  # six trials, each with its own verdict
+    effort: high
     text: >-
       Run the six time-boxed trials from the 40-repo review and record each verdict here
     status: later
@@ -1351,6 +1357,8 @@ claude_todos:
       - /home/leon-new/Projects/claude-env/share-app/files.js
       - /home/leon-new/Projects/claude-env/share-app/sw.js
   - id: ct-inbox-asian-fetch
+    model: sonnet
+    effort: medium
     text: >-
       Measure logged-out fetching for Xiaohongshu, Douyin, Weibo, WeChat, Zhihu and Bilibili and
       replace the UNVERIFIED notes in the fetch recipes with what was measured
@@ -1386,6 +1394,8 @@ claude_todos:
       Gated on ct-inbox-acceptance-check. Also refresh the share-inbox feature's remaining text,
       which still describes the pre-field-test state (project-status owns that field).
   - id: ct-inbox-v1
+    model: opus
+    effort: high
     text: >-
       Share inbox v1: iPhone Shortcut for Almar and Ryan, a cloud routine so the laptop can be
       off, TikTok slideshows via gallery-dl, and video files from the phone
@@ -1474,6 +1484,8 @@ claude_todos:
       before changing it.
 
   - id: ct-unhobbling-audit
+    model: opus
+    effort: high
     kind: audit
     skills: [writing-for-agents]
     text: >-
@@ -1485,6 +1497,8 @@ claude_todos:
     note: >-
       From the 2026-12-14 inbox run, crew-vault #284; details in crew-vault Ideas/unhobbling-agent-harnesses-audit.md. Source: claude.dev/blog/unhobbling-agent-harnesses (8 December).
   - id: ct-overnight-run-recipe
+    model: opus  # unattended runs spend budget and need a real sandbox
+    effort: medium
     text: >-
       Write the crew's overnight-run recipe: headless claude -p with --max-budget-usd, a devcontainer sandbox, and the long-running-agent harness
     kind: research
@@ -1495,6 +1509,8 @@ claude_todos:
     note: >-
       From the 2026-12-14 inbox run, crew-vault #315; details in crew-vault Ideas/claude-code-overnight-unattended-kit.md. Also try anthropics/claude-code-security-review (MIT) on one crew repo.
   - id: ct-token-economizer-trial
+    model: sonnet
+    effort: medium
     text: >-
       Vet microsoft/TokenEconomizer (MIT) and measure whether hiding unused tools cuts crew session cost
     kind: research
@@ -1505,6 +1521,8 @@ claude_todos:
     note: >-
       From the 2026-12-14 inbox run, crew-vault #304; details in crew-vault Ideas/microsoft-token-economizer.md.
   - id: ct-context-mode-trial
+    model: sonnet
+    effort: medium
     text: >-
       Vet mksglu/context-mode and measure it on web-heavy sessions
     kind: research
@@ -1515,6 +1533,8 @@ claude_todos:
     note: >-
       From the 2026-12-14 inbox run, crew-vault #303; details in crew-vault Ideas/context-mode-tool-output-store.md. Licence is Elastic 2.0: crew-internal use only, never in anything hosted for customers.
   - id: ct-sleepytoken-vet
+    model: sonnet
+    effort: medium
     kind: vet
     text: >-
       Vet erkamyaman/sleepytoken (MIT, one week old) before anyone lets it spend leftover quota on crew notes overnight
@@ -1525,6 +1545,8 @@ claude_todos:
     note: >-
       From the 2026-12-14 inbox run, crew-vault #282; details in crew-vault Ideas/sleepytoken-overnight-quota.md.
   - id: ct-phone-alert-free
+    model: sonnet
+    effort: medium
     text: >-
       Find a free way for a stuck Claude session to reach Léon's phone (the free version of Claude-calls-you via Bland)
     kind: research
@@ -1535,6 +1557,8 @@ claude_todos:
     note: >-
       From the 2026-12-14 inbox run, crew-vault #309; details in crew-vault Ideas/claude-calls-you-when-stuck.md. Léon asked for the free version in #310.
   - id: ct-inbox-rednote-measurement
+    model: haiku  # one recipe update; the measurement is in the item
+    effort: low
     text: >-
       Update the inbox skill's fetch.md: Xiaohongshu short links now give the full caption through Jina logged out
     kind: build
@@ -1545,6 +1569,8 @@ claude_todos:
     note: >-
       Measured on crew-vault #315 in the 2026-12-14 inbox run. Threads had one login-walled post (#283) out of seven; the rest worked through Jina.
   - id: ct-muse-glimmer-cpu-trial
+    model: sonnet  # one benchmark run
+    effort: low
     text: >-
       Run one CPU trial of Meta's Muse Glimmer 1.5 (native-int4) on this laptop and measure tokens per second
     kind: research
@@ -1556,6 +1582,8 @@ claude_todos:
     note: >-
       From the 2026-12-20 share of youtube shorts/6iytjsXo3xE. Blocked until the laptop disk work in /etc/nixos docs/project-state.yaml (disk-delete-old-generations, borg-local-stale-lock) is done and the machine is idle: native-int4 is 15.7 GB model.ptn plus 2.3 GB dflash2.ptn, and on 2026-12-20 only 9 GB RAM was available and 39 GB of disk was free (96% full). Weights licence checked Apache-2.0. Read crew-vault Ideas/safe-model-downloads-checklist.md first (done 2026-12-20; the .ptn format is the one open point). Download only native-int4/ and install muse-inference in a scratchpad venv; keep the 6 GB free-memory floor and run nothing else in parallel.
   - id: ct-voicebox-cpu-trial
+    model: sonnet
+    effort: medium
     text: >-
       Try Voicebox (jamiepine/voicebox, MIT) on this laptop's CPU with the Kokoro engine and compare it with the kokoro-onnx path in research/local-voice.md
     kind: research
@@ -1569,6 +1597,8 @@ claude_todos:
     note: >-
       From inbox #332 (2026-12-23, 9/12). Linux AppImage, CPU build (Intel Arc only from source). OmniVoice weights are non-commercial; use Kokoro (Apache-2.0). Keep the 6 GB free-memory floor.
   - id: ct-youtube-to-agent-trial
+    model: sonnet
+    effort: medium
     text: >-
       Run youtube-to-agent (JensHeitmann/youtube-to-agent, MIT) by hand on one video Léon shared for study and compare its cited skill with Claude's own notes from that video
     kind: research
@@ -1582,6 +1612,8 @@ claude_todos:
     note: >-
       From inbox #336 (2026-12-23, 9/12). Two weeks old, 91 stars: run from a scratch clone, never its install script.
   - id: ct-t3code-cockpit-trial
+    model: sonnet
+    effort: medium
     text: Try T3 Code (MIT) as the crew's agent cockpit on one laptop and list which Loya OS features it
       still lacks
     kind: research
@@ -1598,6 +1630,8 @@ claude_todos:
     - crew-vault/Ideas/agent-cockpit-t3code.md
     note: 'Recovered 2026-12-23: inbox #206 and #217 had a next step that never reached the board.'
   - id: ct-prompt-optimizer-ambition-pass
+    model: sonnet
+    effort: medium
     text: Add the six ambitious-prompt lines to the prompt-optimizer skill as its last pass and test them
       on two real prompts
     kind: build
@@ -1611,6 +1645,8 @@ claude_todos:
     note: 'Recovered 2026-12-23: Ideas/ambitious-prompts-checklist.md had a next step that never reached
       the board.'
   - id: ct-bash-only-worker-ab
+    model: sonnet  # an A/B is only worth its design: same briefs, fair measures
+    effort: high
     text: Compare a Bash-only copy of the worker agent with the normal worker on the same three briefs
     kind: research
     status: open
@@ -1626,6 +1662,8 @@ claude_todos:
     note: 'Recovered 2026-12-23: Ideas/bash-only-agent-harness.md had a next step that never reached the
       board.'
   - id: ct-projects-coordinator-trial
+    model: sonnet
+    effort: medium
     text: Run one non-client repo (crew-vault-shaper) as a Claude Code Project for one real task and judge
       it as a coordinator
     kind: research
@@ -1642,6 +1680,8 @@ claude_todos:
     note: 'Recovered 2026-12-23: Ideas/claude-code-projects-coordinator.md had a next step that never reached
       the board.'
   - id: ct-router-workers-deepseek
+    model: sonnet
+    effort: medium
     text: Find the DeepSeek router-and-workers write-up, read it and check the crew's setup against its
       routing rules
     kind: research
@@ -1657,6 +1697,8 @@ claude_todos:
     note: 'Recovered 2026-12-23: Ideas/router-and-workers-super-agent.md had a next step that never reached
       the board.'
   - id: ct-observe-corrections-rung
+    model: sonnet
+    effort: medium
     text: Add a rung to the /observe ladder that asks whether a claude-guard rule, a just check or a tests.sh
       test can catch a habit before it becomes a CLAUDE.md line
     kind: build
@@ -1670,6 +1712,8 @@ claude_todos:
     note: 'Recovered 2026-12-23: Ideas/corrections-become-checks.md had a next step that never reached the
       board.'
   - id: ct-advisor-ab-result
+    model: sonnet
+    effort: medium
     text: Find the result of the 2026-12-09 Sonnet vs Sonnet+Opus-advisor A/B, or re-run it with launch
       flags only
     kind: research
@@ -1686,6 +1730,8 @@ claude_todos:
     note: 'Recovered 2026-12-23: Ideas/claude-code-advisor-mode.md (its 2026-12-09 arm was spoiled by a
       persisted /advisor setting) had a next step that never reached the board.'
   - id: ct-rea-mcp-ghidra-plan
+    model: opus
+    effort: high
     text: Plan declaring REA's MCP server in mcp.nix with Ghidra only (no npx installer), for vibe-code-rescue
       audits of software we may examine
     kind: plan
@@ -1700,6 +1746,8 @@ claude_todos:
     note: 'Recovered 2026-12-23: Ideas/rea-reverse-engineer-anything.md had a next step that never reached
       the board.'
   - id: ct-bughunter-vs-security-audit
+    model: opus  # judging vulnerability-class coverage
+    effort: medium
     text: Compare Claude-BugHunter's 59 hunt-* web-app skills with the security-audit skill and list the
       vulnerability classes it covers that ours misses
     kind: research
@@ -1718,6 +1766,8 @@ claude_todos:
     note: 'From inbox #343 (2026-12-23, 9/12). Read only; never install the 88-skill bundle or point it
       at anything.'
   - id: ct-hud-rust-plan
+    model: opus
+    effort: high
     text: Plan porting the cmode panes and the claude-mode dashboard to one Rust binary (ratatui), with
       file watching instead of polling
     kind: plan
@@ -1734,6 +1784,8 @@ claude_todos:
       parallel sessions (see the /etc/nixos memory-slices plan), so this is about efficiency and quality,
       not the crash fix. Léon wants own and client apps optimised, lower-level languages where it pays.'
   - id: ct-local-model-fit
+    model: sonnet  # models, licences and this laptop's limits all at once
+    effort: high
     text: Work out where local or uncensored Ollama models beat Claude for the crew (cost, privacy, offline,
       refusals) and which models run usefully on this laptop
     kind: research
@@ -1751,6 +1803,8 @@ claude_todos:
       sets ANTHROPIC_BASE_URL). Ollama is installed but not running; keep the 6 GB free-memory floor and
       run nothing else in parallel.'
   - id: ct-secret-gate-flaky
+    model: sonnet  # the cause is known: random words
+    effort: low
     text: 'Make the secret-gate tests deterministic: the <lookup-id words> cases build random words and
       fail now and then'
     kind: build
