@@ -1818,6 +1818,54 @@ claude_todos:
       all passed.'
 
 
+  - id: ct-setup-perf-audit
+    model: opus  # a ranking across the whole setup; a wrong one sends months of rewrites to the wrong place
+    effort: high
+    text: Measure every program in Léon's own setup (claude-env hooks, guard, statusline and cmode panes,
+      /etc/nixos scripts and AGS widgets, crew-memory, launchers) and rank them by what a faster language
+      would save in RAM, CPU and latency
+    kind: research
+    tools: [Write, Edit, Bash]
+    status: open
+    added: '2026-12-23'
+    done_when: >-
+      research/setup-perf-audit.md has one row per program: what runs it, how often (per tool call,
+      per prompt, always on), measured RSS, CPU and wall time (hyperfine for short-lived runs, ps and
+      /proc for long-lived ones), its share of the laptop's RAM next to Claude Code, the browsers,
+      Steam and games, and a candidate language with the expected gain. The top five are named with
+      the reason, and items not worth porting say why.
+    paths:
+    - research
+    - modules/home/scripts
+    - docs/project-state.yaml
+    note: >-
+      Asked 2026-12-23. Measure only: no rewrites and no installs. Programs that are not ours
+      (Claude Code, Firefox, Steam) are measured for context, not as port targets. A snapshot that
+      day: Trackmania 3.2 GB, Steam 1.1 GB, Spotify 1.1 GB, Claude Code 1.0 GB, Firefox about 2.4 GB,
+      cmode panes about 0.4 GB. Step 1 of 3; ct-setup-perf-plan follows. Scope is the laptop setup
+      only (client apps are perf-client-apps-audit in ~/Projects/docs/project-state.yaml). Launch it on a
+      quiet laptop: no game, no heavy browser session; record what else was running, so later ports
+      compare against a clean baseline.
+  - id: ct-setup-perf-plan
+    model: opus  # language choices for each program, weighed against build time and who maintains it
+    effort: xhigh
+    text: From the setup performance audit, plan which programs to rewrite, in which language (Rust, Zig,
+      Go, C, or stay), in what order, and add one build item per port to the board
+    kind: plan
+    status: later
+    added: '2026-12-23'
+    done_when: >-
+      docs/superpowers/specs/ has the plan: per program the target language and why (memory, startup,
+      CPU, the crates or libraries it needs, their licences, the extra build time in Nix), measured
+      targets, how its tests carry over, and the port order by gain per effort. Each port is a
+      claude_todos build item with its own model and effort and a done_when that re-measures
+      before and after on the audit's method; ct-hud-rust-plan is folded in or kept as one of them.
+    paths:
+    - research/setup-perf-audit.md
+    - modules/home/scripts/cmode.py
+    note: >-
+      Step 2 of 3; starts once ct-setup-perf-audit is done. Assembly only for a measured hot loop,
+      never a whole program.
 my_todos:
   - id: mt-mcp-philosophy
     text: >-
