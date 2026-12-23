@@ -942,6 +942,7 @@ def toggle_todo(lineno: int) -> None:
 # Panes stay read-only: the launched session is the one told to close the todo in the yaml.
 
 PROJECTS_DIR = HOME / "Projects"
+BACKLOG_ROOT = PROJECTS_DIR  # PROJECTS_DIR is rebound to ~/.claude/projects further down
 BACKLOG_DEPTH = 4  # how far under PROJECTS_DIR to look for repos
 BACKLOG_SKIP = {
     "node_modules",
@@ -957,6 +958,9 @@ BACKLOG_SKIP = {
 # waits on something and done is closed, so neither is offered for launching.
 BACKLOG_OPEN = ("open", "in_progress", "next", "later")
 BACKLOG_TTL = 30.0  # seconds a repo scan is reused
+# state files outside ~/Projects that carry claude_todos too (/etc/nixos holds the laptop's own);
+# CMODE_BACKLOG_EXTRA="" turns them off (the tests do)
+BACKLOG_EXTRA = [Path(x) for x in os.environ.get("CMODE_BACKLOG_EXTRA", "/etc/nixos").split(":") if x]
 NO_KIND = "no kind on this task - add `kind: research|plan|build|review` in docs/project-state.yaml"
 CLOSING = (
     "When this is finished and verified, set status: done and closed: {today} on claude_todos "
@@ -1005,7 +1009,43 @@ LAUNCH_PRESETS = {
         "Bash(git clone:*),Bash(gitleaks:*),Bash(just vet:*)",
         "lead": "/review ",
     },
+    "vet": {
+        "model": "sonnet",
+        "effort": "medium",
+        "builtin": "Read,Grep,Glob,WebSearch,WebFetch,Bash,Write,Edit",
+        "tools": "Read,Grep,Glob,WebSearch,WebFetch,Write,Edit,Bash(gh:*),Bash(git clone:*),"
+        "Bash(git log:*),Bash(rg:*),Bash(fd:*),Bash(just vet:*),Bash(curl:*),Bash(jq:*)",
+        "lead": "Vet this: shallow-clone it into your scratchpad, run `just -f "
+        "~/Projects/claude-env/justfile vet <clone>`, read its README, LICENSE and install steps, "
+        "and never install, build or run it. Write the verdict (licence, safety, fit) where "
+        "'Done when' says. Task: ",
+    },
+    "chore": {
+        "model": "haiku",
+        "effort": "low",
+        "mode": "auto",
+        "lead": "Make this one small change, check it worked, and do nothing else. Task: ",
+    },
+    "audit": {
+        "model": "opus",
+        "effort": "high",
+        "builtin": "Read,Grep,Glob,WebSearch,WebFetch,Bash,Write,Edit,Skill",
+        "tools": "Read,Grep,Glob,WebSearch,WebFetch,Write,Edit,Skill,Bash(rg:*),Bash(fd:*),"
+        "Bash(gh:*),Bash(git log:*),Bash(git diff:*),Bash(gitleaks:*),Bash(curl:*),Bash(jq:*)",
+        "lead": "Audit this with the named skill and write the findings, worst first, where "
+        "'Done when' says. Do not change the thing you audit. Task: ",
+    },
 }
+# `model: local:<name>` runs the session on an Ollama model through its Anthropic-compatible API
+# (Ollama docs: integrations/claude-code); shortcut: assumes `ollama serve` is up, the preview
+# says so. Upgrade when local models get a service unit.
+LOCAL_ENV = (
+    "ANTHROPIC_BASE_URL=http://localhost:11434",
+    "ANTHROPIC_AUTH_TOKEN=ollama",
+    "ANTHROPIC_API_KEY=",
+)
+CONTEXT_FILES = 3  # linked notes inlined into the prompt
+CONTEXT_CHARS = 4000  # per note, so a big file cannot crowd out the task
 
 
 MODELS = ("haiku", "sonnet", "opus", "fable")
@@ -1024,6 +1064,93 @@ def _names(val):
     """A yaml list or comma string as a list of non-empty names."""
     items = val if isinstance(val, list) else str(val or "").split(",")
     return [str(x).strip() for x in items if str(x).strip()]
+
+
+def _is_local(model) -> bool:
+    return isinstance(model, str) and model.startswith("local:") and len(model) > 6
+
+
+def _resolve(path, project_dir) -> Path | None:
+    """A todo path as a file: relative to the project, else to ~/Projects (crew-vault/Ideas/...)."""
+    for base in (Path(project_dir), PROJECTS_DIR):
+        p = (base / str(path)).expanduser()
+        if p.is_file():
+            return p
+    return None
+
+
+def context_pack(todo, project_dir) -> list:
+    """Prompt lines that hand the session what it would otherwise go and find: the text of up to
+    CONTEXT_FILES linked notes or docs, and, for work already started, where to look first."""
+    lines = []
+    for path in _names(todo.get("paths"))[:CONTEXT_FILES]:
+        p = _resolve(path, project_dir)
+        if p and p.suffix in (".md", ".yaml", ".yml", ".txt"):
+            try:
+                body = p.read_text(errors="replace")
+            except OSError:
+                continue
+            cut = (
+                "\n[... truncated, read the file for the rest]"
+                if len(body) > CONTEXT_CHARS
+                else ""
+            )
+            lines.append(
+                f"--- {path} ---\n{body[:CONTEXT_CHARS].rstrip()}{cut}\n--- end {path} ---"
+            )
+    if todo.get("status") == "in_progress":
+        lines.append(
+            "This task was started before: read `jj log` (or `git log`) and any progress notes in "
+            "the files above before you change anything, and continue rather than redo."
+        )
+    return lines
+
+
+def backlog_problems(todo, servers=None) -> list:
+    """Why this backlog item would launch badly, in words; empty when it is set up right."""
+    probs = []
+    kind = todo.get("kind")
+    if kind not in LAUNCH_PRESETS:
+        probs.append(
+            f"kind {kind!r} is not one of {', '.join(LAUNCH_PRESETS)}"
+            if kind
+            else "no kind"
+        )
+    model = todo.get("model")
+    if model and model not in MODELS and not _is_local(model):
+        probs.append(f"model {model!r} is not {', '.join(MODELS)} or local:<name>")
+    if todo.get("effort") and todo.get("effort") not in EFFORTS:
+        probs.append(f"effort {todo.get('effort')!r} is not {', '.join(EFFORTS)}")
+    if not todo.get("done_when"):
+        probs.append("no done_when, so the session cannot tell when it is finished")
+    wanted = _names(todo.get("mcp"))
+    if wanted:
+        servers = declared_mcp_servers() if servers is None else servers
+        if missing := [s for s in wanted if s not in servers]:
+            probs.append("mcp not declared: " + ", ".join(missing))
+    return probs
+
+
+def launch_preview(todo) -> str:
+    """One line: what a launch would get (model · effort · extra tools · mcp · skills)."""
+    preset = LAUNCH_PRESETS.get(todo.get("kind"))
+    if preset is None:
+        return ""
+    model = (
+        todo.get("model")
+        if (todo.get("model") in MODELS or _is_local(todo.get("model")))
+        else preset["model"]
+    )
+    effort = todo.get("effort") if todo.get("effort") in EFFORTS else preset["effort"]
+    parts = [f"{model} · {effort}"]
+    if _is_local(model):
+        parts.append("needs `ollama serve`")
+    for label, key in (("+", "tools"), ("mcp ", "mcp"), ("skills ", "skills")):
+        if names := _names(todo.get(key)):
+            parts.append(label + ",".join(names))
+    if todo.get("connectors"):
+        parts.append("claude.ai connectors")
+    return " · ".join(parts)
 
 
 def launch_argv(todo, project_dir, servers=None):
@@ -1056,6 +1183,7 @@ def launch_argv(todo, project_dir, servers=None):
     )
     if skills:
         prompt.append("Use these skills: " + ", ".join(skills))
+    prompt += context_pack(todo, project_dir)
     servers = declared_mcp_servers() if servers is None and wanted else (servers or {})
     chosen = {s: servers[s] for s in wanted if s in servers}
     if missing := [s for s in wanted if s not in servers]:
@@ -1064,14 +1192,19 @@ def launch_argv(todo, project_dir, servers=None):
             + ", ".join(missing)
         )
     prompt.append(CLOSING.format(today=time.strftime("%Y-%m-%d"), id=todo["id"]))
-    model = todo.get("model") if todo.get("model") in MODELS else preset["model"]
+    model = todo.get("model")
+    model = (
+        model[6:] if _is_local(model) else model if model in MODELS else preset["model"]
+    )
     effort = todo.get("effort") if todo.get("effort") in EFFORTS else preset["effort"]
     settings = json.dumps({"effortLevel": effort}, separators=(",", ":"))
     mcp = json.dumps(
         {"mcpServers": {**preset.get("mcp", {}), **chosen}}, separators=(",", ":")
     )
     argv = ["claude", "--model", model, "--settings", settings]
-    argv += ["--strict-mcp-config", "--mcp-config", mcp]
+    # strict drops every server not named here, claude.ai connectors included; `connectors: true` keeps them
+    strict = [] if todo.get("connectors") is True else ["--strict-mcp-config"]
+    argv += strict + ["--mcp-config", mcp]
     if "builtin" in preset:
         builtin = (
             preset["builtin"].split(",")
@@ -1094,9 +1227,11 @@ def launch_session(todo, project_dir) -> bool:
         return False
     title = argv[argv.index("--name") + 1]
     # the kitty server's PATH is not ours: without --env the tab cannot find `claude`
-    env = f"PATH={os.environ.get('PATH', '')}"
+    env = [f"PATH={os.environ.get('PATH', '')}"] + (
+        list(LOCAL_ENV) if _is_local(todo.get("model")) else []
+    )
     cmd = ["kitten", "@", "launch", "--type=os-window", "--cwd", str(project_dir)]
-    cmd += ["--tab-title", title, "--env", env, "--"]
+    cmd += ["--tab-title", title] + [x for e in env for x in ("--env", e)] + ["--"]
     try:
         done = subprocess.run(
             cmd + argv,
@@ -1137,7 +1272,7 @@ def open_window(argv, cwd) -> bool:
     return done.returncode == 0
 
 
-def backlog_dirs(root: Path = PROJECTS_DIR) -> list:
+def backlog_dirs(root: Path = BACKLOG_ROOT) -> list:
     """Repos under root with a docs/project-state.yaml, one per project.
 
     Same walk as brain_sync.find_repos (separate Nix package, so not importable). A jj secondary
@@ -1156,7 +1291,8 @@ def backlog_dirs(root: Path = PROJECTS_DIR) -> list:
             (here / ".jj/repo").is_file() or (here / ".git").is_file()
         ):
             found.append(here)
-    return sorted(found)
+    extra = [x for x in BACKLOG_EXTRA if (x / "docs/project-state.yaml").is_file()] if root == BACKLOG_ROOT else []
+    return sorted(found) + extra
 
 
 def read_backlog(dirs) -> list:
@@ -1204,9 +1340,32 @@ def backlog_rows(groups) -> list:
 def backlog_item_lines(it, width: int) -> list:
     """A backlog item as todo_item_lines draws it, with its kind as a leading badge."""
     badge = it.get("kind") if it.get("kind") in LAUNCH_PRESETS else "?"
-    return todo_item_lines(
+    lines = todo_item_lines(
         {"state": " ", "text": f"[{badge}] {it['text']}", "guides": []}, width
     )
+    if preview := launch_preview(it):
+        lines.append(f"    [{DIM}]{esc(preview[: width - 6])}[/]")
+    if probs := backlog_problems(it, {} if it.get("mcp") is None else None):
+        lines.append(f"    [{WARN}]! {esc('; '.join(probs)[: width - 8])}[/]")
+    return lines
+
+
+def lint_backlog(root: Path = BACKLOG_ROOT) -> int:
+    """`cmode lint-backlog`: every open backlog item that would launch badly, one line each."""
+    servers, bad = declared_mcp_servers(), 0
+    for g in read_backlog(backlog_dirs(root)):
+        for it in g["items"]:
+            if probs := backlog_problems(it, servers):
+                bad += 1
+                print(
+                    f"{g['dir']}/docs/project-state.yaml  {it['id']}: {'; '.join(probs)}"
+                )
+    print(
+        f"{bad} backlog item(s) with problems"
+        if bad
+        else "backlog: every open item is launchable"
+    )
+    return 1 if bad else 0
 
 
 class TodoApp(PaneApp):
@@ -2935,8 +3094,12 @@ def main() -> int:
     ap = argparse.ArgumentParser(
         prog="cmode", description="dashboard panes for Claude Code modes"
     )
-    ap.add_argument("pane", choices=sorted(APPS), help="which pane to run")
+    ap.add_argument(
+        "pane", choices=sorted(APPS) + ["lint-backlog"], help="which pane to run"
+    )
     args = ap.parse_args()
+    if args.pane == "lint-backlog":
+        return lint_backlog()
     APPS[args.pane]().run()
     return 0
 

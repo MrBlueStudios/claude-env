@@ -189,13 +189,15 @@ new slugs.
    exists, update it instead of adding another.
    - **Claude can do it** (a trial, a vet, a comparison): add a `claude_todos` entry to the
      `docs/project-state.yaml` in the note's `project` repo (its `path` from `CM projects`), or to
-     `~/Projects/docs/project-state.yaml` when that repo has none. Fields: `id`, `text` (the next
-     step), `kind` (`research`, `plan`, `build` or `review`), `status: open`, `added` (today),
+     `~/Projects/docs/project-state.yaml` when that repo has none (find state files with
+     `fd -H -I`: most sit in git-ignored folders). Fields: `id`, `text` (the next step), `kind`
+     (`vet` for "clone and judge a repo", `research` for a trial or comparison, else `plan`,
+     `build`, `chore`, `review` or `audit`, as in CLAUDE.md's board rule), `status: open`, `added` (today),
      `done_when` (what the note records once it is done), `paths: [crew-vault/Ideas/<slug>.md]`
      and `note: From inbox #N (<date>, <score>/12).` Add what the launched session needs beyond
      its kind's defaults: `tools` (a research session cannot write its finding without `Write`),
      `mcp`, `skills`, and `model`/`effort` when the default is wrong for it. Match the list's
-     existing indentation and load the file with `yaml.safe_load` afterwards.
+     existing indentation, then run `cmode lint-backlog` and fix what it names.
    - **Only Léon can do it** (a purchase, a login, a decision): a `- [ ]` line under the project's
      heading in the vault's `Inbox/My Todos.md` naming the issue, and nothing else in that file.
    Commit each touched state file in its own repo with `docs(state): add inbox #N todos`, staging

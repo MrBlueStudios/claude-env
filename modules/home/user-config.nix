@@ -62,14 +62,21 @@ let
     log, questions file or chat never reaches it. When work creates a task, follow-up or idea
     worth doing, add it in the same turn:
     - Claude can do it: a `claude_todos` entry in that repo's `docs/project-state.yaml` with `id`,
-      `text`, `status: open`, `added`, `done_when` and `kind` (research|plan|build|review; the
-      kind picks the launched session's model and effort). No such file in the repo: use the
-      planning repo it belongs to. The session starts with only its kind's tools and no MCP
-      servers (research: sonnet/medium, read and web only, no Write; plan: opus/high, plan mode;
-      build: sonnet/medium, all built-ins; review: opus/high, read only), so add what the task
-      needs: `tools` (e.g. `[Write, "Bash(nix run:*)"]`), `mcp` (server names from
-      `~/.claude.json`, e.g. `[playwright]`), `skills` (e.g. `[legal-audit]`), and `model` or
-      `effort` only when the kind's default is wrong for it.
+      `text`, `status: open`, `added`, `done_when` and `kind`. No such file in the repo: use the
+      planning repo it belongs to. The launched session gets only its kind's preset, so choose
+      the kind and fill in what the task needs before you add it:
+      - `kind`: research (sonnet/medium, read, web, write the finding, read-only fetch), vet
+        (sonnet/medium, clone + `just vet` + verdict, never run it), plan (opus/high, plan mode),
+        build (sonnet/medium, all built-ins), chore (haiku/low, one small change), review
+        (opus/high, read-only diff review), audit (opus/high, findings with a named skill).
+      - `tools` beyond the preset (e.g. `[Bash]` to run a trial), `mcp` (names from
+        `~/.claude.json`, e.g. `[playwright]` for live pages), `skills` (e.g. `[legal-audit]`),
+        `connectors: true` only when it needs Gmail, Calendar or Drive.
+      - `model`/`effort` only when the kind's default is wrong: haiku for mechanical work, opus
+        for judgement, `local:<ollama model>` for offline, private or free bulk work and where an
+        uncensored model is the point (slow on this laptop's iGPU).
+      - `paths`: the note or docs the session should read; the first three are put in its prompt.
+      Then run `cmode lint-backlog`; it names any item that would launch badly.
     - Only ${cfg.user.name} can do it (a password, a decision, a physical act): a `- [ ]` line under
       the project's heading in the vault's `Inbox/My Todos.md`.
     Look for an existing entry first and update it rather than adding a duplicate.
