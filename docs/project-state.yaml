@@ -1866,6 +1866,22 @@ claude_todos:
     note: >-
       Step 2 of 3; starts once ct-setup-perf-audit is done. Assembly only for a measured hot loop,
       never a whole program.
+  - id: skills-find-trial
+    model: sonnet
+    effort: low  # read-only search and a short comparison, no install
+    text: Run `npx skills find` (vercel-labs/skills, MIT) for five real crew needs and compare the hits and
+      their skills.sh audit status with what we have installed or filed and with `just vet`
+    kind: research
+    status: open
+    added: '2026-12-24'
+    done_when: >-
+      The idea note has a dated section with the five queries, the useful hits per query, which were
+      already known, and whether skills.sh's audit verdict matched `just vet` on two skills. Nothing
+      was installed with `npx skills add`.
+    tools: [Write, Edit, Bash]
+    paths:
+    - crew-vault/Ideas/vercel-skills-cli-find-skills.md
+    note: From inbox #347 (2026-12-24, 9/12).
 my_todos:
   - id: mt-mcp-philosophy
     text: >-
