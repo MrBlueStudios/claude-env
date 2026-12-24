@@ -1147,6 +1147,14 @@ claude_todos:
       enough for this crew before spending a trial on it. RTK/Headroom: q-compressors is
       reopened, see there. Beads stays dropped (q-beads-exemption, 2026-11-24). wshobson/agents:
       never the catalogue. Codegraph/Graphify: still unvetted, pick one and run `just vet` first.
+      2026-12-24, inbox #349 (8/12): SpannerCG (cloudspannerecosystem/spannercg, MIT, Google) is a
+      third graph-tool candidate, vetted that day: hidden-text BLOCK benign (test fixtures), opt-in
+      UserPromptSubmit hook to keep off, MCP to declare in Nix. Free only on Spanner Omni in Docker
+      (~16 GB RAM at 4 vCPUs; licence unread), so run it alone. Trial it against Graphify on the
+      same three questions, counting tool calls and tokens.
+    paths:
+    - crew-vault/Ideas/spannercg-code-graph-mcp.md
+    - crew-vault/Ideas/hallmark-graphify-last30days.md
   - id: ct-measure-command-output
     text: >-
       Measure how many tokens command output actually costs across recent sessions, so
