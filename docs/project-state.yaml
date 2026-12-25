@@ -1889,7 +1889,8 @@ claude_todos:
     tools: [Write, Edit, Bash]
     paths:
     - crew-vault/Ideas/vercel-skills-cli-find-skills.md
-    note: From inbox #347 (2026-12-24, 9/12).
+    note: >-
+      From inbox #347 (2026-12-24, 9/12).
 my_todos:
   - id: mt-mcp-philosophy
     text: >-
