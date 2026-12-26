@@ -2842,7 +2842,7 @@ class ArtifactsApp(PaneApp):
 DEFAULT_SITES = ["blitsol.com", "blitsol.nl", "blitsolhq.com", "koro.blitsol.com"]
 SITE_TIMEOUT = 5.0
 SITE_REDIRECTS = 3
-SITE_TTL = 60.0
+SITE_TTL = 600.0  # 144 GETs/day per host; 60 s inflated Cloudflare page views (~600+/day from 2026-12-10)
 SLOW_MS = 1500
 TLS_WARN_DAYS = 14
 TLS_DOWN_DAYS = 3
