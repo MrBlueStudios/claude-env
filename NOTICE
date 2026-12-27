@@ -1,0 +1,9 @@
+claude-env
+Copyright 2026 Léon Blaauw
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party files keep their own licences, kept next to them: the vendored skills and rules
+(each folder has a LICENSE and NOTICE.md), modules/home/skills/web-design-guidelines/rules.md
+(MIT, Vercel Labs, credited in its header) and modules/home/scripts/hud/force-graph.min.js
+(MIT, see THIRD-PARTY.md there).

@@ -70,3 +70,8 @@ same kind of drift for plugins and skills.
 - English everywhere in this repo: code, comments, notifications. Dutch only in shipped product copy.
 - Nothing personal lands here. Names, machines and company credentials stay in your own config or in agenix.
 - Prefer a CLI over an MCP server when the CLI already does the job (see `docs/mcp-audit.md`).
+
+## Licence
+
+Apache-2.0, copyright 2026 Léon Blaauw: see `LICENSE` and `NOTICE`. Vendored third-party files keep
+their own (MIT) licences, which sit next to them.
