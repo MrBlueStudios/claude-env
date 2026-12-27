@@ -1943,6 +1943,25 @@ claude_todos:
     - crew-vault/Ideas/dory2-looped-small-model.md
     note: >-
       From inbox #405 (2026-12-27, 9/12). Run alone (parallel-sessions-oom: renders and models never in parallel).
+  - id: models-5-6-followup
+    model: sonnet
+    effort: medium
+    text: >-
+      After claude-code 2.1.358+ is live, update the crew to Opus/Sonnet 5.6: the hard-coded "Opus 5.5"
+      commit-trailer names in crew-away.py and its asserts, and let cmode items pin `claude-opus-5-5`
+      for pretraining, architecture or crypto work that 5.6 reroutes
+    kind: build
+    status: open
+    added: '2026-12-27'
+    done_when: >-
+      `just test` passes, crew-away.py names 5.6 models in trailers, cmode lint-backlog accepts a pinned
+      claude-opus-5-5 model on an item, and user-config.nix tells sessions when to pin 5.5.
+    paths:
+    - modules/home/scripts/crew-away.py
+    - modules/home/scripts/cmode.py
+    - modules/home/user-config.nix
+    note: >-
+      Léon approved 5.6 on 2026-12-27. Source for what 5.6 reroutes: anthropic.com/claude-opus-5-6-and-sonnet-5-6.
 my_todos:
   - id: mt-mcp-philosophy
     text: >-
