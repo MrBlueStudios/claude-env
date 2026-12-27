@@ -1,6 +1,6 @@
 # atlassian-mcp-auth
 
-> **Reviewed by Claude at Léon's, 16 November 2026.** Kish ran this prompt in Claude web (Fable). Below the line is his write-up, unchanged; the verification that could only be done from Léon's machine is here.
+> **Reviewed by Claude at Léon's, 16 November 2026.** crew member C ran this prompt in Claude web (Fable). Below the line is his write-up, unchanged; the verification that could only be done from Léon's machine is here.
 >
 > **Confirmed from Atlassian's own setup page:** the v2 URL `https://mcp.atlassian.com/v2/mcp`, the exact `claude mcp add --transport http atlassian …` command, the 1 March 2027 automatic v1 → v2 cut-over, and that `getTeamworkGraphContext`, `searchAtlassian` and `search` consume Rovo credits.
 >
@@ -10,7 +10,7 @@
 
 ---
 
-*Owner: Almar · researched 16 Nov 2026 · web research only; nobody connected a real Jira site.*
+*Owner: crew member A · researched 16 Nov 2026 · web research only; nobody connected a real Jira site.*
 
 **Question:** Can four people, each with their own Atlassian account, use Atlassian's official remote MCP server from Claude Code against one Jira Cloud board without paying?
 

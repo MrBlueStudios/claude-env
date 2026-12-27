@@ -9,7 +9,7 @@
     --line: #e0dfea; --line-strong: #cbc9db;
     --accent: #6f3fd4; --accent-soft: #ece4fc;
     --ok: #2d8550; --warn: #a86a05; --warn-soft: #f8ecd6; --stop: #b62e46;
-    --p-leon: #6f3fd4; --p-ryan: #2259bd; --p-kish: #2d8550; --p-almar: #a86a05; --p-claude: #70708c;
+    --p-leon: #6f3fd4; --p-member-b: #2259bd; --p-member-c: #2d8550; --p-member-a: #a86a05; --p-claude: #70708c;
     --sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
     --cond: "IBM Plex Sans Condensed", "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
     --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
@@ -21,7 +21,7 @@
       --line: #2d2d3c; --line-strong: #3d3d50;
       --accent: #b495f7; --accent-soft: #2a2340;
       --ok: #84cf92; --warn: #e2b461; --warn-soft: #302718; --stop: #f08098;
-      --p-leon: #b495f7; --p-ryan: #83abf2; --p-kish: #84cf92; --p-almar: #e2b461; --p-claude: #8b8ba6;
+      --p-leon: #b495f7; --p-member-b: #83abf2; --p-member-c: #84cf92; --p-member-a: #e2b461; --p-claude: #8b8ba6;
     }
   }
   :root[data-theme="dark"] {
@@ -30,7 +30,7 @@
     --line: #2d2d3c; --line-strong: #3d3d50;
     --accent: #b495f7; --accent-soft: #2a2340;
     --ok: #84cf92; --warn: #e2b461; --warn-soft: #302718; --stop: #f08098;
-    --p-leon: #b495f7; --p-ryan: #83abf2; --p-kish: #84cf92; --p-almar: #e2b461; --p-claude: #8b8ba6;
+    --p-leon: #b495f7; --p-member-b: #83abf2; --p-member-c: #84cf92; --p-member-a: #e2b461; --p-claude: #8b8ba6;
   }
   body { background: var(--ground); color: var(--ink); font-family: var(--sans); font-size: 15.5px; line-height: 1.62; -webkit-font-smoothing: antialiased; }
   .wrap { max-width: 860px; margin: 0 auto; padding-inline: 20px; padding-block: 44px 80px; display: flex; flex-direction: column; gap: 44px; }
@@ -46,8 +46,8 @@
 
   .people { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
   .person { background: var(--surface); padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; border-top: 3px solid var(--line-strong); }
-  .person.leon { border-top-color: var(--p-leon); } .person.ryan { border-top-color: var(--p-ryan); }
-  .person.kish { border-top-color: var(--p-kish); } .person.almar { border-top-color: var(--p-almar); }
+  .person.leon { border-top-color: var(--p-leon); } .person.member-b { border-top-color: var(--p-member-b); }
+  .person.member-c { border-top-color: var(--p-member-c); } .person.member-a { border-top-color: var(--p-member-a); }
   .person.claude { border-top-color: var(--p-claude); } .person.open { border-top-color: var(--line-strong); border-top-style: dashed; }
   .person h4 { font-family: var(--cond); font-size: 18px; font-weight: 600; margin: 0; }
   .person ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; }
@@ -70,8 +70,8 @@
   .item-head h3 { font-size: 18px; font-weight: 600; }
   .slug { font-family: var(--mono); font-size: 15px; font-weight: 600; background: none; padding: 0; color: var(--ink); }
   .owner { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 9px; border-radius: 2px; color: var(--surface); background: var(--line-strong); }
-  .owner.leon { background: var(--p-leon); } .owner.ryan { background: var(--p-ryan); }
-  .owner.kish { background: var(--p-kish); } .owner.almar { background: var(--p-almar); }
+  .owner.leon { background: var(--p-leon); } .owner.member-b { background: var(--p-member-b); }
+  .owner.member-c { background: var(--p-member-c); } .owner.member-a { background: var(--p-member-a); }
   .owner.claude { background: var(--p-claude); } .owner.open { background: none; color: var(--muted); border: 1px dashed var(--line-strong); }
   .item.is-done { border-left: 3px solid var(--ok, #2d8550); }
   .badge-done { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 9px; border-radius: 2px; color: var(--ok, #2d8550); border: 1px solid var(--ok, #2d8550); }
@@ -102,9 +102,9 @@
 
 <div class="wrap">
   <header class="top">
-    <p class="eyebrow">For Almar, Ryan, Kish and Léon · updated 16 November 2026</p>
+    <p class="eyebrow">For crew member A, crew member B, crew member C and Léon · updated 16 November 2026</p>
     <h1>Sixteen things to find out</h1>
-    <p class="progress"><b>16 of 16 answered</b> · 16 November 2026. Three were tested on Léon's machine, nine were run by Kish in Claude web and then checked here, four were done here. Each card shows the conclusion; the full write-ups with sources are in <code>research/</code>.</p>
+    <p class="progress"><b>16 of 16 answered</b> · 16 November 2026. Three were tested on Léon's machine, nine were run by crew member C in Claude web and then checked here, four were done here. Each card shows the conclusion; the full write-ups with sources are in <code>research/</code>.</p>
     <p class="lede">Sixteen questions that needed looking up, not deciding. All answered. What changed: CLM is parked until a real GPU box exists, the claude-mode layouts become opt-in because they only work in Kitty, and Léon upgrades to NixOS 26.05. Nothing reopened a settled decision.</p>
   </header>
 
@@ -115,9 +115,9 @@
 
   <div class="people">
     <div class="person leon"><h4>Léon</h4><ul><li><a href="#nixos-version-matrix">nixos-version-matrix</a> <span class="tick">✓</span></li><li><a href="#agenix-multi-recipient">agenix-multi-recipient</a> <span class="tick">✓</span></li><li><a href="#clm-hosting-reality">clm-hosting-reality</a> <span class="tick">✓</span></li></ul></div>
-    <div class="person ryan"><h4>Ryan</h4><ul><li><a href="#flake-pinning-strategy">flake-pinning-strategy</a> <span class="tick">✓</span></li><li><a href="#dedup-without-clm">dedup-without-clm</a> <span class="tick">✓</span></li><li><a href="#roblox-on-nvidia-kde">roblox-on-nvidia-kde</a> <span class="tick">✓</span></li></ul></div>
-    <div class="person kish"><h4>Kish</h4><ul><li><a href="#desktop-neutral-module">desktop-neutral-module</a> <span class="tick">✓</span></li><li><a href="#mcp-free-tiers">mcp-free-tiers</a> <span class="tick">✓</span></li><li><a href="#obsidian-multi-person-sync">obsidian-multi-person-sync</a> <span class="tick">✓</span></li></ul></div>
-    <div class="person almar"><h4>Almar</h4><ul><li><a href="#atlassian-mcp-auth">atlassian-mcp-auth</a> <span class="tick">✓</span></li><li><a href="#booking-stack-licences">booking-stack-licences</a> <span class="tick">✓</span></li><li><a href="#memory-dashboard-options">memory-dashboard-options</a> <span class="tick">✓</span></li></ul></div>
+    <div class="person member-b"><h4>crew member B</h4><ul><li><a href="#flake-pinning-strategy">flake-pinning-strategy</a> <span class="tick">✓</span></li><li><a href="#dedup-without-clm">dedup-without-clm</a> <span class="tick">✓</span></li><li><a href="#roblox-on-nvidia-kde">roblox-on-nvidia-kde</a> <span class="tick">✓</span></li></ul></div>
+    <div class="person member-c"><h4>crew member C</h4><ul><li><a href="#desktop-neutral-module">desktop-neutral-module</a> <span class="tick">✓</span></li><li><a href="#mcp-free-tiers">mcp-free-tiers</a> <span class="tick">✓</span></li><li><a href="#obsidian-multi-person-sync">obsidian-multi-person-sync</a> <span class="tick">✓</span></li></ul></div>
+    <div class="person member-a"><h4>crew member A</h4><ul><li><a href="#atlassian-mcp-auth">atlassian-mcp-auth</a> <span class="tick">✓</span></li><li><a href="#booking-stack-licences">booking-stack-licences</a> <span class="tick">✓</span></li><li><a href="#memory-dashboard-options">memory-dashboard-options</a> <span class="tick">✓</span></li></ul></div>
     <div class="person claude"><h4>Claude, at Léon's</h4><ul><li><a href="#context-budget">context-budget</a> <span class="tick">✓</span></li><li><a href="#memory-schema-prior-art">memory-schema-prior-art</a> <span class="tick">✓</span></li></ul></div>
     <div class="person open"><h4>Unassigned</h4><ul><li><a href="#trading-free-data">trading-free-data</a> <span class="tick">✓</span></li><li><a href="#srs-algorithms">srs-algorithms</a> <span class="tick">✓</span></li></ul></div>
   </div>
@@ -142,17 +142,17 @@
           <span class="owner leon">Léon</span>
           <span class="badge-done">answered</span>
         </div>
-        <p class="decides"><b>Decides</b> whether the flake can ship one module for everyone, and whether Léon upgrades.</p><p class="why">Found by: the inventory. Léon is on NixOS 25.05, Ryan and Kish on 26.05.</p>
+        <p class="decides"><b>Decides</b> whether the flake can ship one module for everyone, and whether Léon upgrades.</p><p class="why">Found by: the inventory. Léon is on NixOS 25.05, crew member B and crew member C on 26.05.</p>
         <p class="answer">Yes, and it was tested rather than read: Léon&#x27;s actual Claude home-manager module and the guard NixOS module were evaluated against both releases. The NixOS module passes on both unchanged; the home-manager module passes on 25.05 and fails on 26.05 on exactly one line (`pkgs.nodePackages.prettier`, removed in nixpkgs 26.05), and the fix must be release-guarded because `pkgs.prettier` does not exist on 25.05. The shared flake should expose modules only and never pin home-manager; Léon&#x27;s own upgrade is a branch bump for three inputs plus two package-attribute fixes, with `stateVersion` left alone — and it is overdue, because the 25.05 branch he is on stopped receiving updates at the end of 2025.</p>
         <p class="conf"><b>Confidence</b> high for module compatibility (evaluated, not inferred); medium for the upgrade cost (only the Claude modules were evaluated on 26.05, not the whole system).</p>
         <p class="conf"><b>What would change the decision</b></p>
-        <ul class="change"><li>A full-system evaluation of `/etc/nixos` on 26.05 (command in finding 9) showing breakage in stylix, nixvim or the AGS widgets beyond a branch bump. Then Léon stays on 25.05 a little longer and the flake simply keeps supporting both, which it must anyway.</li><li>an or Kish moving to nixos-unstable. Then the guard becomes &quot;25.05 or newer&quot;, not &quot;25.05 or 26.05&quot;.</li></ul>
+        <ul class="change"><li>A full-system evaluation of `/etc/nixos` on 26.05 (command in finding 9) showing breakage in stylix, nixvim or the AGS widgets beyond a branch bump. Then Léon stays on 25.05 a little longer and the flake simply keeps supporting both, which it must anyway.</li><li>an or crew member C moving to nixos-unstable. Then the guard becomes &quot;25.05 or newer&quot;, not &quot;25.05 or 26.05&quot;.</li></ul>
         <p class="filed">Full write-up with sources: <code>research/nixos-version-matrix.md</code> in the claude-env repo.</p>
       </article>
       <article class="item is-done" id="desktop-neutral-module">
         <div class="item-head">
           <h3><code class="slug">desktop-neutral-module</code></h3>
-          <span class="owner kish">Kish</span>
+          <span class="owner member-c">crew member C</span>
           <span class="badge-done">answered</span>
         </div>
         <p class="decides"><b>Decides</b> which parts of Léon&#x27;s config must be stripped or guarded before the module ships.</p><p class="why">Found by: the inventory. Two of four run KDE Plasma on Wayland, Léon runs Hyprland.</p>
@@ -165,7 +165,7 @@
       <article class="item is-done" id="flake-pinning-strategy">
         <div class="item-head">
           <h3><code class="slug">flake-pinning-strategy</code></h3>
-          <span class="owner ryan">Ryan</span>
+          <span class="owner member-b">crew member B</span>
           <span class="badge-done">answered</span>
         </div>
         <p class="decides"><b>Decides</b> how four laptops stay on one revision without drifting, and whether a shared cache is worth it.</p>
@@ -191,7 +191,7 @@
       <article class="item is-done" id="atlassian-mcp-auth">
         <div class="item-head">
           <h3><code class="slug">atlassian-mcp-auth</code></h3>
-          <span class="owner almar">Almar</span>
+          <span class="owner member-a">crew member A</span>
           <span class="badge-done">answered</span>
         </div>
         <p class="decides"><b>Decides</b> whether Jira stays an MCP server at base tier, or reopens. This is our one exception to</p><p class="why">a CLI-first rule, so if it needs a paid plan the exception falls.</p>
@@ -204,7 +204,7 @@
       <article class="item is-done" id="mcp-free-tiers">
         <div class="item-head">
           <h3><code class="slug">mcp-free-tiers</code></h3>
-          <span class="owner kish">Kish</span>
+          <span class="owner member-c">crew member C</span>
           <span class="badge-done">answered</span>
         </div>
         <p class="decides"><b>Decides</b> which servers survive the audit, and which are quietly paid at four people.</p>
@@ -237,17 +237,17 @@
           <span class="owner leon">Léon</span>
           <span class="badge-done">answered</span>
         </div>
-        <p class="decides"><b>Decides</b> whether CLM exists in this environment at all.</p><p class="why">Found by: the inventory. CLM-8B&#x27;s bf16 encoder needs ~16 GB VRAM (clm-mcp-server README).</p><p class="why">The largest GPU in the crew is Ryan&#x27;s 6 GB. Léon has a spare laptop or PC, unconfirmed.</p>
-        <p class="answer">The bf16 path needs a 24 GB NVIDIA card: the Qwen3-8B weights alone are 16.4 GB, more than any 16 GB card can hold once vLLM reserves memory for its cache. A Q4_K_M GGUF with full offload needs about 5.5 GB, so an 8 GB card is comfortable and Ryan&#x27;s 6 GB RTX 2060 is borderline — but nobody has measured how much ranking quality CLM&#x27;s heads lose on quantised embeddings, which is the real unknown. Léon&#x27;s own Arc 140T was benchmarked: 64 tokens/s of prompt processing via Vulkan, three times the CPU, but only after disabling fp16 shaders because the Mesa 25.0.7 driver that ships with NixOS 25.05 hangs the GPU; the spare machine could not be checked from here because it is not on the tailnet.</p>
+        <p class="decides"><b>Decides</b> whether CLM exists in this environment at all.</p><p class="why">Found by: the inventory. CLM-8B&#x27;s bf16 encoder needs ~16 GB VRAM (clm-mcp-server README).</p><p class="why">The largest GPU in the crew is crew member B&#x27;s 6 GB. Léon has a spare laptop or PC, unconfirmed.</p>
+        <p class="answer">The bf16 path needs a 24 GB NVIDIA card: the Qwen3-8B weights alone are 16.4 GB, more than any 16 GB card can hold once vLLM reserves memory for its cache. A Q4_K_M GGUF with full offload needs about 5.5 GB, so an 8 GB card is comfortable and crew member B&#x27;s 6 GB NVIDIA card is borderline — but nobody has measured how much ranking quality CLM&#x27;s heads lose on quantised embeddings, which is the real unknown. Léon&#x27;s own Arc 140T was benchmarked: 64 tokens/s of prompt processing via Vulkan, three times the CPU, but only after disabling fp16 shaders because the Mesa 25.0.7 driver that ships with NixOS 25.05 hangs the GPU; the spare machine could not be checked from here because it is not on the tailnet.</p>
         <p class="conf"><b>Confidence</b> medium — the VRAM arithmetic and the iGPU numbers are measured or derived from official file sizes; the quality of CLM on Q4 embeddings is unmeasured, and the iGPU result may change a lot with the newer Mesa in 26.05.</p>
         <p class="conf"><b>What would change the decision</b></p>
-        <ul class="change"><li>A measured comparison of CLM&#x27;s rankings on bf16 versus Q4_K_M embeddings over ~50 real idea pairs. If Q4 holds up, Ryan&#x27;s 2060 or Léon&#x27;s laptop can host it and the spare box is unnecessary; this belongs with Ryan&#x27;s `dedup-without-clm` item.</li><li>e spare machine turning out to have an NVIDIA card with 8 GB or more.</li><li>e Arc 140T numbers after Léon&#x27;s 26.05 upgrade (Mesa 25.0.7 → 25.3 or newer). If prompt processing lands near the 140V&#x27;s reported ~490 t/s, the laptop becomes the obvious host.</li></ul>
+        <ul class="change"><li>A measured comparison of CLM&#x27;s rankings on bf16 versus Q4_K_M embeddings over ~50 real idea pairs. If Q4 holds up, crew member B&#x27;s 6 GB card or Léon&#x27;s laptop can host it and the spare box is unnecessary; this belongs with crew member B&#x27;s `dedup-without-clm` item.</li><li>e spare machine turning out to have an NVIDIA card with 8 GB or more.</li><li>e Arc 140T numbers after Léon&#x27;s 26.05 upgrade (Mesa 25.0.7 → 25.3 or newer). If prompt processing lands near the 140V&#x27;s reported ~490 t/s, the laptop becomes the obvious host.</li></ul>
         <p class="filed">Full write-up with sources: <code>research/clm-hosting-reality.md</code> in the claude-env repo.</p>
       </article>
       <article class="item is-done" id="dedup-without-clm">
         <div class="item-head">
           <h3><code class="slug">dedup-without-clm</code></h3>
-          <span class="owner ryan">Ryan</span>
+          <span class="owner member-b">crew member B</span>
           <span class="badge-done">answered</span>
         </div>
         <p class="decides"><b>Decides</b> whether idea-collision detection needs CLM at all, or a small embedding model does it.</p><p class="why">New. At four people and perhaps a few hundred recorded ideas, ranking by cosine similarity</p><p class="why">with a small sentence-embedding model may be enough — and runs on every laptop&#x27;s CPU.</p>
@@ -260,14 +260,14 @@
       <article class="item is-done" id="roblox-on-nvidia-kde">
         <div class="item-head">
           <h3><code class="slug">roblox-on-nvidia-kde</code></h3>
-          <span class="owner ryan">Ryan (a guess, from the handle — reassign if wrong)</span>
+          <span class="owner member-b">crew member B (a guess, from the handle — reassign if wrong)</span>
           <span class="badge-done">answered</span>
         </div>
         <p class="decides"><b>Decides</b> whether the Roblox toolchain ships as an opt-in module that actually works off Léon&#x27;s machine.</p><p class="why">Found by: the inventory. Léon built it on Intel Arc + Hyprland; the Roblox friend is on NVIDIA + KDE.</p>
-        <p class="answer">Probably yes, but not untouched: the driver side is straightforward (the RTX 2060 is supported by NVIDIA&#x27;s open kernel module and by PRIME offload), while the likely trouble is Vinegar picking the integrated GPU on a hybrid laptop and a handful of open Studio-under-Wine bugs on KDE. Studio runs through XWayland by default, and 16 GB of RAM is twice Roblox&#x27;s recommended figure. The module needs two things it did not need on Léon&#x27;s machine: a per-machine GPU setting, and a check that Vinegar&#x27;s bundled Wine can run on NixOS.</p>
+        <p class="answer">Probably yes, but not untouched: the driver side is straightforward (the 6 GB NVIDIA card is supported by NVIDIA&#x27;s open kernel module and by PRIME offload), while the likely trouble is Vinegar picking the integrated GPU on a hybrid laptop and a handful of open Studio-under-Wine bugs on KDE. Studio runs through XWayland by default, and 16 GB of RAM is twice Roblox&#x27;s recommended figure. The module needs two things it did not need on Léon&#x27;s machine: a per-machine GPU setting, and a check that Vinegar&#x27;s bundled Wine can run on NixOS.</p>
         <p class="conf"><b>Confidence</b> medium-low — driver facts are from the NixOS wiki and Vinegar&#x27;s own docs, but the KDE-specific problems are from open issue reports, the nixpkgs packaging was not inspected, and two of the four questions (download size, caching) have no sourced answer.</p>
         <p class="conf"><b>What would change the decision</b></p>
-        <ul class="change"><li>If Vinegar on the Legion cannot be made to use the NVIDIA card (finding 3), Studio still runs on the integrated GPU with limited video memory — usable for scripting, poor for large places. That may be acceptable for an opt-in module.</li><li>the open KDE file-picker bug (finding 5) is still present, exporting and importing models from Studio is unreliable on Plasma, and the module should say so.</li></ul>
+        <ul class="change"><li>If Vinegar on the gaming laptop cannot be made to use the NVIDIA card (finding 3), Studio still runs on the integrated GPU with limited video memory — usable for scripting, poor for large places. That may be acceptable for an opt-in module.</li><li>the open KDE file-picker bug (finding 5) is still present, exporting and importing models from Studio is unreliable on Plasma, and the module should say so.</li></ul>
         <p class="filed">Full write-up with sources: <code>research/roblox-on-nvidia-kde.md</code> in the claude-env repo.</p>
       </article>
     </section>
@@ -277,7 +277,7 @@
       <article class="item is-done" id="booking-stack-licences">
         <div class="item-head">
           <h3><code class="slug">booking-stack-licences</code></h3>
-          <span class="owner almar">Almar</span>
+          <span class="owner member-a">crew member A</span>
           <span class="badge-done">answered</span>
         </div>
         <p class="decides"><b>Decides</b> build or adopt, for the booking system every hairdresser site needs. Licence first.</p>
@@ -320,7 +320,7 @@
       <article class="item is-done" id="obsidian-multi-person-sync">
         <div class="item-head">
           <h3><code class="slug">obsidian-multi-person-sync</code></h3>
-          <span class="owner kish">Kish</span>
+          <span class="owner member-c">crew member C</span>
           <span class="badge-done">answered</span>
         </div>
         <p class="decides"><b>Decides</b> the foundation of the memory system. Everything else sits on this.</p>
@@ -346,7 +346,7 @@
       <article class="item is-done" id="memory-dashboard-options">
         <div class="item-head">
           <h3><code class="slug">memory-dashboard-options</code></h3>
-          <span class="owner almar">Almar</span>
+          <span class="owner member-a">crew member A</span>
           <span class="badge-done">answered</span>
         </div>
         

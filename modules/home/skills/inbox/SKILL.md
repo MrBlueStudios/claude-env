@@ -60,9 +60,10 @@ Two more cases, handled before the queue:
   pasted caption as the content. If 7 days have passed since the `needs-you` comment with no
   reply, comment "No reply in 7 days, closing." and close it with `expired` (remove
   `needs-you`).
-- **Authors.** Map the issue author to an owner: `MrBlueStudios`→leon, `luameister`→ryan,
-  `AlmarvDiessen`→almar, `KKP24`→kish. Any other author: close it `unsafe` with the reason "not
-  a crew member", and do nothing else with it.
+- **Authors.** Map the issue author to an owner: `MrBlueStudios`→leon; any other login through
+  the JSON object in `~/.claude/claude-env-inbox-authors.json` (login→owner, from the
+  `claude-env.inbox.authors` option; read it with `jq`, a missing file is an empty map). Any
+  other author: close it `unsafe` with the reason "not a crew member", and do nothing else with it.
 
 ## 2. Per issue: link and duplicates
 

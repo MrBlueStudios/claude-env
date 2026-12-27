@@ -20,7 +20,7 @@
 
 4. **The MCP memory server** — a knowledge graph of entities, relations and observations stored in one JSON file per machine. Good shape for "who worked with what", but no per-machine file can be shared, which is why it is being pruned from the user scope. Its vocabulary (entity, relation, observation) is worth keeping as the mental model for Components. [modelcontextprotocol/servers memory](https://github.com/modelcontextprotocol/servers/tree/main/src/memory) — UNVERIFIED that the current version still uses a single JSON file.
 
-5. **Obsidian Bases and Dataview** — both read frontmatter only. Bases (core since 1.9) filters, sorts, groups and edits properties in place; a `.base` file is text and commits with the vault. Dataview adds scripting but is a community plugin. Anything a view needs must therefore be a property, never body text. [Obsidian Help: Bases](https://obsidian.md/help/bases); see also Kish's `memory-dashboard-options`.
+5. **Obsidian Bases and Dataview** — both read frontmatter only. Bases (core since 1.9) filters, sorts, groups and edits properties in place; a `.base` file is text and commits with the vault. Dataview adds scripting but is a community plugin. Anything a view needs must therefore be a property, never body text. [Obsidian Help: Bases](https://obsidian.md/help/bases); see also crew member C's `memory-dashboard-options`.
 
 6. **Team knowledge-base write-ups** (e.g. the claude-code-ultimate-guide) converge on: a versioned markdown vault, a root index the agent always reads, ADRs under `engineering/adr/`, and git underneath. None has attempts or dead ends as a type; AgentsRoom has "pitfalls" as a category. [team-knowledge-base](https://github.com/FlorianBruniaux/claude-code-ultimate-guide/blob/main/guide/ecosystem/team-knowledge-base.md)
 
@@ -30,7 +30,7 @@
 
 ## Proposed schema
 
-Common to every note: `type`, `owner` (one of almar · ryan · kish · leon), `project` (slug), `created` (ISO date), `updated`, `source: session | human`, `session` (Claude Code session id when written by a hook), `tags` (list). Lint on every write with a hook, as obsidian-mind does; a note that fails lint goes to `Inbox/` instead of its store.
+Common to every note: `type`, `owner` (one of member-a · member-b · member-c · leon), `project` (slug), `created` (ISO date), `updated`, `source: session | human`, `session` (Claude Code session id when written by a hook), `tags` (list). Lint on every write with a hook, as obsidian-mind does; a note that fails lint goes to `Inbox/` instead of its store.
 
 | Store | Extra frontmatter | File name | Decay rule |
 |---|---|---|---|

@@ -29,7 +29,7 @@
 #     The `legal` module is eu-law alone.
 #   - vies-vat is not Léon's own build. It is a clone of Jazib-but/check-vat-vies-mcp-Jazib
 #     (MIT, no hooks, reaches ec.europa.eu, which is the real VIES API), registered as
-#     `node /home/leon-new/projects/.../dist/index.js`. Packaging someone else's template repo
+#     `node ~/projects/.../dist/index.js`. Packaging someone else's template repo
 #     to give four laptops a VAT lookup is the wrong trade when a 40-line CLI does it with no
 #     session cost at all. It is therefore not declared here — see q-vies-vat.
 let

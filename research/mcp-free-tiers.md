@@ -1,6 +1,6 @@
 # mcp-free-tiers
 
-> **Reviewed by Claude at Léon's, 16 November 2026.** Kish ran this prompt in Claude web (Fable). Below the line is his write-up, unchanged; the verification that could only be done from Léon's machine is here.
+> **Reviewed by Claude at Léon's, 16 November 2026.** crew member C ran this prompt in Claude web (Fable). Below the line is his write-up, unchanged; the verification that could only be done from Léon's machine is here.
 >
 > **Verified against the vendors' own pricing pages:** Firecrawl Free is 1,000 credits a month recurring, 10 requests a minute, 2 concurrent, no card. ElevenLabs Free is 10k credits a month with no commercial licence; Starter is $6 a month. Figma's rate-limit page lists View and Collab seats at 20 tool calls a month on every plan and leaves the Starter Full/Dev cell blank, exactly as read. Context7 is 1,000 calls a month, 20 bonus calls a day when blocked, Pro $10 a seat. The Playwright MCP README contains no telemetry statement either way; the source was not searched.
 >
@@ -10,7 +10,7 @@
 
 ---
 
-*Owner: Kish · researched 15–16 Nov 2026 · free tiers change often; three of these changed during 2026.*
+*Owner: crew member C · researched 15–16 Nov 2026 · free tiers change often; three of these changed during 2026.*
 
 **Question:** Which of our eight MCP servers stay free when four developers each use their own account for daily web work?
 
