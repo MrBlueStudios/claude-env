@@ -1891,6 +1891,58 @@ claude_todos:
     - crew-vault/Ideas/vercel-skills-cli-find-skills.md
     note: >-
       From inbox #347 (2026-12-24, 9/12).
+  - id: inbox-393-noca-vet
+    model: sonnet  # computer-use agent: the vet must read what it can reach, not just licence lines
+    effort: medium
+    text: >-
+      Clone NVIDIA/NOCA (Apache-2.0) shallow, run `just vet`, and judge whether its sandbox and
+      approval-per-action model is safe and useful for driving client software that has no API
+    kind: vet
+    status: open
+    added: '2026-12-27'
+    done_when: >-
+      The idea note has a dated section with the vet result, what the sandbox isolates, which models
+      it supports, and a keep-or-drop verdict. Nothing was installed or run.
+    tools: [Write, Edit]
+    paths:
+    - crew-vault/Ideas/noca-nvidia-computer-agent.md
+    note: >-
+      From inbox #393 (2026-12-27, 10/12).
+  - id: inbox-404-localmaxxer-vet
+    model: sonnet
+    effort: low  # one repo, the questions are fixed
+    text: >-
+      Clone LocalMaxxer/LocalMaxxer (MIT) shallow, run `just vet`, and find out from its code and docs
+      whether it runs without a discrete GPU and which model formats it loads
+    kind: vet
+    status: open
+    added: '2026-12-27'
+    done_when: >-
+      The idea note has a dated section with the vet result, the hardware it needs (CUDA, Vulkan or
+      CPU), the model formats it takes, and whether a trial on this iGPU laptop is worth a later item.
+    tools: [Write, Edit]
+    paths:
+    - crew-vault/Ideas/localmaxxer-rust-moe-engine.md
+    note: >-
+      From inbox #404 (2026-12-27, 8/12).
+  - id: inbox-405-dory2-trial
+    model: sonnet
+    effort: medium
+    text: >-
+      Read the OpenMDW-1.1 licence and the Dory 2.0 4B model card, then run the GGUF in ollama on this
+      laptop against the current local model on ten maths prompts, one lap and four
+    kind: research
+    status: open
+    added: '2026-12-27'
+    done_when: >-
+      The idea note has a dated section with the licence verdict (commercial use yes or no), RAM and
+      tok/s on this laptop, the ten-prompt scores at one and four laps, and whether the looped design
+      is worth an own-training experiment.
+    tools: [Write, Edit, Bash]
+    paths:
+    - crew-vault/Ideas/dory2-looped-small-model.md
+    note: >-
+      From inbox #405 (2026-12-27, 9/12). Run alone (parallel-sessions-oom: renders and models never in parallel).
 my_todos:
   - id: mt-mcp-philosophy
     text: >-
