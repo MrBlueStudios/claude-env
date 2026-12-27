@@ -1562,11 +1562,11 @@ def fake(h):
     with lock: live[0] -= 1
     return {"host": h, "status": 200, "ms": 5, "redirect": "", "tls_days": 40, "error": "", "at": clk()}
 '
-assert_contains "cmode sites: pool caches for 60s, then rechecks, never more than 4 at once" "first {} then 8 8 again 16 max<=4 True" "$(ctpy x "import time
+assert_contains "cmode sites: pool caches for 10 min, then rechecks, never more than 4 at once" "first {} then 8 8 again 16 max<=4 True" "$(ctpy x "import time
 $SCK
 k = c.SiteChecker(fake, clock=clk); hs = ['h%d' % i for i in range(8)]
 t0 = time.time(); a = k.poll(hs); fast = time.time() - t0 < 0.04
-k.wait(); b = k.poll(hs); clk.t += 59; k.poll(hs); k.wait(); n1 = len(calls)
+k.wait(); b = k.poll(hs); clk.t += 599; k.poll(hs); k.wait(); n1 = len(calls)
 clk.t += 2; k.poll(hs); k.wait(); n2 = len(calls)
 print('first', a, 'then', len(b), n1, 'again', n2, 'max<=4', live[1] <= 4 and fast)")"
 assert_contains "cmode sites: a crashing check becomes a result, not a dead pane" "None boom" "$(ctpy x "import time
