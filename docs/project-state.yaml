@@ -1962,6 +1962,25 @@ claude_todos:
     - modules/home/user-config.nix
     note: >-
       Léon approved 5.6 on 2026-12-27. Source for what 5.6 reroutes: anthropic.com/claude-opus-5-6-and-sonnet-5-6.
+- id: inbox-419-colab-mcp-trial
+  model: sonnet
+  effort: medium
+  text: Vet a scratch clone of googlecolab/colab-mcp (Apache-2.0), add it to the claude-env MCP config pinned
+    to a commit (off by default), then with Léon keeping a free Colab notebook tab open run one small GPU job
+    and record what worked
+  kind: research
+  status: open
+  added: '2026-12-28'
+  done_when: the free-GPU idea note records the vet verdict, the pinned commit, the config path and one
+    measured run (job, GPU type, time), or why it failed
+  tools:
+  - Write
+  - Edit
+  - Bash
+  paths:
+  - crew-vault/Ideas/free-gpu-kaggle-hf-colab.md
+  note: From inbox #419 (2026-12-28, 9/12). Attended run only (Léon opens the tab and logs in); own or public
+    data only, never client material.
 my_todos:
   - id: mt-mcp-philosophy
     text: >-
