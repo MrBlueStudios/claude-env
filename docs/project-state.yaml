@@ -1510,7 +1510,8 @@ claude_todos:
     text: >-
       Write the crew's overnight-run recipe: headless claude -p with --max-budget-usd, a devcontainer sandbox, and the long-running-agent harness
     kind: research
-    status: open
+    status: done
+    closed: '2026-12-28'
     done_when: >-
       a docs page gives one copy-paste overnight command with a spend cap, names the devcontainer to use (trailofbits/claude-code-devcontainer, Apache-2.0, or none), and repeats the lid and quota limits from the unattended-runs memory
     paths: []
@@ -1558,7 +1559,8 @@ claude_todos:
     text: >-
       Find a free way for a stuck Claude session to reach Léon's phone (the free version of Claude-calls-you via Bland)
     kind: research
-    status: open
+    status: done
+    closed: '2026-12-28'
     done_when: >-
       the idea note compares at least two free options (ntfy, a Telegram bot, a local voice call) on licence, cost and EEA terms and recommends one hook design
     paths: []
@@ -1962,25 +1964,77 @@ claude_todos:
     - modules/home/user-config.nix
     note: >-
       Léon approved 5.6 on 2026-12-27. Source for what 5.6 reroutes: anthropic.com/claude-opus-5-6-and-sonnet-5-6.
-- id: inbox-419-colab-mcp-trial
-  model: sonnet
-  effort: medium
-  text: Vet a scratch clone of googlecolab/colab-mcp (Apache-2.0), add it to the claude-env MCP config pinned
-    to a commit (off by default), then with Léon keeping a free Colab notebook tab open run one small GPU job
-    and record what worked
-  kind: research
-  status: open
-  added: '2026-12-28'
-  done_when: the free-GPU idea note records the vet verdict, the pinned commit, the config path and one
-    measured run (job, GPU type, time), or why it failed
-  tools:
-  - Write
-  - Edit
-  - Bash
-  paths:
-  - crew-vault/Ideas/free-gpu-kaggle-hf-colab.md
-  note: From inbox #419 (2026-12-28, 9/12). Attended run only (Léon opens the tab and logs in); own or public
-    data only, never client material.
+  - id: inbox-419-colab-mcp-trial
+    model: sonnet
+    effort: medium
+    text: Vet a scratch clone of googlecolab/colab-mcp (Apache-2.0), add it to the claude-env MCP config pinned
+      to a commit (off by default), then with Léon keeping a free Colab notebook tab open run one small GPU job
+      and record what worked
+    kind: research
+    status: open
+    added: '2026-12-28'
+    done_when: the free-GPU idea note records the vet verdict, the pinned commit, the config path and one
+      measured run (job, GPU type, time), or why it failed
+    tools:
+    - Write
+    - Edit
+    - Bash
+    paths:
+    - crew-vault/Ideas/free-gpu-kaggle-hf-colab.md
+    note: >-
+      From inbox #419 (2026-12-28, 9/12). Attended run only (Léon opens the tab and logs in); own or public
+      data only, never client material.
+  - id: cmode-lint-broken-yaml
+    model: sonnet
+    effort: low  # one error path and its test
+    text: >-
+      Make cmode lint-backlog fail and name the file when a docs/project-state.yaml does not parse
+    kind: build
+    status: open
+    added: '2026-12-28'
+    done_when: >-
+      lint-backlog exits non-zero and prints the path and line for an unparsable state file, a test covers it, and
+      `just test` passes
+    paths:
+    - modules/home/scripts/cmode.py
+    note: >-
+      On 2026-12-28 the inbox #419 item broke claude-env's own file. The todo tab then hid every claude-env task
+      while lint-backlog still said "every open item is launchable".
+  - id: overnight-first-test-run
+    model: sonnet
+    effort: medium  # a real run with permissions, watched for what the sandbox lets through
+    text: >-
+      Run the docs/overnight-runs.md command once by day with budget=0.50 and hours=1 on a small brief in one of
+      our own repos, and correct the page where reality differs
+    kind: research
+    status: open
+    added: '2026-12-28'
+    tools: [Write, Edit, Bash]
+    done_when: >-
+      the page's Untested list says, from a real run, whether the sandbox starts on NixOS, git commit and tests work
+      inside it, the budget cap stops a subscription run, and resume works
+    paths:
+    - docs/overnight-runs.md
+    note: >-
+      Needs 8 GB of memory and 15 GB of disk free. The lid-close test needs Léon. The unlanded bookmark
+      auto/2026-12-19-overnight-recipe holds an older version of the same page: do not land it.
+  - id: ct-obscura-text-fetch
+    model: opus  # runs page JavaScript without a browser sandbox, so the isolation has to be right
+    effort: medium
+    text: >-
+      Package the plain Obscura binary and a small wrapper that reads one public page as text inside bwrap or podman,
+      falls back to playwright-cli on empty text, and use it for the inbox and research page reads
+    kind: build
+    status: open
+    added: '2026-12-28'
+    done_when: >-
+      the wrapper reads a public page with no access to the home folder, falls back on an empty result (tweakers.net),
+      a test covers both, and `just test` passes
+    paths:
+    - crew-vault/Ideas/obscura-rust-headless-browser.md
+    note: >-
+      From obscura-browser-ab (2026-12-28): 140 MB median against 563 MB for playwright-cli. Never the stealth build.
+      The Nix expression is in the idea note. v0.3.0 was one day old, so recheck its releases first.
 my_todos:
   - id: mt-mcp-philosophy
     text: >-
