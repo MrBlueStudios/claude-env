@@ -101,6 +101,12 @@ _eval dir:
       && echo "finds claude in the per-user profile: ok"
     @cd {{dir}} && printf '%-22s %-8s ' "{{dir}}" guard && \
       nix eval --raw {{overrides}} "path:$PWD#nixosConfigurations.guard.config.environment.etc.\"claude-code/managed-settings.json\".source.outPath" {{quiet}} && echo
+    @# T3 Code is opt-in, and when on, its policy defaults to Supervised with telemetry off.
+    @cd {{dir}} && printf '%-22s %-8s ' "{{dir}}" t3code && \
+      test "$(nix eval {{overrides}} "path:$PWD#nixosConfigurations.guard.config.environment.etc" --apply 'e: e ? "t3code/policy.json"' {{quiet}})" = false && \
+      nix eval --raw {{overrides}} "path:$PWD#nixosConfigurations.t3code.config.environment.etc.\"t3code/policy.json\".text" {{quiet}} \
+        | jq -e '.settings.defaultRuntimeMode.value == "approval-required" and .limits.telemetry == false' >/dev/null \
+      && echo "off by default; on: Supervised, telemetry off: ok"
     @cd {{dir}} && test "$(nix eval --json {{overrides}} "path:$PWD#homeConfigurations.base.config.home.file" --apply 'f: builtins.length (builtins.filter (n: builtins.match ".claude/skills/(council)/.*" n != null) (builtins.attrNames f))' {{quiet}})" = 0 \
       && echo "{{dir}}  base has no council skill: ok"
     @# The pinned upstream socratic-tutor skill (fetchFromGitHub): the file must land under

@@ -56,6 +56,15 @@
           };
         };
       };
+      # T3 Code on; neither release packages it, so any package stands in.
+      nixosConfigurations.t3code = nixpkgs.lib.nixosSystem {
+        system = "x86_64-linux";
+        modules = [ claude-env.nixosModules.default {
+          claude-env.t3code = { enable = true; package = pkgs.hello; };
+          fileSystems."/" = { device = "/dev/sda1"; fsType = "ext4"; };
+          boot.loader.grub.enable = false; system.stateVersion = "24.11";
+        } ];
+      };
       nixosConfigurations.guard = nixpkgs.lib.nixosSystem {
         system = "x86_64-linux";
         modules = [ claude-env.nixosModules.default {

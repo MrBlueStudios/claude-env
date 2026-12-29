@@ -38,6 +38,19 @@ inputs.claude-env.inputs.claude-web-stack.follows = "claude-web-stack";
 }
 ```
 
+T3 Code (MIT, web and phone app for agent sessions) comes with the same NixOS import, off until:
+
+```nix
+claude-env.t3code.enable = true; # 3.6 GiB; t3, t3code-desktop and /etc/t3code/policy.json
+# nixos-25.05/26.05 hosts have no t3code, so take it from nixos-unstable:
+nixpkgs.overlays = [ (_: _: { t3code = pkgs-unstable.t3code; }) ];
+```
+
+The policy starts new threads in Supervised and turns telemetry off; check it with `t3 policy show`.
+In T3, pin a thread and send `$ceo` to make it the one that hands work to the others. Pair the
+phone over Tailscale, not T3 Connect, which is not end-to-end encrypted. The mobile app has its
+own crash-report and trace switches, under Settings → About → Diagnostics.
+
 `inputs` comes from your own config: pass it with `specialArgs = { inherit inputs; }` on the
 NixOS system and `home-manager.extraSpecialArgs = { inherit inputs; }`, or the build fails with
 `argument 'inputs' is not externally provided`.
@@ -59,6 +72,7 @@ same kind of drift for plugins and skills.
 | `modules/home/` | home-manager module: hooks, settings, tools, MCP servers, agents, skills, modes, CLAUDE.md |
 | `modules/home/options.nix` | the knobs: `claude-env.tier`, `claude-env.modes.enable`, `claude-env.rtk.enable`, `claude-env.user.*` |
 | `modules/system/guard.nix` | NixOS module writing `/etc/claude-code/managed-settings.json` |
+| `modules/system/t3code.nix` | NixOS module for T3 Code and its managed policy (opt-in) |
 | `docs/guide.md` | the friend-facing guide: install, the tiers, what everything is for, the first hour |
 | `docs/enrolment.md` | adding and removing a Blitsol-tier friend, including how to revoke properly |
 | `docs/mcp-audit.md` | which MCP servers made it into base, blitsol or an opt-in module, and why |

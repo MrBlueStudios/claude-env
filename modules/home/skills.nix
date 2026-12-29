@@ -211,6 +211,10 @@
   # User-invoked only, so it costs nothing in anyone's always-on context.
   home.file.".claude/skills/own-words".source = ./skills/own-words;
 
+  # /ceo turns a T3 Code thread into the one that hands work to the others (./../system/t3code.nix).
+  # User-invoked only.
+  home.file.".claude/skills/ceo".source = ./skills/ceo;
+
   # /land merges the away runs' auto/* branches: evidence per repo, then a fast-forward and push
   # on an explicit yes (crew-land in ./tools.nix does the git work). User-invoked only.
   home.file.".claude/skills/land".source = ./skills/land;

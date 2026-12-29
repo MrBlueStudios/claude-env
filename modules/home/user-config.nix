@@ -9,6 +9,8 @@ let
     ## Preferences
     - NixOS with home-manager; this module manages ~/.claude. Edit it in the claude-env repo, not in place.
     - Use jj for version control in colocated repos; prefer jj commands over git
+    - A git worktree of a colocated repo (T3 Code gives each thread one) has no jj repo: use git
+      there, on a branch, and never run `jj git init` in it. The main checkout stays jj.
     - Run `just test` before committing. Never commit failing tests
     - Conventional commits (feat/fix/chore/docs prefix)
     - Code, comments, CLI output and notifications are English. Dutch only for end-user copy on

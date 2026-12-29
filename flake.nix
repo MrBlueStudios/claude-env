@@ -22,8 +22,14 @@
         };
       homeManagerModules.claude-env = self.homeManagerModules.default;
 
-      # NixOS: the managed-settings guard (PreToolUse hook + deny rules). Needs no options.
-      nixosModules.default = ./modules/system/guard.nix;
-      nixosModules.guard = self.nixosModules.default;
+      # NixOS: the managed-settings guard (PreToolUse hook + deny rules), which needs no options,
+      # and T3 Code, off until claude-env.t3code.enable.
+      nixosModules.default = {
+        imports = [
+          self.nixosModules.guard
+          ./modules/system/t3code.nix
+        ];
+      };
+      nixosModules.guard = ./modules/system/guard.nix;
     };
 }
