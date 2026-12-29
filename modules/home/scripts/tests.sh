@@ -671,6 +671,10 @@ assert_contains "crew-away: prompt is the last argument" $'arg=s1\narg=go on' "$
 # crew-land lands branches on main and pushes: its self-test runs real git on throwaway repos with a
 # local bare origin, and checks the refusals (main or origin/main not an ancestor) and that no push forces.
 assert_contains "crew-land: self-test passes" "self-test ok" "$(python3 "$HERE/crew-land.py" --self-test 2>&1)"
+
+# /inbox's script picks the queue, finds duplicates and refuses a skip with unread parts; its
+# self-test pins those offline.
+assert_contains "inbox: self-test passes" "self-test ok" "$(python3 "$HERE/../skills/inbox/inbox.py" --self-test 2>&1)"
 nl() { XDG_RUNTIME_DIR="$TMP" NIX_LANE_MIN_MB=0 bash "$HERE/nix-lane.sh" "$@" 2>&1; }
 assert_contains "nix-lane: one build, two cores" "max-jobs = 1" "$(nl bash -c 'echo "$NIX_CONFIG"')"
 nl bash -c 'exit 3'; rc=$?
