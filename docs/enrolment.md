@@ -1,6 +1,6 @@
 # Enrolment: adding and removing a Blitsol-tier friend
 
-Every command says which directory to run it in. The examples use `ryan`; substitute the
+Every command says which directory to run it in. The examples use `member-b`; substitute the
 person's short name, lowercase and no spaces, because it becomes a Nix identifier.
 
 **Nothing here has to be run yet.** The `blitsol` tier needs no shared secret today (its one
@@ -96,14 +96,14 @@ meant to be shared, and asking for it over chat is correct.
 Edit `secrets.nix`. Add one `let` binding and one entry in the list:
 
 ```nix
-  # Ryan's laptop. Host key, so secrets decrypt during his activation.
-  ryan = "ssh-ed25519 AAAAC3Nza… root@ryan-laptop";
+  # crew member B's laptop. Host key, so secrets decrypt during his activation.
+  member-b = "ssh-ed25519 AAAAC3Nza… root@member-b-laptop";
 
   allKeys = [
     mr-blue
     leon-new
     leon-new-ssh
-    ryan          # ← added 2026-11-20
+    member-b          # ← added 2026-11-20
   ];
 ```
 
@@ -148,7 +148,7 @@ file that person cannot open; one file at `5` means a key is in there twice.
 **Run in: `~/Projects/blitsol-secrets`**
 
 ```bash
-jj describe -m "feat(secrets): add ryan's host key as a recipient"
+jj describe -m "feat(secrets): add member-b's host key as a recipient"
 jj bookmark set main -r @
 jj git push --bookmark main
 ```
@@ -220,7 +220,7 @@ Every file must read one fewer than before, and they must all agree.
 **Run in: `~/Projects/blitsol-secrets`**
 
 ```bash
-jj describe -m "chore(secrets): remove ryan as a recipient"
+jj describe -m "chore(secrets): remove member-b as a recipient"
 jj bookmark set main -r @
 jj git push --bookmark main
 gh api -X DELETE repos/MrBlueStudios/blitsol-secrets/collaborators/<their-github-handle>

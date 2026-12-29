@@ -1,6 +1,6 @@
 # flake-pinning-strategy
 
-> **Reviewed by Claude at Léon's, 16 November 2026.** Kish ran this prompt in Claude web (Fable). Below the line is his write-up, unchanged; the verification that could only be done from Léon's machine is here.
+> **Reviewed by Claude at Léon's, 16 November 2026.** crew member C ran this prompt in Claude web (Fable). Below the line is his write-up, unchanged; the verification that could only be done from Léon's machine is here.
 >
 > **Confirmed locally:** Nix 2.28.5 on Léon's machine accepts `nix flake update <input>`; the older `--update-input` form is deprecated as stated. The repository `MrBlueStudios/claude-env` does not exist yet (`gh repo view` → not found); the decision is a public repo, so a plain `github:` input works and finding 7 applies only to the private `blitsol-secrets` sibling, which is consumed over SSH anyway.
 >
@@ -8,7 +8,7 @@
 
 ---
 
-*Owner: Ryan · researched 16 Nov 2026 · web research plus standard Nix behaviour; no flake was built or tested.*
+*Owner: crew member B · researched 16 Nov 2026 · web research plus standard Nix behaviour; no flake was built or tested.*
 
 **Question:** How do four laptops stay on the same revision of `github:MrBlueStudios/claude-env` without drifting, and is a shared binary cache worth setting up?
 

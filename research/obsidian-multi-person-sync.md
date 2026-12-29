@@ -1,6 +1,6 @@
 # obsidian-multi-person-sync
 
-> **Reviewed by Claude at Léon's, 16 November 2026.** Kish ran this prompt in Claude web (Fable). Below the line is his write-up, unchanged; the verification that could only be done from Léon's machine is here.
+> **Reviewed by Claude at Léon's, 16 November 2026.** crew member C ran this prompt in Claude web (Fable). Below the line is his write-up, unchanged; the verification that could only be done from Léon's machine is here.
 >
 > **Simulated with two clones of a bare repo** (16 November, git on Léon's machine): edits to different lines of one note rebase cleanly; edits to the same line produce conflict markers; two appends to a shared log conflict without `merge=union` and merge cleanly with it, both lines kept; one new file per session never conflicts. Every claim in the comparison table's git column is now reproduced, so confidence moves to high for option A.
 >
@@ -8,7 +8,7 @@
 
 ---
 
-*Owner: Kish · researched 15–16 Nov 2026 · web research only, no test vault was built.*
+*Owner: crew member C · researched 15–16 Nov 2026 · web research only, no test vault was built.*
 
 **Question:** Which free mechanism should four NixOS laptops use to share one Obsidian vault that humans and Claude Code both write to, sometimes at the same moment?
 
@@ -64,7 +64,7 @@
 1. One private repository for the vault, separate from `claude-env`. Everyone clones over SSH.
 2. `.gitignore`: `.obsidian/workspace*.json`, `.obsidian/cache/`, `.trash/`.
 3. obsidian-git on each laptop: pull on startup, auto commit-and-sync every few minutes, merge strategy "merge".
-4. Claude Code hooks write **one new file per session** (for example `Attempts/2026-11-16-kish-<short-id>.md`), then pull, commit and push by themselves.
+4. Claude Code hooks write **one new file per session** (for example `Attempts/2026-11-16-member-c-<short-id>.md`), then pull, commit and push by themselves.
 5. For any note that must be a shared append-only log: `path/to/log.md merge=union` in `.gitattributes`.
 6. Agree one rule for humans: if you see conflict markers, resolve them before you close Obsidian.
 

@@ -1,6 +1,6 @@
 # dedup-without-clm
 
-> **Reviewed by Claude at Léon's, 16 November 2026.** Kish ran this prompt in Claude web (Fable). Below the line is his write-up, unchanged; the verification that could only be done from Léon's machine is here.
+> **Reviewed by Claude at Léon's, 16 November 2026.** crew member C ran this prompt in Claude web (Fable). Below the line is his write-up, unchanged; the verification that could only be done from Léon's machine is here.
 >
 > **Measured on Léon's laptop** (Core Ultra 9 285H, CPU only, `python3Packages.fastembed` 0.6.1 from nixpkgs 25.05, `BAAI/bge-small-en-v1.5`): 500 synthetic 120-word paragraphs embed in 38.8 s (77 ms each), one new paragraph takes 101 ms, and ranking it against 500 stored vectors with plain NumPy takes 2.8 ms. Model load plus first download: 2.8 s. The "well under a second per idea" estimate holds; fastembed is 0.8.0 on nixpkgs 26.05, so both releases have it.
 >
@@ -8,7 +8,7 @@
 
 ---
 
-*Owner: Ryan · researched 16 Nov 2026 · web research only. Nothing was timed: this session has no access to Ryan's laptop or GPU, so the "time B on GPU vs CPU" part of the brief is not done.*
+*Owner: crew member B · researched 16 Nov 2026 · web research only. Nothing was timed: this session has no access to crew member B's laptop or GPU, so the "time B on GPU vs CPU" part of the brief is not done.*
 
 **Question:** For spotting when two of four people record a similar project idea among a few hundred short paragraphs, do we need the 8B contrastive model, or does a small CPU embedding model plus a yes/no check do the job?
 
@@ -66,7 +66,7 @@
 
 6. **Disk and RAM.** The model files are small (roughly 90 MB for MiniLM, under 300 MB for nomic). The runtime dominates: one comparison puts bge-small at about 130 MB of memory under FastEmbed versus about 480 MB under sentence-transformers, and a PyTorch-based install is measured in gigabytes on disk. A llama.cpp binary plus a quantised GGUF file is tens of megabytes plus the model. [FastEmbed vs sentence-transformers](https://inferensys.com/differences/private-rag-vs-fully-local-ai-architectures/local-embedding-model-alternatives/fastembed-vs-sentence-transformers) · [serving embeddings with llama.cpp](https://dev.to/multigrid/serving-embeddings-with-llamacpp-3hof) · [nomic footprint](https://www.tigerdata.com/blog/finding-the-best-open-source-embedding-model-for-rag)
 
-7. **A middle step exists before A.** If the small model is not good enough, the same Qwen3 family has a 0.6B model scoring 86.57 on STS and 84.37 on pair classification — close to the 8B's 88.58 and 87.52 — which runs on CPU or Ryan's 6 GB GPU. Not evaluated further. [Qwen3-Embedding model card](https://huggingface.co/Qwen/Qwen3-Embedding-8B)
+7. **A middle step exists before A.** If the small model is not good enough, the same Qwen3 family has a 0.6B model scoring 86.57 on STS and 84.37 on pair classification — close to the 8B's 88.58 and 87.52 — which runs on CPU or crew member B's 6 GB GPU. Not evaluated further. [Qwen3-Embedding model card](https://huggingface.co/Qwen/Qwen3-Embedding-8B)
 
 8. **Language.** bge-small-en, e5-small-v2 and all-MiniLM-L6-v2 are English models. If ideas are recorded in Dutch or a mix, use a multilingual small model instead — `multilingual-e5-small` exists at about 118M parameters and 384 dimensions. Its quality on Dutch was not checked. [parameter table](https://arxiv.org/pdf/2602.08740)
 
@@ -85,7 +85,7 @@
 
 ## Not checked
 
-- **Timing on real hardware** — CPU or Ryan's RTX 2060. The brief asked for GPU versus CPU timing; that has to be run on the machine. At this size the GPU will not matter: the per-idea cost is already milliseconds.
+- **Timing on real hardware** — CPU or crew member B's 6 GB NVIDIA card. The brief asked for GPU versus CPU timing; that has to be run on the machine. At this size the GPU will not matter: the per-idea cost is already milliseconds.
 - **The CLM model itself.** I had no access to `contrastive-lm` or its evaluation numbers; Qwen3-Embedding-8B was used as a published stand-in for "an 8B model built on Qwen3", and it is an embedding model, not a contrastive ranker.
 - **Our own data.** No benchmark resembles a few hundred project-idea paragraphs from four people. The hand-made test set in the recommendation is the real answer.
 - **Model cards on Hugging Face** for the four small models were not opened; licences for three come from a comparison table, and e5-small-v2's is from memory.

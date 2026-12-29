@@ -206,6 +206,7 @@
   # /inbox processes the crew share inbox (docs/superpowers/specs/2026-11-25-share-inbox-design.md).
   # User-invoked only, so it adds nothing to anyone's always-on context.
   home.file.".claude/skills/inbox".source = ./skills/inbox;
+  home.file.".claude/claude-env-inbox-authors.json".text = builtins.toJSON config.claude-env.inbox.authors;
 
   # /own-words restates a brain dump and waits for a yes before any work (ct-own-words-skill).
   # User-invoked only, so it costs nothing in anyone's always-on context.

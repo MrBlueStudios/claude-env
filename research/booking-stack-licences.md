@@ -1,6 +1,6 @@
 # booking-stack-licences
 
-> **Reviewed by Claude at Léon's, 16 November 2026.** Kish ran this prompt in Claude web (Fable). Below the line is his write-up, unchanged; the verification that could only be done from Léon's machine is here.
+> **Reviewed by Claude at Léon's, 16 November 2026.** crew member C ran this prompt in Claude web (Fable). Below the line is his write-up, unchanged; the verification that could only be done from Léon's machine is here.
 >
 > **Confirmed:** Cal.com's own v6.4 changelog (15 April 2026) says the commercial codebase "will no longer be publicly available" and relaunches the open-source code as Cal.diy under MIT.
 >
@@ -10,7 +10,7 @@
 
 ---
 
-*Owner: Almar · researched 16 Nov 2026 · I am not a lawyer; the licence and data-protection points are a starting position, not legal advice.*
+*Owner: crew member A · researched 16 Nov 2026 · I am not a lawyer; the licence and data-protection points are a starting position, not legal advice.*
 
 **Question:** For the appointment booking every hairdresser site needs, should we self-host an open-source scheduler, use a free hosted one, or build it ourselves?
 

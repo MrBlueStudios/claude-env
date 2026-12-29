@@ -81,6 +81,19 @@
       '';
     };
 
+    # Who may use the crew share inbox: GitHub login -> owner name. Kept out of this public repo
+    # (these are people's handles); set it in your own home config. Written to
+    # ~/.claude/claude-env-inbox-authors.json, which the /inbox skill reads. MrBlueStudios is
+    # always accepted by the skill itself; with this unset every other author is closed `unsafe`.
+    inbox.authors = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      default = { };
+      example = {
+        some-github-login = "alex";
+      };
+      description = "GitHub login -> owner name for the /inbox skill's author check.";
+    };
+
     # ~/.claude.json's user-scope mcpServers block is owned by modules/home/mcp.nix, for the same
     # reason the plugin channel is owned: `claude mcp add` is how 39 registrations ended up
     # scattered across five scopes. Each module below is off by default because every enabled

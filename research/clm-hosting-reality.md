@@ -2,12 +2,12 @@
 
 **Question:** What hardware does CLM-8B really need, is Léon's Arc iGPU a realistic middle path, how do we expose it to the tailnet only, and does the spare machine qualify?
 
-**Answer:** The bf16 path needs a 24 GB NVIDIA card: the Qwen3-8B weights alone are 16.4 GB, more than any 16 GB card can hold once vLLM reserves memory for its cache. A Q4_K_M GGUF with full offload needs about 5.5 GB, so an 8 GB card is comfortable and Ryan's 6 GB RTX 2060 is borderline — but nobody has measured how much ranking quality CLM's heads lose on quantised embeddings, which is the real unknown. Léon's own Arc 140T was benchmarked: 64 tokens/s of prompt processing via Vulkan, three times the CPU, but only after disabling fp16 shaders because the Mesa 25.0.7 driver that ships with NixOS 25.05 hangs the GPU; the spare machine could not be checked from here because it is not on the tailnet.
+**Answer:** The bf16 path needs a 24 GB NVIDIA card: the Qwen3-8B weights alone are 16.4 GB, more than any 16 GB card can hold once vLLM reserves memory for its cache. A Q4_K_M GGUF with full offload needs about 5.5 GB, so an 8 GB card is comfortable and crew member B's 6 GB NVIDIA card is borderline — but nobody has measured how much ranking quality CLM's heads lose on quantised embeddings, which is the real unknown. Léon's own Arc 140T was benchmarked: 64 tokens/s of prompt processing via Vulkan, three times the CPU, but only after disabling fp16 shaders because the Mesa 25.0.7 driver that ships with NixOS 25.05 hangs the GPU; the spare machine could not be checked from here because it is not on the tailnet.
 
 **Confidence:** medium — the VRAM arithmetic and the iGPU numbers are measured or derived from official file sizes; the quality of CLM on Q4 embeddings is unmeasured, and the iGPU result may change a lot with the newer Mesa in 26.05.
 
 **What would change our decision:**
-- A measured comparison of CLM's rankings on bf16 versus Q4_K_M embeddings over ~50 real idea pairs. If Q4 holds up, Ryan's 2060 or Léon's laptop can host it and the spare box is unnecessary; this belongs with Ryan's `dedup-without-clm` item.
+- A measured comparison of CLM's rankings on bf16 versus Q4_K_M embeddings over ~50 real idea pairs. If Q4 holds up, crew member B's 6 GB card or Léon's laptop can host it and the spare box is unnecessary; this belongs with crew member B's `dedup-without-clm` item.
 - The spare machine turning out to have an NVIDIA card with 8 GB or more.
 - The Arc 140T numbers after Léon's 26.05 upgrade (Mesa 25.0.7 → 25.3 or newer). If prompt processing lands near the 140V's reported ~490 t/s, the laptop becomes the obvious host.
 
@@ -24,7 +24,7 @@
    | Q6_K | 6.73 GB | ≈ 7.2 GB — 8 GB card, tight |
    | Q8_0 | 8.71 GB | ≈ 9.2 GB — 12 GB card; this is the quant the README's CPU path uses |
 
-   KV cache for Qwen3-8B is 144 KiB per token at f16, so 288 MiB at `--max-model-len 2048`; that is why the add-on is small here compared with chat workloads. Kish's and Almar's 4 GB GTX 1650s cannot take any of these fully; partial offload leaves them CPU-bound. Source: [Qwen/Qwen3-8B-GGUF file list](https://huggingface.co/Qwen/Qwen3-8B-GGUF/tree/main); KV-cache per-token figure from a [measured comparison in llama.cpp and vLLM](https://sotaaz.com/post/kv-cache-by-model-en) — UNVERIFIED independently.
+   KV cache for Qwen3-8B is 144 KiB per token at f16, so 288 MiB at `--max-model-len 2048`; that is why the add-on is small here compared with chat workloads. crew member C's and crew member A's 4 GB NVIDIA cards cannot take any of these fully; partial offload leaves them CPU-bound. Source: [Qwen/Qwen3-8B-GGUF file list](https://huggingface.co/Qwen/Qwen3-8B-GGUF/tree/main); KV-cache per-token figure from a [measured comparison in llama.cpp and vLLM](https://sotaaz.com/post/kv-cache-by-model-en) — UNVERIFIED independently.
 
 3. **Measured on Léon's laptop: Arc 140T via Vulkan does 64 t/s prompt processing, after a workaround.** llama.cpp 5311 from nixpkgs 25.05 with `vulkanSupport = true` (not in the binary cache; built locally in about ten minutes), Qwen3-8B Q4_K_M, full offload (`-ngl 99`), 2026-11-16, machine under normal desktop load:
 
@@ -59,7 +59,7 @@
     |---|---|
     | NVIDIA ≥ 24 GB | hosts the bf16 reference path with vLLM |
     | NVIDIA 8–23 GB | hosts Q4_K_M–Q8_0 with full offload; quality to be measured first |
-    | NVIDIA 6 GB | Q4_K_S or IQ4_NL only, borderline; same as Ryan's 2060 |
+    | NVIDIA 6 GB | Q4_K_S or IQ4_NL only, borderline; same as crew member B's 6 GB card |
     | AMD, Intel or none | no better than Léon's laptop; use the laptop or drop CLM |
 
 ## Not checked

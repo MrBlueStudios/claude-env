@@ -28,15 +28,16 @@
     {
       # A base-tier friend on a fresh machine: no modes, no company connectors.
       homeConfigurations.base = hm {
-        home.username = "kish"; home.homeDirectory = "/home/kish"; home.stateVersion = "25.05";
-        claude-env.user.name = "Kish";
+        home.username = "crewfriend"; home.homeDirectory = "/home/crewfriend"; home.stateVersion = "25.05";
+        claude-env.user.name = "Crew Friend";
       };
       # Blitsol tier with everything switched on.
       homeConfigurations.blitsol = hm {
-        home.username = "leon-new"; home.homeDirectory = "/home/leon-new"; home.stateVersion = "24.11";
+        home.username = "testuser"; home.homeDirectory = "/home/testuser"; home.stateVersion = "24.11";
         claude-env = {
           user.name = "Léon"; tier = "blitsol"; modes.enable = true;
-          user.notes = "- Home directory: /home/leon-new";
+          user.notes = "- Home directory: /home/testuser";
+          inbox.authors = { fixture-login = "friend-a"; };
         };
       };
       # Every option this module has, switched on at once, so that `just test-build` builds every
@@ -44,14 +45,14 @@
       # MCP modules, and anything reachable only with a path set. A derivation nothing builds is
       # a derivation nothing checks — which is how a failing check phase reached a laptop once.
       homeConfigurations.everything = hm {
-        home.username = "leon-new"; home.homeDirectory = "/home/leon-new"; home.stateVersion = "24.11";
+        home.username = "testuser"; home.homeDirectory = "/home/testuser"; home.stateVersion = "24.11";
         claude-env = {
           user.name = "Léon"; tier = "blitsol"; modes.enable = true;
           mcp = {
             modules = {
               nix = true; legal = true; trading = true; seo = true; sentry = true; firecrawl = true;
             };
-            layaPath = "/home/leon-new/Projects/Laya_And_CLM-MCPs";
+            layaPath = "/home/testuser/Projects/Laya_And_CLM-MCPs";
           };
         };
       };

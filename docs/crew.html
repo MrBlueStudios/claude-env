@@ -283,7 +283,7 @@
 <div class="wrap">
 
   <header class="top">
-    <p class="eyebrow">For Almar, Ryan and Kish · updated 24 November 2026</p>
+    <p class="eyebrow">For crew member A, crew member B and crew member C · updated 24 November 2026</p>
     <h1>Four laptops, one setup</h1>
     <p class="lede">I'm turning my Claude Code environment into something all four of us run — the same tools, the same guardrails, the same shared knowledge, installed with one line in your NixOS config. Here's what it is, what you get, and the two things left to do.</p>
   </header>
@@ -329,17 +329,17 @@
     <p>All four machines are now measured rather than guessed. Two things in here change the plan.</p>
     <div class="table-scroll">
       <table>
-        <thead><tr><th scope="col"></th><th scope="col">Léon</th><th scope="col">Ryan</th><th scope="col">Kish</th><th scope="col">Almar</th></tr></thead>
+        <thead><tr><th scope="col"></th><th scope="col">Léon</th><th scope="col">crew member B</th><th scope="col">crew member C</th><th scope="col">crew member A</th></tr></thead>
         <tbody>
-          <tr><td class="store">GPU</td><td>none — Arc iGPU</td><td>RTX 2060, 6 GB</td><td>GTX 1650, 4 GB</td><td>GTX 1660 Ti, 6 GB</td></tr>
+          <tr><td class="store">GPU</td><td>none — Arc iGPU</td><td>6 GB NVIDIA card</td><td>4 GB NVIDIA card</td><td>6 GB NVIDIA card</td></tr>
           <tr><td class="store">RAM</td><td>32 GB</td><td>16 GB</td><td>16 GB</td><td>16 GB</td></tr>
           <tr><td class="store">NixOS</td><td>25.05</td><td>26.05</td><td>26.05</td><td>26.05</td></tr>
           <tr><td class="store">Desktop</td><td>Hyprland</td><td>KDE Plasma</td><td>KDE Plasma</td><td>Hyprland</td></tr>
         </tbody>
       </table>
     </div>
-    <p>Almar and Ryan turn out to have the <em>same</em> laptop — a Legion 5 15IMH05H, same i7-10750H, same 16 GB. They differ only in the graphics card and the desktop. That's useful: if something breaks on one of those two machines and not the other, the cause is the GPU or the desktop, and nothing else.</p>
-    <p><strong>CLM is parked until 8 December.</strong> Its encoder needs a 24 GB NVIDIA card — the 16 GB in the README is the weight size, not a card — and the biggest card among us is 6 GB. My and Almar's spare machines are weeks away, so we skip CLM until one of them is real and look at it again in December. The idea-overlap check uses a small embedding model that runs on any of our CPUs (about a tenth of a second per idea, measured on mine) plus Laya for the yes/no. Same pipeline shape, smaller ranker; the diagram below still reads correctly if you swap "CLM" for "the small model".</p>
+    <p>crew member A and crew member B turn out to have the <em>same</em> laptop — a 15-inch gaming laptop, same CPU, same 16 GB. They differ only in the graphics card and the desktop. That's useful: if something breaks on one of those two machines and not the other, the cause is the GPU or the desktop, and nothing else.</p>
+    <p><strong>CLM is parked until 8 December.</strong> Its encoder needs a 24 GB NVIDIA card — the 16 GB in the README is the weight size, not a card — and the biggest card among us is 6 GB. My and crew member A's spare machines are weeks away, so we skip CLM until one of them is real and look at it again in December. The idea-overlap check uses a small embedding model that runs on any of our CPUs (about a tenth of a second per idea, measured on mine) plus Laya for the yes/no. Same pipeline shape, smaller ranker; the diagram below still reads correctly if you swap "CLM" for "the small model".</p>
     <p><strong>We run two NixOS releases and two desktops.</strong> I'm on 25.05 with Hyprland; all three of you are on 26.05, two of you on KDE Plasma. My config was never tested against either, so the module has to work on both — and the test suite now runs against both releases (<code>just test-25-05</code> and <code>just test-26-05</code>) so it can't quietly regress on yours. The <code>claude-mode</code> window layouts only work in Kitty, so on Konsole they're an opt-in you can ignore.</p>
   </section>
 
@@ -591,7 +591,7 @@ ls ~/.claude/skills</code></pre>
 
   <section>
     <h2>The shared memory — the part I'm most excited about</h2>
-    <p>Jira and GitHub record what we <em>did</em>. They don't record what we <strong>tried</strong>, what we <strong>want to build</strong>, or where we're <strong>stuck</strong> — and that's exactly the knowledge that disappears. Kish burns two days on an approach Almar already found was a dead end, and nothing in either tool would have said so.</p>
+    <p>Jira and GitHub record what we <em>did</em>. They don't record what we <strong>tried</strong>, what we <strong>want to build</strong>, or where we're <strong>stuck</strong> — and that's exactly the knowledge that disappears. crew member C burns two days on an approach crew member A already found was a dead end, and nothing in either tool would have said so.</p>
     <p>So: a shared Obsidian vault that each of our Claudes can read. Four separate stores, because these things rot at completely different speeds and lying to you confidently is worse than telling you nothing.</p>
 
     <figure>
@@ -724,7 +724,7 @@ ls ~/.claude/skills</code></pre>
   </section>
 
   <footer>
-    <p>claude-env · written for Almar, Ryan and Kish · 24 November 2026</p>
+    <p>claude-env · written for crew member A, crew member B and crew member C · 24 November 2026</p>
     <p>questions, corrections, or something you want in the toolkit → tell me, this is not finished</p>
   </footer>
 

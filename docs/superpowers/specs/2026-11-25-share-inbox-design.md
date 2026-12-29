@@ -17,7 +17,7 @@ crew already looks.
 ## Goals
 
 - **Sending is one or two taps** from the share sheet. That means Android (Léon's Pixel 10,
-  Kish), iPhone (Almar, Ryan) and the laptop. Nothing is asked at send time.
+  crew member C), iPhone (crew member A, crew member B) and the laptop. Nothing is asked at send time.
 - **Shares are never lost when the laptop is off.** They wait in a queue that is always up.
 - **Every share is recorded as the sharer's**, with a key per person that can be revoked on its
   own.
@@ -51,7 +51,7 @@ crew already looks.
 1. **Queue = GitHub Issues** on a private crew repo in a **new free GitHub org**. No receiver of
    our own; the VPS starting position is rejected (reasons under anti-goals). The org is needed
    because fine-grained tokens can only target repos owned by the token holder or by an org
-   they belong to. As collaborators on a repo owned by MrBlueStudios, Kish, Almar and Ryan
+   they belong to. As collaborators on a repo owned by MrBlueStudios, crew member C, crew member A and crew member B
    could only use classic tokens, which reach all their repos. (This is Claude's understanding
    of GitHub's rules; the first person to make a token confirms it.)
 2. **Filed shares go in crew-memory's Ideas store, marked `source: inbox`.** That needs a schema
@@ -265,9 +265,9 @@ recipe, on-screen text from video frames, and a standalone fetch script.
 
 ## v1, in order
 
-1. **Org and people.** Create the free org and move the repo into it. Kish, Almar and Ryan make
-   tokens. Kish installs the Android web app.
-2. **iPhone.** Build the Shortcut for Almar and Ryan.
+1. **Org and people.** Create the free org and move the repo into it. crew member C, crew member A and crew member B make
+   tokens. crew member C installs the Android web app.
+2. **iPhone.** Build the Shortcut for crew member A and crew member B.
 3. **Cloud routine.** Do the spike above, then the routine.
 4. **Fetch script.** Pull the fetch recipes out of the skill into a script, once both the laptop
    and the cloud run them and the recipes have stopped changing.

@@ -12,7 +12,7 @@
    - blitsol-prod is Kōro's production host, at 4 vCPU and 8 GB. Its capacity with Chromium is unmeasured, and its Caddy config has silently dropped vhosts before.
    - Sources: `Blitsol/blitsol-prod-config/SERVER-CONTEXT.md` §1 and §9a, and `cloudflare-only.nix`.
    - Issues give per-person identity (the author), revocation, and feedback through GitHub notifications, with no code to write.
-3. **A free GitHub org is needed for Kish, Almar and Ryan.**
+3. **A free GitHub org is needed for crew member C, crew member A and crew member B.**
    - Fine-grained tokens can only target repos owned by the token holder or by an org they belong to. Collaborators on a repo Léon owns would need classic tokens, which reach all their repos.
    - No existing org holds all four (`gh api user/orgs`, 25 Nov).
    - The token rule itself is UNVERIFIED until the first person makes a token.

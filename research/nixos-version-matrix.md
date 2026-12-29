@@ -8,7 +8,7 @@
 
 **What would change our decision:**
 - A full-system evaluation of `/etc/nixos` on 26.05 (command in finding 9) showing breakage in stylix, nixvim or the AGS widgets beyond a branch bump. Then Léon stays on 25.05 a little longer and the flake simply keeps supporting both, which it must anyway.
-- Ryan or Kish moving to nixos-unstable. Then the guard becomes "25.05 or newer", not "25.05 or 26.05".
+- crew member B or crew member C moving to nixos-unstable. Then the guard becomes "25.05 or newer", not "25.05 or 26.05".
 
 ## Findings
 
@@ -54,11 +54,11 @@
    ```
    Source: `/etc/nixos/flake.nix`; [NixOS upgrade procedure](https://nixos.org/manual/nixos/stable/#sec-upgrading).
 
-10. **25.05 is end-of-life.** NixOS releases are supported for about seven months; 25.05 reached end of life on 2025-12-31 and Léon's lock is at `nixos-25.05` rev dated 2025-12-29, so the laptop has had no nixpkgs security updates for roughly ten months. Ryan and Kish on 26.05 are covered until 2026-12-31, when 26.11 will already be out. This moves the upgrade from "nice" to "soon". Source: [NixOS release schedule](https://nixos.org/manual/nixos/stable/release-notes) and the home-manager README's "26.05 support ends 2026-12-31" — exact dates UNVERIFIED, inferred from the release cadence; the lock date is from `nix flake metadata /etc/nixos`.
+10. **25.05 is end-of-life.** NixOS releases are supported for about seven months; 25.05 reached end of life on 2025-12-31 and Léon's lock is at `nixos-25.05` rev dated 2025-12-29, so the laptop has had no nixpkgs security updates for roughly ten months. crew member B and crew member C on 26.05 are covered until 2026-12-31, when 26.11 will already be out. This moves the upgrade from "nice" to "soon". Source: [NixOS release schedule](https://nixos.org/manual/nixos/stable/release-notes) and the home-manager README's "26.05 support ends 2026-12-31" — exact dates UNVERIFIED, inferred from the release cadence; the lock date is from `nix flake metadata /etc/nixos`.
 
 ## Not checked
 
 - Léon's full system on 26.05 (stylix, nixvim, AGS/Astal, Zenbook scripts). The dry run in finding 9 answers that in a few minutes and should be the first step of the upgrade, not of this research.
-- Ryan's and Kish's actual configurations — only Léon's modules were tested.
+- crew member B's and crew member C's actual configurations — only Léon's modules were tested.
 - 25.11 as an intermediate stop; there is no reason to stop there.
 - Whether a `home.stateVersion` bump is worth doing later. It is not required for the upgrade.

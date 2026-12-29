@@ -1,6 +1,6 @@
 # memory-dashboard-options
 
-> **Reviewed by Claude at Léon's, 16 November 2026.** Kish ran this prompt in Claude web (Fable). Below the line is his write-up, unchanged; the verification that could only be done from Léon's machine is here.
+> **Reviewed by Claude at Léon's, 16 November 2026.** crew member C ran this prompt in Claude web (Fable). Below the line is his write-up, unchanged; the verification that could only be done from Léon's machine is here.
 >
 > **Checked locally:** Léon runs Obsidian 1.15.1, so Bases (core since 1.9) is available; nothing else in this write-up is testable without the vault. The four-store design's expiring `State` store maps onto a Bases date filter, which is what finding 2 describes.
 >
@@ -8,7 +8,7 @@
 
 ---
 
-*Owner: Almar · researched 16 Nov 2026 · web research only; no dashboard was built. Depends on `obsidian-multi-person-sync`, which recommends a git-backed vault.*
+*Owner: crew member A · researched 16 Nov 2026 · web research only; no dashboard was built. Depends on `obsidian-multi-person-sync`, which recommends a git-backed vault.*
 
 **Question:** How should four people see who is working on what, open blockers, recent dead ends and idea overlaps from a shared Obsidian vault of structured notes?
 

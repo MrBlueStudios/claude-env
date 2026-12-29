@@ -89,7 +89,7 @@ _eval dir:
     @# because its failure mode is a warning nobody reads plus pins that never apply.
     @cd {{dir}} && printf '%-22s %-8s ' "{{dir}}" claudebin && \
       nix eval --raw {{overrides}} "path:$PWD#homeConfigurations.base.config.home.activation.claudeSettings.data" {{quiet}} \
-        | grep -q '/etc/profiles/per-user/kish/bin/claude' \
+        | grep -q '/etc/profiles/per-user/crewfriend/bin/claude' \
       && echo "finds claude in the per-user profile: ok"
     @cd {{dir}} && printf '%-22s %-8s ' "{{dir}}" guard && \
       nix eval --raw {{overrides}} "path:$PWD#nixosConfigurations.guard.config.environment.etc.\"claude-code/managed-settings.json\".source.outPath" {{quiet}} && echo
@@ -106,6 +106,9 @@ _eval dir:
       d="$(nix build --no-link --print-out-paths {{overrides}} "path:$PWD#homeConfigurations.base.config.home.file.\".claude/skills/socratic-tutor\".source" {{quiet}})" && \
       test -f "$d/SKILL.md" && test -f "$d/LICENSE.md" && grep -q "^disable-model-invocation: true" "$d/SKILL.md" \
       && echo " socratic-tutor has SKILL.md and LICENSE.md, manual-only: ok"
+    @# The inbox author map is written from claude-env.inbox.authors, not baked into the skill.
+    @cd {{dir}} && test "$(nix eval --raw {{overrides}} "path:$PWD#homeConfigurations.blitsol.config.home.file" --apply 'f: f.".claude/claude-env-inbox-authors.json".text' {{quiet}})" = '{"fixture-login":"friend-a"}' \
+      && echo "{{dir}}  inbox authors json comes from the option: ok"
     @# The tier split, which is only visible in the resolved MCP server set: a base friend must
     @# get no company server, and the Blitsol tier must get it. Opt-in modules stay off in both.
     @cd {{dir}} && test "$(nix eval --raw {{overrides}} "path:$PWD#homeConfigurations.base.config.claude-env.mcp.declared" --apply 's: builtins.concatStringsSep "," (builtins.attrNames s)' {{quiet}})" = "atlassian,context7,playwright" \

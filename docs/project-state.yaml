@@ -60,8 +60,8 @@ features:
       be deliberate. The drop list is 23 names with the audit's reason beside each, now
       including overheid-apis, which turned out not to exist on npm at all.
     paths:
-      - /home/leon-new/Projects/claude-env/modules/home/mcp.nix
-      - /home/leon-new/Projects/claude-env/modules/home/scripts/claude-mcp.sh
+      - ~/Projects/claude-env/modules/home/mcp.nix
+      - ~/Projects/claude-env/modules/home/scripts/claude-mcp.sh
     refs:
       - "mcp.nix lines 11-15 — the CLI-first policy comment, now confirmed as the truth"
   - id: mcp-declarative
@@ -77,9 +77,9 @@ features:
       settings half landed the same day (ct-plugin-channel): settings.nix now owns
       enabledPlugins and extraKnownMarketplaces outright for the same reason.
     paths:
-      - /home/leon-new/Projects/claude-env/modules/home/mcp.nix
-      - /home/leon-new/Projects/claude-env/modules/home/scripts/claude-mcp.sh
-      - /home/leon-new/Projects/claude-env/modules/home/settings.nix
+      - ~/Projects/claude-env/modules/home/mcp.nix
+      - ~/Projects/claude-env/modules/home/scripts/claude-mcp.sh
+      - ~/Projects/claude-env/modules/home/settings.nix
   - id: extract-flake
     name: Extract modules/home/claude into its own flake
     status: done
@@ -96,11 +96,11 @@ features:
       Léon's (mt-switch-to-flake, mt-repo-init). The old modules/home/claude and
       claude-code-policy.nix in nix-config are now unused and can be deleted after the switch.
     paths:
-      - /home/leon-new/Projects/claude-env/flake.nix
-      - /home/leon-new/Projects/claude-env/modules/home/default.nix
-      - /home/leon-new/Projects/claude-env/modules/home/options.nix
-      - /home/leon-new/Projects/claude-env/modules/system/guard.nix
-      - /home/leon-new/Projects/claude-env/tests/eval-25.05/flake.nix
+      - ~/Projects/claude-env/flake.nix
+      - ~/Projects/claude-env/modules/home/default.nix
+      - ~/Projects/claude-env/modules/home/options.nix
+      - ~/Projects/claude-env/modules/system/guard.nix
+      - ~/Projects/claude-env/tests/eval-25.05/flake.nix
   - id: tiers
     name: Base and Blitsol tiers
     status: done
@@ -116,8 +116,8 @@ features:
       Moneybird is gone, and the HyperFrames suite stays in tools.nix, where it is packaging
       rather than a tier. The secrets half waits on mt-collect-keys.
     paths:
-      - /home/leon-new/Projects/claude-env/modules/home/options.nix
-      - /home/leon-new/Projects/claude-env/modules/home/mcp.nix
+      - ~/Projects/claude-env/modules/home/options.nix
+      - ~/Projects/claude-env/modules/home/mcp.nix
   - id: secrets-delivery
     name: Shared Blitsol secrets via agenix
     status: planned
@@ -149,7 +149,7 @@ features:
       other folder. The repo already ships register-decision-mcps.sh to fix exactly this. Laya no
       longer waits on anything — it is small, calibrated and CPU-fine, so it goes to user scope
       regardless. CLM is parked: on 2026-11-16 Léon decided to skip it until a machine with a
-      24 GB NVIDIA card or a suitable spare box exists (his and Almar's spare machines are weeks
+      24 GB NVIDIA card or a suitable spare box exists (his and crew member A's spare machines are weeks
       away). The crew-memory dedup pipeline uses bge-small plus Laya instead
       (research/dedup-without-clm.md); the CLM hosting write-up stays ready for when a box appears.
     remaining: >-
@@ -158,9 +158,9 @@ features:
       backend is parked is a tool that always fails. What is left is one line in /etc/nixos
       setting layaPath to the checkout — Léon's, since the path is his.
     paths:
-      - /home/leon-new/Projects/claude-env/modules/home/mcp.nix
-      - /home/leon-new/Projects/Laya_And_CLM-MCPs/register-decision-mcps.sh
-      - /home/leon-new/Projects/Laya_And_CLM-MCPs/.mcp.json
+      - ~/Projects/claude-env/modules/home/mcp.nix
+      - ~/Projects/Laya_And_CLM-MCPs/register-decision-mcps.sh
+      - ~/Projects/Laya_And_CLM-MCPs/.mcp.json
   - id: coverage-audit
     name: Domain coverage audit
     status: done
@@ -169,7 +169,7 @@ features:
       least shareable, booking does not exist at all, and the security guard turns out to live
       outside the module being extracted.
     paths:
-      - /home/leon-new/Projects/claude-env/docs/coverage.md
+      - ~/Projects/claude-env/docs/coverage.md
   - id: guard-portability
     name: The flake must carry the security guard
     status: done
@@ -183,10 +183,10 @@ features:
       import both and what taking the home module alone actually means: every skill, agent and
       server, and nothing stopping a .env read or an rm -rf of your home directory.
     paths:
-      - /home/leon-new/Projects/claude-env/flake.nix
-      - /home/leon-new/Projects/claude-env/modules/system/guard.nix
-      - /home/leon-new/Projects/claude-env/modules/system/claude-code/guard.sh
-      - /home/leon-new/Projects/claude-env/docs/guide.md
+      - ~/Projects/claude-env/flake.nix
+      - ~/Projects/claude-env/modules/system/guard.nix
+      - ~/Projects/claude-env/modules/system/claude-code/guard.sh
+      - ~/Projects/claude-env/docs/guide.md
   - id: friend-guide
     name: The guide for friends
     status: done
@@ -199,8 +199,8 @@ features:
       them. The claim in the done_when that has not been tested is the last one — that a friend
       can follow it without asking Léon a question — and the test for that is onboarding-test.
     paths:
-      - /home/leon-new/Projects/claude-env/docs/guide.md
-      - /home/leon-new/Projects/claude-env/docs/enrolment.md
+      - ~/Projects/claude-env/docs/guide.md
+      - ~/Projects/claude-env/docs/enrolment.md
   - id: jira-calendar
     name: Jira on the shared board, wired to Google Calendar
     status: done
@@ -218,8 +218,8 @@ features:
     name: One module, two NixOS releases
     status: done
     note: >-
-      Found by the hardware inventory. Léon is on 25.05 with home-manager release-25.05; Ryan and
-      Kish are on 26.05. A module that evaluates on one and not the other fails the first friend
+      Found by the hardware inventory. Léon is on 25.05 with home-manager release-25.05; crew member B and
+      crew member C are on 26.05. A module that evaluates on one and not the other fails the first friend
       who installs it.
     remaining: >-
       Done. flake.nix takes no nixpkgs or home-manager of its own — the only input is the
@@ -246,9 +246,9 @@ features:
       a base config ships no claude-mode skill on either release. Confirming it on a real KDE
       machine is part of onboarding-test, because that is the first time one exists.
     paths:
-      - /home/leon-new/Projects/claude-env/modules/home/modes.nix
-      - /home/leon-new/Projects/claude-env/modules/home/options.nix
-      - /home/leon-new/Projects/claude-env/justfile
+      - ~/Projects/claude-env/modules/home/modes.nix
+      - ~/Projects/claude-env/modules/home/options.nix
+      - ~/Projects/claude-env/justfile
   - id: research-track
     name: Research track — free-tool verification
     status: done
@@ -259,7 +259,7 @@ features:
       subscriptions and things bought deliberately for production, like a domain or a VPS.
     remaining: >-
       All sixteen answered and filed under research/ on 2026-11-16. Three by Claude at Léon's
-      (tested on the machine), nine by Kish in Claude web and reviewed here with the checks that
+      (tested on the machine), nine by crew member C in Claude web and reviewed here with the checks that
       needed Léon's machine (module checklist, git merge simulation, embedding timing, official
       pricing pages), four by Claude here (context-budget measured, memory schema proposed, SRS
       and trading data). Nothing reopened a settled decision; two things moved: CLM is parked,
@@ -269,7 +269,7 @@ features:
       mt-research-runbook rather than reopening this feature: share-inbox, oss-swaps and
       free-llm-router, local-voice and skill-scanner are all filed (2026-11-25).
     paths:
-      - /home/leon-new/Projects/claude-env/research/PROGRESS.md
+      - ~/Projects/claude-env/research/PROGRESS.md
   - id: share-inbox
     name: Share-to-Claude inbox
     status: in_progress
@@ -285,21 +285,21 @@ features:
       v0 is done and in daily use: shares from the Pixel land as issues, /inbox judges them, and
       the two field-test checkboxes were ticked on 2026-11-27. The build's rulings are in
       docs/superpowers/plans/2026-11-25-share-inbox-rulings.md. Left is v1 only, deliberately
-      later: an iPhone Shortcut, a GitHub organization so Kish, Almar and Ryan get tokens, a
+      later: an iPhone Shortcut, a GitHub organization so crew member C, crew member A and crew member B get tokens, a
       cloud routine so the laptop can be off, TikTok slideshows, video files from the phone
       (the upload caps at 20 MB), and measuring WeChat fetching, which needs a public sample
       link (Bilibili and Zhihu were measured on 2026-11-28).
     paths:
-      - /home/leon-new/Projects/claude-env/docs/superpowers/specs/2026-11-25-share-inbox-design.md
-      - /home/leon-new/Projects/claude-env/docs/superpowers/plans/2026-11-25-share-inbox-v0.md
-      - /home/leon-new/Projects/claude-env/share-app/index.html
-      - /home/leon-new/Projects/claude-env/share-app/ui.js
-      - /home/leon-new/Projects/claude-env/share-app/app.js
-      - /home/leon-new/Projects/claude-env/share-app/history.js
-      - /home/leon-new/Projects/claude-env/share-app/files.js
-      - /home/leon-new/Projects/claude-env/share-app/sw.js
-      - /home/leon-new/Projects/claude-env/modules/home/skills/inbox/SKILL.md
-      - /home/leon-new/Projects/claude-env/modules/home/skills/inbox/fetch.md
+      - ~/Projects/claude-env/docs/superpowers/specs/2026-11-25-share-inbox-design.md
+      - ~/Projects/claude-env/docs/superpowers/plans/2026-11-25-share-inbox-v0.md
+      - ~/Projects/claude-env/share-app/index.html
+      - ~/Projects/claude-env/share-app/ui.js
+      - ~/Projects/claude-env/share-app/app.js
+      - ~/Projects/claude-env/share-app/history.js
+      - ~/Projects/claude-env/share-app/files.js
+      - ~/Projects/claude-env/share-app/sw.js
+      - ~/Projects/claude-env/modules/home/skills/inbox/SKILL.md
+      - ~/Projects/claude-env/modules/home/skills/inbox/fetch.md
     refs:
       - docs/superpowers/plans/2026-11-25-share-inbox-v0.md "What Léon does himself"
       - Jira WEB-4
@@ -411,20 +411,20 @@ facts:
       and the same approach is what mcp-declarative should use for ~/.claude.json.
   - key: crew_max_vram_gb
     value: 6
-    source: /home/leon-new/Projects/crew-memory/docs/hardware-inventory.md
+    source: ~/Projects/crew-memory/docs/hardware-inventory.md
     source_kind: path
     as_of: 2026-11-15
     note: >-
-      Ryan RTX 2060 Mobile 6 GB; Kish GTX 1650 Max-Q 4 GB; Léon none (Arc iGPU + NPU); Almar
-      GTX 1650 Ti or 1660 Ti, unconfirmed. CLM-8B bf16 needs ~16 GB per clm-mcp-server/README.md,
+      crew member B 6 GB NVIDIA card; crew member C 4 GB NVIDIA card; Léon none (Arc iGPU + NPU); crew member A
+      4 GB NVIDIA card Ti or 1660 Ti, unconfirmed. CLM-8B bf16 needs ~16 GB per clm-mcp-server/README.md,
       so no crew laptop can host it.
   - key: nixos_releases_in_crew
     value: 2
-    source: /home/leon-new/Projects/crew-memory/docs/hardware-inventory.md
+    source: ~/Projects/crew-memory/docs/hardware-inventory.md
     source_kind: path
     as_of: 2026-11-15
     note: >-
-      Léon 25.05; Ryan and Kish 26.05; Almar unknown. Two desktops too — Hyprland and KDE Plasma 6.
+      Léon 25.05; crew member B and crew member C 26.05; crew member A unknown. Two desktops too — Hyprland and KDE Plasma 6.
       Léon has been on 26.05 since before 2026-12-07 (`nixos-version`); the count above is as of
       the inventory date.
   - key: leon_nixos_eol
@@ -591,8 +591,8 @@ facts:
     source_kind: command
     as_of: 2026-11-13
     note: >-
-      Two roots with different capitalisation. The filesystem MCP is scoped to /home/leon-new and
-      /home/leon-new/projects only, so it cannot see ~/Projects at all — including this repo.
+      Two roots with different capitalisation. The filesystem MCP is scoped to ~ and
+      ~/projects only, so it cannot see ~/Projects at all — including this repo.
   - key: eval_matrix
     value: green
     source: just test
@@ -769,7 +769,7 @@ claude_todos:
       docs/coverage.md names, per domain, what is covered today, what is missing and the one tool
       or skill that would close the biggest gap
     paths:
-      - /home/leon-new/Projects/claude-env/docs/coverage.md
+      - ~/Projects/claude-env/docs/coverage.md
   - id: ct-guard-module
     text: >-
       Expose nixosModules.default carrying claude-code-policy.nix and guard.sh, so the flake
@@ -792,7 +792,7 @@ claude_todos:
       docs/mcp-audit.md lists every server with a verdict and a one-line reason, and every
       placeholder-token server is marked dead-or-fix
     paths:
-      - /home/leon-new/Projects/claude-env/docs/mcp-audit.md
+      - ~/Projects/claude-env/docs/mcp-audit.md
   - id: ct-extract
     text: >-
       Extract modules/home/claude into github.com/MrBlueStudios/claude-env and make nix-config
@@ -873,7 +873,7 @@ claude_todos:
       settings are no longer byte-identical with the running system, so expect exactly one added
       key rather than an empty diff.
     paths:
-      - /home/leon-new/Projects/claude-env/modules/system/guard.nix
+      - ~/Projects/claude-env/modules/system/guard.nix
   - id: ct-jira-mcp
     text: Add the Atlassian remote MCP to the base tier for the shared board
     status: done
@@ -949,7 +949,7 @@ claude_todos:
       somewhere else, and its block message named that path anyway. It now resolves the path when
       the file exists and otherwise says where one would have to go.
     paths:
-      - /home/leon-new/Projects/claude-env/docs/guide.md
+      - ~/Projects/claude-env/docs/guide.md
   - id: ct-laya-clm
     model: sonnet
     effort: medium
@@ -984,7 +984,7 @@ claude_todos:
       dashboard) are now consumed by ~/Projects/crew-memory, whose README carries the open
       follow-ups, so this board no longer owns them.
     paths:
-      - /home/leon-new/Projects/claude-env/research/PROGRESS.md
+      - ~/Projects/claude-env/research/PROGRESS.md
   - id: ct-plugin-audit
     text: >-
       Audit the imperatively installed plugins against the 40-repo review, remove what fails the
@@ -1022,7 +1022,7 @@ claude_todos:
       skill measured in research/context-budget.md. Projected is not measured: finding 11 is the
       counter-example, and the output says "projected" for that reason.
     paths:
-      - /home/leon-new/Projects/claude-env/justfile
+      - ~/Projects/claude-env/justfile
   - id: ct-plugin-channel
     model: opus  # reaches all four laptops; design choices remain
     effort: medium
@@ -1316,8 +1316,8 @@ claude_todos:
       unlisted event such as InstructionsLoaded is reported, hits under a long root keep their
       matched text, and `just test` is green
     paths:
-      - /home/leon-new/Projects/claude-env/modules/home/scripts/claude-vet.sh
-      - /home/leon-new/Projects/claude-env/research/skill-scanner.md
+      - ~/Projects/claude-env/modules/home/scripts/claude-vet.sh
+      - ~/Projects/claude-env/research/skill-scanner.md
     note: >-
       From runbook card 2, filed 2026-11-25. Léon said to go with the recommendations, so the
       port list in finding 11 is taken as decided; finding 12 (LLM stage, AST/taint, YARA, OSV)
@@ -1343,8 +1343,8 @@ claude_todos:
       no throwaway account needed. Was gated on mt-inbox-acceptance (Léon shares the four test links, then runs /inbox). Task 5 of
       docs/superpowers/plans/2026-11-25-share-inbox-v0.md.
     paths:
-      - /home/leon-new/Projects/claude-env/docs/superpowers/plans/2026-11-25-share-inbox-v0.md
-      - /home/leon-new/Projects/claude-env/modules/home/skills/inbox/SKILL.md
+      - ~/Projects/claude-env/docs/superpowers/plans/2026-11-25-share-inbox-v0.md
+      - ~/Projects/claude-env/modules/home/skills/inbox/SKILL.md
   - id: ct-inbox-files-live-check
     text: >-
       Prove a picture and an audio recording reach crew-vault from the real phone and that
@@ -1362,8 +1362,8 @@ claude_todos:
       mt-inbox-token-contents (the token cannot store files until Contents is granted) and
       mt-inbox-update-phone (the phone has to pick up the new share target).
     paths:
-      - /home/leon-new/Projects/claude-env/share-app/files.js
-      - /home/leon-new/Projects/claude-env/share-app/sw.js
+      - ~/Projects/claude-env/share-app/files.js
+      - ~/Projects/claude-env/share-app/sw.js
   - id: ct-inbox-asian-fetch
     model: sonnet
     effort: medium
@@ -1405,7 +1405,7 @@ claude_todos:
     model: opus
     effort: high
     text: >-
-      Share inbox v1: iPhone Shortcut for Almar and Ryan, a cloud routine so the laptop can be
+      Share inbox v1: iPhone Shortcut for crew member A and crew member B, a cloud routine so the laptop can be
       off, TikTok slideshows via gallery-dl, and video files from the phone
     status: later
     kind: plan
@@ -1425,8 +1425,8 @@ claude_todos:
       a needs-you card shows a box, Send posts the caption as an issue comment, and the card says it
       was sent; tested in a real browser with a mocked GitHub and in 3 unit tests
     paths:
-      - /home/leon-new/Projects/claude-env/share-app/history.js
-      - /home/leon-new/Projects/claude-env/share-app/ui.js
+      - ~/Projects/claude-env/share-app/history.js
+      - ~/Projects/claude-env/share-app/ui.js
   - id: ct-inbox-reprocess-walled
     text: >-
       Judge the three login-walled shares (#31, #33, #35) once their captions arrive or the fetch
@@ -1448,8 +1448,8 @@ claude_todos:
       the status line shows "cache 58m" after the ctx segment, counts down, and reads "cache cold" once
       the cache has expired; 3 cases plus a no-transcript case in modules/home/scripts/tests.sh
     paths:
-      - /home/leon-new/Projects/claude-env/modules/home/scripts/claude-statusline.py
-      - /home/leon-new/Projects/claude-env/modules/home/scripts/tests.sh
+      - ~/Projects/claude-env/modules/home/scripts/claude-statusline.py
+      - ~/Projects/claude-env/modules/home/scripts/tests.sh
     note: >-
       From the shared reel in #57 (inbox run of 2026-11-27). The length comes from the transcript's
       cache_creation buckets, 1 h or 5 min. Reaches the laptop through mt-statusline-switch.
@@ -1486,7 +1486,7 @@ claude_todos:
       the skill's instructions say to set kind to research, plan, build or review on every new
       claude_todos entry, with one line on how to choose, and the repo's own tests still pass
     paths:
-      - /home/leon-new/Projects/Claude_testing/skills/my-todo/SKILL.md
+      - ~/Projects/Claude_testing/skills/my-todo/SKILL.md
     note: >-
       Added 2026-12-10. That file has uncommitted edits from another session, so read its diff
       before changing it.
@@ -2063,9 +2063,9 @@ my_todos:
     added: 2026-11-13
     closed: 2026-11-15
     note: >-
-      Ryan, Almar and Kish sent SSH keys (all verified ED25519), GitHub handles and emails;
-      fastfetch for Ryan and Kish, Almar partial. Recorded privately in
-      ~/Projects/crew-memory/docs/crew.md. The remainder is mt-almar-specs.
+      crew member B, crew member A and crew member C sent SSH keys (all verified ED25519), GitHub handles and emails;
+      fastfetch for crew member B and crew member C, crew member A partial. Recorded privately in
+      ~/Projects/crew-memory/docs/crew.md. The remainder is mt-member-a-specs.
   - id: mt-invites
     text: Invite the Blitsol-tier friends into HubSpot, Cloudflare, Stripe and AdministratieX
     owner: leon
@@ -2170,33 +2170,33 @@ my_todos:
       Decided 2026-11-17: parked, with a date rather than a condition. Léon said revisit in about
       three weeks, around 2026-12-08, or whenever there is money or time to set a host up. This
       also closes the dependency the other way round: the crew GPU survey existed mainly to size
-      a CLM host, so Almar's fastfetch stopped being urgent the moment CLM was parked. Laya is
+      a CLM host, so crew member A's fastfetch stopped being urgent the moment CLM was parked. Laya is
       unaffected and still goes to user scope alone. History below.
       Paused rather than open, on purpose. Léon's own machine settles half of it — a Core Ultra 9
       285H with an Arc iGPU and an NPU but no discrete GPU cannot run an 8B encoder at System One
-      speed, so a local clm-serve is off. The other half turns on whether Almar, Ryan or Kish has
+      speed, so a local clm-serve is off. The other half turns on whether crew member A, crew member B or crew member C has
       a real GPU, which the hardware survey in mt-collect-keys answers. Recommended shape: one
       shared clm-serve on whoever's GPU machine, bound to the tailnet, with CLM_BASE_URL pointing
       at it and the MCP server registered only when that host resolves. Léon said on 2026-11-13
       that a spare laptop or PC might host it, unconfirmed. crew-memory's idea-collision detection
       is the use case that justifies standing one up at all. Hardware survey 2026-11-15: no crew
-      laptop qualifies — bf16 needs ~16 GB VRAM, the largest card is Ryan's RTX 2060 at 6 GB,
-      Kish's GTX 1650 has 4 GB, Almar's is unconfirmed. Only the spare box can host it, and only
+      laptop qualifies — bf16 needs ~16 GB VRAM, the largest card is crew member B's 6 GB NVIDIA card,
+      crew member C's 4 GB NVIDIA card has 4 GB, crew member A's is unconfirmed. Only the spare box can host it, and only
       if its GPU is confirmed. Research item dedup-without-clm asks whether a small CPU embedding
       model makes CLM unnecessary at four-person scale.
-  - id: mt-almar-specs
-    text: Get Almar's fastfetch output and confirm everyone's Jira account email
+  - id: mt-member-a-specs
+    text: Get crew member A's fastfetch output and confirm everyone's Jira account email
     owner: leon
     why_yours: other people's data, only you can ask them
-    guide: claude-env-almar-specs
+    guide: claude-env-member-a-specs
     status: done
     added: 2026-11-15
     closed: 2026-11-23
     note: >-
       Both halves answered on 2026-11-23. All three confirmed the email they sent is also their
-      Atlassian/Jira login, so nothing blocks the invites in mt-invites on that count. Almar's
-      fastfetch and nvidia-smi landed too: Lenovo Legion 5 15IMH05H (same chassis and CPU as
-      Ryan's -- Intel i7-10750H), NixOS 26.05, Hyprland 0.55.4, 15.53 GiB RAM, and a GTX 1660 Ti
+      Atlassian/Jira login, so nothing blocks the invites in mt-invites on that count. crew member A's
+      fastfetch and nvidia-smi landed too: gaming laptop (same chassis and CPU as
+      crew member B's -- same Intel CPU), NixOS 26.05, Hyprland 0.55.4, 15.53 GiB RAM, and a 6 GB NVIDIA card
       Mobile (6 GB) confirmed by nvidia-smi, settling the 1650 Ti/1660 Ti ambiguity for good.
       Written into ~/Projects/crew-memory/docs/crew.md and hardware-inventory.md.
   - id: mt-rovo-extra-usage
@@ -2284,7 +2284,7 @@ my_todos:
   - id: mt-spare-machines
     text: When the spare machines are set up, run the GPU check from research/clm-hosting-reality.md on each
     owner: leon
-    why_yours: the machines are yours and Almar's, weeks away
+    why_yours: the machines are yours and crew member A's, weeks away
     guide: claude-env-clm-call
     status: paused
     added: 2026-11-16
@@ -2319,7 +2319,7 @@ my_todos:
       "test issue" — but KAN, literally named "test", is the only project on
       blitsol.atlassian.net and that issue is the only issue. So every friend who follows
       docs/guide.md and tries the board finds a sandbox. Creating a project decides how the crew
-      works (one board or one per client, which issue types, whether Almar and Ryan are
+      works (one board or one per client, which issue types, whether crew member A and crew member B are
       administrators), which is why Claude did not create it.
     size: twenty minutes in the Jira UI, once the shape is decided
   - id: mt-declare-personal-servers
@@ -2381,26 +2381,26 @@ my_todos:
     status: open
     added: 2026-11-24
     note: >-
-      Reopened 2026-12-07: it was closed on Almar's laptop alone (below). The 2026-12-02 crew-guide
-      report checked the rest with gh: Almar and Kish have write on claude-web-stack, Ryan's
-      invitation (sent 24 November) has expired, and Kish has no public SSH key on GitHub, so Ryan's and
-      Kish's first rebuild still fails. Done when `nix flake metadata
+      Reopened 2026-12-07: it was closed on crew member A's laptop alone (below). The 2026-12-02 crew-guide
+      report checked the rest with gh: crew member A and crew member C have write on claude-web-stack, crew member B's
+      invitation (sent 24 November) has expired, and crew member C has no public SSH key on GitHub, so crew member B's and
+      crew member C's first rebuild still fails. Done when `nix flake metadata
       github:MrBlueStudios/claude-env --no-write-lock-file` locks claude-web-stack on both of their
       machines.
       .
       Closed 2026-11-24 on evidence from outside Léon's machine, which the guide said is the only
-      check that counts: on Almar's laptop (host head), `nix flake metadata
+      check that counts: on crew member A's laptop (host head), `nix flake metadata
       github:MrBlueStudios/claude-env --no-write-lock-file` fetched claude-web-stack over git+ssh
-      and locked it at 19130c1e, against claude-env 5ec7e19a. Ryan's and Kish's access was not
+      and locked it at 19130c1e, against claude-env 5ec7e19a. crew member B's and crew member C's access was not
       checked from their machines; if either hits Permission denied (publickey), their GitHub
       invite is still pending.
       .
       Verified 2026-11-24 with gh repo view: claude-env is PUBLIC, claude-web-stack is PRIVATE,
       and flake.nix uses it unconditionally in homeManagerModules.default as a git+ssh input with
-      flake = false. Nix resolves inputs at lock time, before any build, so Almar, Ryan and Kish
+      flake = false. Nix resolves inputs at lock time, before any build, so crew member A, crew member B and crew member C
       each hit a permission error on git@github.com at step 2 of the walkthrough — and the error
       names SSH, not the playbook, so it reads like their own key is broken. Three ways out:
-      add AlmarvDiessen, luameister and KKP24 as read collaborators (fastest and reversible),
+      add crew-login-a, crew-login-b and crew-login-c as read collaborators (fastest and reversible),
       make the repo public, or have Claude vendor the playbook into claude-env and drop the input.
       crew.html already carries a callout telling them to stop and ask rather than debug SSH.
 
@@ -2473,7 +2473,7 @@ my_todos:
       Ranked first of the round-two items on 2026-11-25: it is the system that makes every future
       reel cheap to judge, and two of the reels' claims (Cal.com open source, Ponytail's token
       saving) were already known to be wrong, which is the case for a vetting step. Must work on
-      Léon's Pixel 10 and Almar's iPhone, and with the laptop off. Starting position to challenge:
+      Léon's Pixel 10 and crew member A's iPhone, and with the laptop off. Starting position to challenge:
       a share receiver on the Contabo VPS, Android share-target web app plus an iPhone Shortcut,
       per-person keys. Jira issue tracks it. Opus 5.5, high, in ~/Projects/claude-env with
       --add-dir for crew-memory and project-brain.
@@ -2594,7 +2594,7 @@ my_todos:
     status: open
     added: 2026-11-26
     note: >-
-      v1, not needed for your own use. Fine-grained tokens for Kish, Almar and Ryan need the
+      v1, not needed for your own use. Fine-grained tokens for crew member C, crew member A and crew member B need the
       repository to live in an organization they belong to. Moving the repo changes the REPO
       constant in share-app/app.js, which Claude updates.
 
@@ -2728,7 +2728,7 @@ questions:
       shared board daily.
   - id: q-nixos-version
     question: >-
-      Léon runs NixOS 25.05, Ryan and Kish run 26.05. Does the flake support both, does Léon
+      Léon runs NixOS 25.05, crew member B and crew member C run 26.05. Does the flake support both, does Léon
       upgrade, or does everyone pin one release?
     options:
       - The flake supports both releases and Léon also upgrades to 26.05
@@ -2764,7 +2764,7 @@ questions:
       Settled in principle; naming the actual people is now part of mt-collect-keys.
     answer: >-
       Only those already working on Blitsol client work, which is all four of the current crew —
-      Almar, Ryan, Kish and Léon. Named 2026-11-13. Friends added later get the base tier only,
+      crew member A, crew member B, crew member C and Léon. Named 2026-11-13. Friends added later get the base tier only,
       with no Blitsol access, so the tier split earns its keep from the first new person.
   - id: q-beads-exemption
     question: >-

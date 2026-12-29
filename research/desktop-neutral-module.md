@@ -1,6 +1,6 @@
 # desktop-neutral-module
 
-> **Reviewed by Claude at Léon's, 16 November 2026.** Kish ran this prompt in Claude web (Fable). Below the line is his write-up, unchanged; the verification that could only be done from Léon's machine is here.
+> **Reviewed by Claude at Léon's, 16 November 2026.** crew member C ran this prompt in Claude web (Fable). Below the line is his write-up, unchanged; the verification that could only be done from Léon's machine is here.
 >
 > **Checklist run against the real module** (`/etc/nixos/modules/home/claude`): zero hits for `xdg.portal`, `wayland.windowManager`, `hyprctl`, `preferredNotifChannel`, `wl-copy`/`wl-paste`, `$TERMINAL`, `sessionVariables` and `XDG_CURRENT_DESKTOP`. The only `notify-send` call is `${pkgs.libnotify}/bin/notify-send -a "Claude Code" "Claude Code" "Task completed" -i dialog-information` — store path, app name, no urgency flag, no `-A`. It passes checks 1–9 as written.
 >
@@ -10,7 +10,7 @@
 
 ---
 
-*Owner: Kish · researched 15–16 Nov 2026 · web research only, nothing was run on a Plasma machine.*
+*Owner: crew member C · researched 15–16 Nov 2026 · web research only, nothing was run on a Plasma machine.*
 
 **Question:** Which parts of a home-manager module built on Hyprland + Kitty break or need a guard when installed on KDE Plasma 6 (Wayland), NixOS 26.05?
 
@@ -32,7 +32,7 @@
 
 4. **`notify-send` needs the session D-Bus address.** It works when the hook is launched from a terminal inside the Plasma session (the Claude Code case). It fails from cron or a system-level systemd unit unless `DBUS_SESSION_BUS_ADDRESS` is exported. Relevant only if any hook is ever run by a timer. [LinuxQuestions thread](https://www.linuxquestions.org/questions/slackware-14/kde-plasma-notifications-from-cron-4175692441/) (forum source)
 
-5. **On Plasma the hook is the only notification path.** Claude Code's built-in desktop notifications work out of the box only in Kitty, Ghostty and iTerm2; in other terminals (so: Konsole) the default `auto` channel does nothing. Léon on Kitty gets a built-in notification *plus* the hook; Kish and Ryan on Konsole get only the hook. Also: if the shared settings pin `preferredNotifChannel` to `kitty`, that is wrong for Konsole — leave it at `auto` or unset. [Guide summarising the Claude Code docs](https://contextbolt.com/blog/claude-code-notifications/) — the official page, `code.claude.com/docs/en/terminal-config`, could not be opened from this session, so this is UNVERIFIED against the primary source.
+5. **On Plasma the hook is the only notification path.** Claude Code's built-in desktop notifications work out of the box only in Kitty, Ghostty and iTerm2; in other terminals (so: Konsole) the default `auto` channel does nothing. Léon on Kitty gets a built-in notification *plus* the hook; crew member C and crew member B on Konsole get only the hook. Also: if the shared settings pin `preferredNotifChannel` to `kitty`, that is wrong for Konsole — leave it at `auto` or unset. [Guide summarising the Claude Code docs](https://contextbolt.com/blog/claude-code-notifications/) — the official page, `code.claude.com/docs/en/terminal-config`, could not be opened from this session, so this is UNVERIFIED against the primary source.
 
 6. **Clipboard: KWin speaks a different protocol from Hyprland.** KWin offers `ext-data-control-v1`; the wlroots `wlr-data-control` protocol was reportedly removed in Plasma 6.5. `wl-clipboard` only learned `ext-data-control` in version 2.3.0 (March 2026); before that, `wl-paste --watch` fails on KDE with a "requires a compositor that supports the data-control protocol" error. [Clipboard manager compatibility write-up](https://clipmer.app/blog/best-clipboard-manager-wayland) · [research note with Plasma version history](https://github.com/aveterosystems/seam/issues/60) · [bug report confirming wl-clipboard 2.3.0 works on KWin](https://github.com/anomalyco/hex/issues/719). Which `wl-clipboard` version NixOS 26.05 ships: UNVERIFIED.
 

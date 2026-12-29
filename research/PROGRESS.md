@@ -11,7 +11,7 @@ Updated 2026-11-15 after the hardware inventory and the account/key collection.
 **Free to use.** The only things the crew pays for are Claude subscriptions and things bought
 deliberately for production — a domain, a VPS. A free tier that quietly turns paid at four people
 is a finding, not a footnote. Everyone is on NixOS; two on 26.05 with KDE Plasma, Léon on 25.05
-with Hyprland, Almar unknown.
+with Hyprland, crew member A unknown.
 
 ## How to run one
 
@@ -44,7 +44,7 @@ What you did not look at and why.
 
 - [x] **nixos-version-matrix** — *Léon*
   Decides: whether the flake can ship one module for everyone, and whether Léon upgrades.
-  Found by: the inventory. Léon is on NixOS 25.05, Ryan and Kish on 26.05.
+  Found by: the inventory. Léon is on NixOS 25.05, crew member B and crew member C on 26.05.
   > We are four people on NixOS sharing one flake that exposes a home-manager module and a NixOS
   > module. One of us runs NixOS 25.05 with home-manager release-25.05; two run 26.05. Find out:
   > (1) whether a home-manager module written against release-25.05 is expected to evaluate
@@ -56,7 +56,7 @@ What you did not look at and why.
   > practical cost for the 25.05 user of moving to 26.05. Constraint: free, NixOS only.
   > [paste the deliverable format]
 
-- [x] **desktop-neutral-module** — *Kish*
+- [x] **desktop-neutral-module** — *crew member C*
   Decides: which parts of Léon's config must be stripped or guarded before the module ships.
   Found by: the inventory. Two of four run KDE Plasma on Wayland, Léon runs Hyprland.
   > A home-manager module built on a Hyprland + Kitty machine is about to be installed on KDE
@@ -70,7 +70,7 @@ What you did not look at and why.
   > checklist a maintainer can run against the module. Constraint: free, NixOS only.
   > [paste the deliverable format]
 
-- [x] **flake-pinning-strategy** — *Ryan*
+- [x] **flake-pinning-strategy** — *crew member B*
   Decides: how four laptops stay on one revision without drifting, and whether a shared cache is worth it.
   > Four NixOS laptops will consume one shared flake (`github:MrBlueStudios/claude-env`) that
   > exposes a home-manager module and a NixOS module. Find out: (1) the trade-off between pinning
@@ -95,7 +95,7 @@ What you did not look at and why.
   > caveat about `age1` vs raw `ssh-ed25519` recipients. Constraint: free, NixOS only.
   > [paste the deliverable format]
 
-- [x] **atlassian-mcp-auth** — *Almar*
+- [x] **atlassian-mcp-auth** — *crew member A*
   Decides: whether Jira stays an MCP server at base tier, or reopens. This is our one exception to
   a CLI-first rule, so if it needs a paid plan the exception falls.
   > Four people share one Jira Cloud board, each with their own Atlassian account. We want to use
@@ -108,7 +108,7 @@ What you did not look at and why.
   > for Claude Code. Constraint: free; if it needs a paid plan, say so in the first sentence.
   > [paste the deliverable format]
 
-- [x] **mcp-free-tiers** — *Kish*
+- [x] **mcp-free-tiers** — *crew member C*
   Decides: which servers survive the audit, and which are quietly paid at four people.
   > We are four developers who will each run the same set of MCP servers from Claude Code, each
   > with their own account. For each of these, find the current free allowance, whether it is per
@@ -135,7 +135,7 @@ What you did not look at and why.
 - [x] **clm-hosting-reality** — *Léon*
   Decides: whether CLM exists in this environment at all.
   Found by: the inventory. CLM-8B's bf16 encoder needs ~16 GB VRAM (clm-mcp-server README).
-  The largest GPU in the crew is Ryan's 6 GB. Léon has a spare laptop or PC, unconfirmed.
+  The largest GPU in the crew is crew member B's 6 GB. Léon has a spare laptop or PC, unconfirmed.
   > A model server (`clm-serve`, from the `contrastive-lm` package) needs about 16 GB of GPU
   > memory for its bf16 Qwen3-8B encoder, or runs quantised on CPU via llama.cpp with a Q8_0
   > GGUF (~9 GB RAM, slow). The candidate host is a spare machine whose GPU is not yet known.
@@ -148,7 +148,7 @@ What you did not look at and why.
   > qualifies. Constraint: free.
   > [paste the deliverable format]
 
-- [x] **dedup-without-clm** — *Ryan*
+- [x] **dedup-without-clm** — *crew member B*
   Decides: whether idea-collision detection needs CLM at all, or a small embedding model does it.
   New. At four people and perhaps a few hundred recorded ideas, ranking by cosine similarity
   with a small sentence-embedding model may be enough — and runs on every laptop's CPU.
@@ -164,12 +164,12 @@ What you did not look at and why.
   > CPU. Constraint: free.
   > [paste the deliverable format]
 
-- [x] **roblox-on-nvidia-kde** — *Ryan (a guess, from the handle — reassign if wrong)*
+- [x] **roblox-on-nvidia-kde** — *crew member B (a guess, from the handle — reassign if wrong)*
   Decides: whether the Roblox toolchain ships as an opt-in module that actually works off Léon's machine.
   Found by: the inventory. Léon built it on Intel Arc + Hyprland; the Roblox friend is on NVIDIA + KDE.
   > A NixOS home-manager module runs Roblox Studio under Wine through Vinegar, with rojo,
   > selene, stylua and luau-lsp alongside. It was built and tested on an Intel integrated GPU
-  > under Hyprland. It will next run on a Lenovo Legion with an NVIDIA RTX 2060 Mobile under
+  > under Hyprland. It will next run on a gaming laptop with an 6 GB NVIDIA card under
   > KDE Plasma 6 Wayland, NixOS 26.05. Find out: (1) the NixOS NVIDIA driver setup Vinegar
   > needs (proprietary vs open kernel module, PRIME offload on a hybrid laptop); (2) known
   > Vinegar or Wine issues on Wayland + KDE specifically, and whether Studio needs XWayland;
@@ -180,7 +180,7 @@ What you did not look at and why.
 
 ## C. Products
 
-- [x] **booking-stack-licences** — *Almar*
+- [x] **booking-stack-licences** — *crew member A*
   Decides: build or adopt, for the booking system every hairdresser site needs. Licence first.
   > We build websites for hairdressers and sell them. Each needs appointment booking:
   > availability per staff member, services with durations, buffers, time zones and DST,
@@ -223,7 +223,7 @@ What you did not look at and why.
 > `memory-schema-prior-art`, and the still-open dashboard question from
 > `memory-dashboard-options`. Follow-ups live in that project's README, not here.
 
-- [x] **obsidian-multi-person-sync** — *Kish*
+- [x] **obsidian-multi-person-sync** — *crew member C*
   Decides: the foundation of the memory system. Everything else sits on this.
   > Four people on NixOS laptops will share one Obsidian vault that both humans and Claude
   > Code write to, sometimes at the same time. Obsidian Sync is paid, so excluded. Compare:
@@ -245,7 +245,7 @@ What you did not look at and why.
   > loading the whole vault. Flag any prior art that contradicts the four-store split.
   > [paste the deliverable format]
 
-- [x] **memory-dashboard-options** — *Almar*
+- [x] **memory-dashboard-options** — *crew member A*
   > Four people share an Obsidian vault that holds structured notes (frontmatter: owner,
   > type, status, updated). We want a dashboard: who is working on what, open blockers, recent
   > dead ends, idea overlaps. Compare: (A) Obsidian Bases views inside the vault; (B) a small
@@ -262,9 +262,9 @@ What you did not look at and why.
 | | Items |
 |---|---|
 | **Léon** | nixos-version-matrix · agenix-multi-recipient · clm-hosting-reality |
-| **Ryan** | flake-pinning-strategy · dedup-without-clm · roblox-on-nvidia-kde |
-| **Kish** | desktop-neutral-module · mcp-free-tiers · obsidian-multi-person-sync |
-| **Almar** | atlassian-mcp-auth · booking-stack-licences · memory-dashboard-options |
+| **crew member B** | flake-pinning-strategy · dedup-without-clm · roblox-on-nvidia-kde |
+| **crew member C** | desktop-neutral-module · mcp-free-tiers · obsidian-multi-person-sync |
+| **crew member A** | atlassian-mcp-auth · booking-stack-licences · memory-dashboard-options |
 | **Claude, here** | context-budget · memory-schema-prior-art |
 | **Unassigned** | trading-free-data · srs-algorithms |
 
@@ -305,7 +305,7 @@ for each: https://claude.ai/code/artifact/72fca279-c025-4a30-896b-b23fefbc4c47
   > Design a share-to-Claude inbox. When I see a reel, TikTok, post, repo or website on my phone
   > or laptop, I send it in one or two taps. Claude fetches it, checks whether it's safe and
   > useful, scores it, and if it's worth it, files it in crew-memory's Ideas store and adds a
-  > todo. It has to work on Android (my Pixel 10) and iPhone (Almar's), and when my laptop is off.
+  > todo. It has to work on Android (my Pixel 10) and iPhone (crew member A's), and when my laptop is off.
   >
   > Starting position, which you should challenge rather than accept: a small share receiver on
   > our Contabo VPS (FastAPI + SQLite behind Caddy). Android gets an installable web app that

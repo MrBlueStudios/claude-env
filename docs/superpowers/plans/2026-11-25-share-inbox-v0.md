@@ -26,7 +26,7 @@ crew-memory schema change; the rest is configuration and a skill document.
 |---|---|---|---|
 | VPS | **Nothing.** The design rejected the VPS receiver; nothing touches blitsol-prod. | — | 0 |
 | DNS | **Nothing in v0.** The web app is served at `https://crew-share.pages.dev`. A custom domain (say `share.blitsol.com`) is optional later and is one click in the Pages dashboard, because the zone is already on Cloudflare. | — | 0 |
-| iPhone Shortcut | **Not in v0.** Léon has a Pixel. The Shortcut is v1, for Almar and Ryan. | v1 | — |
+| iPhone Shortcut | **Not in v0.** Léon has a Pixel. The Shortcut is v1, for crew member A and crew member B. | v1 | — |
 | GitHub | Approve the repo creation in Task 2. Then make one fine-grained token: github.com → Settings → Developer settings → Fine-grained tokens. Repository access: only `MrBlueStudios/crew-vault`. Permissions: **Issues: Read and write**, nothing else. Expiry: 90 days. | Task 2 | 5 min |
 | Cloudflare | Run `nix run nixpkgs#wrangler -- login` once, in a terminal (it opens a browser). | Task 3 | 2 min |
 | Pixel | Open `https://crew-share.pages.dev` in Chrome, ⋮ → **Install app**, then paste the token on the page. | Task 3 | 2 min |
@@ -300,8 +300,8 @@ order. Everything below must be in it, and nothing more:
 - [ ] **Step 5: File.**
   - **Worth it:** write `~/Projects/crew-vault/Ideas/<slug>.md` from the vault's
     `templates/idea.md`, using exactly the fields in Task 1's `GOOD_INBOX_IDEA`:
-    - `owner` = the crew name for the issue author (`MrBlueStudios`→leon, `luameister`→ryan,
-      `AlmarvDiessen`→almar, `KKP24`→kish; any other author: skip as `unsafe`, reason
+    - `owner` = the crew name for the issue author (`MrBlueStudios`→leon, `crew-login-b`→member-b,
+      `crew-login-a`→member-a, `crew-login-c`→member-c; any other author: skip as `unsafe`, reason
       "not a crew member");
     - the body is the summary, the score line, and where it was already known.
 
