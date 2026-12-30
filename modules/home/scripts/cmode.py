@@ -836,20 +836,19 @@ def read_todo_groups() -> list:
 
 
 def todo_view():
-    """(folded projects, show done) for this window."""
+    """(folded projects, show done, backlog by kind) for this window."""
     try:
         d = json.loads(TODO_VIEW.read_text())
     except (OSError, ValueError):
         d = {}
     d = d if isinstance(d, dict) else {}
-    return set(d.get("collapsed") or []), bool(d.get("done"))
+    return set(d.get("collapsed") or []), bool(d.get("done")), bool(d.get("by_kind"))
 
 
-def save_todo_view(collapsed, show_done: bool) -> None:
+def save_todo_view(collapsed, show_done: bool, by_kind: bool = False) -> None:
+    view = {"collapsed": sorted(collapsed), "done": show_done, "by_kind": by_kind}
     try:
-        TODO_VIEW.write_text(
-            json.dumps({"collapsed": sorted(collapsed), "done": show_done})
-        )
+        TODO_VIEW.write_text(json.dumps(view))
     except OSError:
         pass  # the view just resets on the next start
 
@@ -1048,6 +1047,8 @@ LOCAL_ENV = (
     "ANTHROPIC_AUTH_TOKEN=ollama",
     "ANTHROPIC_API_KEY=",
 )
+# group order of the backlog's by-kind view; an item with no or an unknown kind goes last
+BACKLOG_KINDS = ("plan", "research", "build", "chore", "review", "vet", "audit")
 CONTEXT_FILES = 3  # linked notes inlined into the prompt
 CONTEXT_CHARS = 4000  # per note, so a big file cannot crowd out the task
 
@@ -1357,23 +1358,36 @@ def read_backlog(dirs, broken=None) -> list:
     return groups
 
 
-def backlog_rows(groups) -> list:
-    """("head", project, group) then ("item", "<dir>:<id>", item), like todo_rows."""
+def backlog_rows(groups, by_kind: bool = False) -> list:
+    """("head", project, group) then ("item", "<dir>:<id>", item), like todo_rows.
+
+    by_kind regroups the items under one head per kind, in BACKLOG_KINDS.
+    """
+    if by_kind:
+        kinds = {k: [] for k in (*BACKLOG_KINDS, "no kind")}
+        for g in groups:
+            for it in g["items"]:
+                k = it.get("kind") if it.get("kind") in BACKLOG_KINDS else "no kind"
+                kinds[k].append({**it, "dir": g["dir"]})
+        groups = [
+            {"project": k, "dir": None, "items": v} for k, v in kinds.items() if v
+        ]
     rows = []
     for g in groups:
         rows.append(("head", g["project"], g))
         rows += [
-            ("item", f"{g['dir']}:{it['id']}", {**it, "dir": g["dir"]})
+            ("item", f"{it.get('dir', g['dir'])}:{it['id']}", {"dir": g["dir"], **it})
             for it in g["items"]
         ]
     return rows
 
 
-def backlog_item_lines(it, width: int) -> list:
+def backlog_item_lines(it, width: int, with_project: bool = False) -> list:
     """A backlog item as todo_item_lines draws it, with its kind as a leading badge."""
     badge = it.get("kind") if it.get("kind") in LAUNCH_PRESETS else "?"
+    where = f"{it['project']}: " if with_project else ""
     lines = todo_item_lines(
-        {"state": " ", "text": f"[{badge}] {it['text']}", "guides": []}, width
+        {"state": " ", "text": f"[{badge}] {where}{it['text']}", "guides": []}, width
     )
     if preview := launch_preview(it):
         lines.append(f"    [{DIM}]{esc(preview[: width - 6])}[/]")
@@ -1408,6 +1422,7 @@ class TodoApp(PaneApp):
 
     TITLE_TEXT = "MY TODO"
     POLL = 2.0
+    _by_kind = False  # backlog view: grouped by project, or by kind (key k)
     BINDINGS = PaneApp.BINDINGS + [
         # space ticks an item, or folds the project block when the cursor is on its header
         Binding("space", "toggle", "toggle", show=False),
@@ -1419,6 +1434,7 @@ class TodoApp(PaneApp):
         Binding("s", "send_todo", "send to claude", show=False),
         Binding("b", "backlog", "claude backlog", show=False),
         Binding("l", "launch", "launch", show=False),
+        Binding("k", "kind", "backlog by project/kind", show=False),
     ]
 
     async def on_mount(self) -> None:
@@ -1426,7 +1442,7 @@ class TodoApp(PaneApp):
         self._guide_path = None
         self._rows = []
         self._dirs, self._dirs_at = [], 0.0
-        self._collapsed, self._show_done = todo_view()
+        self._collapsed, self._show_done, self._by_kind = todo_view()
         await super().on_mount()
 
     def _cursor_row(self):
@@ -1454,6 +1470,13 @@ class TodoApp(PaneApp):
     async def action_backlog(self) -> None:
         self._view = "list" if self._view == "backlog" else "backlog"
         self._dirs_at = 0.0  # entering the view starts from a fresh scan
+        await self.refresh_pane(force=True)
+
+    async def action_kind(self) -> None:
+        if self._view != "backlog":
+            return
+        self._by_kind = not self._by_kind
+        save_todo_view(self._collapsed, self._show_done, self._by_kind)
         await self.refresh_pane(force=True)
 
     async def action_launch(self) -> None:
@@ -1507,7 +1530,7 @@ class TodoApp(PaneApp):
         cur = self._cursor_row()
         self._keep = (cur[:2] if cur else None, self._list_index())
         groups = read_backlog(self._projects())
-        self._rows = backlog_rows(groups)
+        self._rows = backlog_rows(groups, self._by_kind)
         if not groups:
             msg = f"no open claude_todos under [{DIM}]{PROJECTS_DIR}[/]\nb → my todo"
             return [Static(msg, classes="empty")], ("CLAUDE BACKLOG", "empty")
@@ -1521,12 +1544,13 @@ class TodoApp(PaneApp):
                 )
             else:
                 items.append(
-                    ListItem(Label("\n".join(backlog_item_lines(obj, self.cols()))))
+                    ListItem(Label("\n".join(backlog_item_lines(obj, self.cols(), self._by_kind))))
                 )
         n_open = sum(len(g["items"]) for g in groups)
         return [ListView(*items)], (
             "CLAUDE BACKLOG",
-            f"open {n_open} · enter launches · b back",
+            f"open {n_open} · by {'kind' if self._by_kind else 'project'}"
+            " · k switches · enter launches · b back",
         )
 
     def _build_guide(self):
@@ -1597,7 +1621,7 @@ class TodoApp(PaneApp):
 
     async def _fold(self, project: str) -> None:
         self._collapsed ^= {project}
-        save_todo_view(self._collapsed, self._show_done)
+        save_todo_view(self._collapsed, self._show_done, self._by_kind)
         await self.refresh_pane(force=True)
 
     async def action_toggle(self) -> None:
@@ -1623,7 +1647,7 @@ class TodoApp(PaneApp):
         if self._view != "list":
             return
         self._show_done = not self._show_done
-        save_todo_view(self._collapsed, self._show_done)
+        save_todo_view(self._collapsed, self._show_done, self._by_kind)
         await self.refresh_pane(force=True)
 
 
@@ -1994,7 +2018,7 @@ TIPS = [
     "ctrl+alt+g roblox · ctrl+alt+n normal",
     "ctrl+alt+z maximises a pane, again restores",
     "BRAIN: enter → guide · o obsidian · g graph (project note: its own) · h HUD window · s → claude",
-    "TODO: space ticks/folds · d done · tab/g guide · s → claude · b claude backlog (enter launches)",
+    "TODO: space ticks/folds · d done · tab/g guide · s → claude · b claude backlog (enter launches, k by project/kind)",
     "ARTIFACTS: enter opens (code in an editor) · s → claude · S other session",
 ]
 

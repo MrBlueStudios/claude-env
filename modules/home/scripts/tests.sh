@@ -1212,6 +1212,26 @@ rm -f "$CT/kitten.log"
 assert_contains "backlog: a project header launches nothing" "False" "$(blpy "$BLA"'; a._list_index = lambda: 0; asyncio.run(a.action_launch()); print(os.path.exists(os.environ["BL_LOG"]))')"
 assert_contains "backlog: l outside the backlog does not launch" "False" "$(blpy "$BLA"'; a._view = "list"; a._list_index = at("a-plan"); asyncio.run(a.action_launch()); print(os.path.exists(os.environ["BL_LOG"]))')"
 
+# k in the backlog view: by project (default) <-> by kind, kept in the window's todo view file
+BLK='import asyncio; a = c.TodoApp(); a._view = "backlog"; a._dirs, a._dirs_at = [], 0.0; a._collapsed, a._show_done, a._by_kind = set(), False, True'
+KINDG='g = [{"project": p, "dir": p, "items": [{"id": p + str(k), "text": "t", "kind": k, "project": p} for k in ks]} for p, ks in (("A", ["audit", None, "vet", "review"]), ("B", ["yolo", "chore", "build", "research", "plan", "build"]))]'
+assert_eq "backlog by kind: heads in the fixed order, no or unknown kind last" "plan research build chore review vet audit no kind" "$(ctpy mine "$KINDG; print(*[r[1] for r in c.backlog_rows(g, True) if r[0] == 'head'])")"
+assert_eq "backlog by kind: every item once, under its kind, projects in order" "Bbuild Bbuild | Aaudit ANone Avet Areview Byolo Bchore Bbuild Bresearch Bplan Bbuild" "$(ctpy mine "$KINDG; print(*[i['id'] for i in c.backlog_rows(g, True)[4][2]['items']], '|', *[i['id'] for x in g for i in x['items']])" )"
+assert_contains "backlog by kind: k is bound" 'Binding("k", "kind"' "$(cat "$HERE/cmode.py")"
+assert_contains "backlog by kind: k cycles and the choice survives a restart" "True True False False" "$(blpy 'import asyncio; a = c.TodoApp(); a._view = "backlog"; a._collapsed, a._show_done, a._by_kind = set(), False, False
+async def rp(force=False): pass
+a.refresh_pane = rp
+asyncio.run(a.action_kind()); x = c.todo_view()[2]; y = a._by_kind; asyncio.run(a.action_kind()); print(x, y, c.todo_view()[2], a._by_kind)')"
+assert_contains "backlog by kind: k does nothing outside the backlog" "False" "$(blpy 'import asyncio; a = c.TodoApp(); a._view = "list"; a._by_kind = False; asyncio.run(a.action_kind()); print(a._by_kind)')"
+assert_contains "backlog by kind: folding in the list keeps the choice" "True" "$(blpy 'import asyncio; a = c.TodoApp(); a._collapsed, a._show_done, a._by_kind = set(), False, True
+async def rp(force=False): pass
+a.refresh_pane = rp
+a._view = "list"; asyncio.run(a._fold("p")); asyncio.run(a.action_toggle_done()); print(c.todo_view()[2])')"
+assert_contains "backlog by kind: header names the choice and the key" "open 8 · by kind · k switches" "$(blpy "$BLK; print(a.build()[1][1])")"
+assert_contains "backlog by project: header names the choice too" "open 8 · by project · k switches" "$(blpy "$BLK; a._by_kind = False; print(a.build()[1][1])")"
+assert_contains "backlog by kind: a row names its project" "[plan] App: plan it" "$(blpy 'print(plain(c.backlog_item_lines(it["a-plan"], 80, True)[0]))')"
+assert_contains "cmode status: the tips line shows the kind key" "k by project/kind" "$(cat "$HERE/cmode.py")"
+
 # lint-backlog must name a state file that does not parse (path:line), not skip it
 LB="$TMP/lintbroken"; mkdir -p "$LB/good/docs" "$LB/syn/docs" "$LB/date/docs" "$LB/bin/docs" "$LB/nobacklog/docs"
 printf 'claude_todos: []\n' > "$LB/good/docs/project-state.yaml"
