@@ -116,7 +116,10 @@ let
       # `/advisor` answers "isn't available in this environment" with this set, and "Advisor: Opus
       # 5.5" with it blanked. Dropping it is a privacy choice, so it stays Léon's call.
       DO_NOT_TRACK = "1";
-    };
+    }
+    # Models after Opus 4.7 get no TaskCreate unless asked, so the cmode tasks pane had nothing to
+    # show. Measured 2026-12-30: +26 tokens on a session's first request.
+    // lib.optionalAttrs config.claude-env.modes.enable { CLAUDE_CODE_ENABLE_TODO_TOOLS = "1"; };
 
     hooks = {
       # A question waits for an answer the moment it is asked, so flag it now, not after 6 s.
