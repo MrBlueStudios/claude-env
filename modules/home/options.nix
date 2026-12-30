@@ -18,6 +18,8 @@
 
     modes.enable = lib.mkEnableOption "the claude-mode Kitty layouts (/council, /rapid, ...); Kitty only";
 
+    rtk.enable = lib.mkEnableOption "RTK (Apache-2.0): a hook that shortens command output, in auto mode only";
+
     # ~/.claude/settings.json's enabledPlugins and extraKnownMarketplaces are owned by
     # modules/home/settings.nix: anything not declared there is removed at the next switch, so
     # that what a laptop loads is visible in this repo. These two options are the escape hatch,

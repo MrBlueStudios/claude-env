@@ -1993,5 +1993,26 @@ assert_contains "observe: trend reads the snapshot"    "    6  (window 7d" "$(ob
 out="$(obs --days 0)"; rc=$?
 assert_rc       "observe: a zero window is refused" 1 "$rc"
 
+# ── rtk hook ─────────────────────────────────────────────────────────────────
+# A stub rtk that prefixes each `&&` part, so the wrapper's own choices are what is tested.
+cat > "$TMP/bin/rtk" <<'STUB'
+#!/usr/bin/env bash
+jq -c '{hookSpecificOutput:{updatedInput:{command:("rtk " + (.tool_input.command | gsub("&& "; "&& rtk ")))}}}'
+STUB
+chmod +x "$TMP/bin/rtk"
+rtkhook() { # mode command
+  jq -nc --arg m "$1" --arg c "$2" '{permission_mode:$m,tool_input:{command:$c}}' |
+    PATH="$TMP/bin:$PATH" XDG_DATA_HOME="$TMP/rtkdata" bash -euo pipefail "$HERE/rtk-hook.sh"
+}
+assert_contains "rtk: rewritten in auto mode"      '"rtk git status"' "$(rtkhook auto 'git status')"
+[[ -f "$TMP/rtkdata/rtk/.hook_warn_last" ]] && ok || bad "rtk: mutes the install nag" "marker file" "none"
+assert_eq       "rtk: untouched in default mode"   "" "$(rtkhook default 'git status')"
+assert_eq       "rtk: untouched without a mode"    "" "$(rtkhook '' 'git status')"
+assert_eq       "rtk: a file reader is left alone" "" "$(rtkhook auto 'read ~/.claude.json')"
+assert_eq       "rtk: one reader in a chain too"   "" "$(rtkhook auto 'git status && grep x f')"
+assert_eq       "rtk: gh auth is left alone"       "" "$(rtkhook auto 'gh auth status')"
+assert_contains "rtk: other gh commands are not"   '"rtk gh pr list"' "$(rtkhook auto 'gh pr list')"
+assert_eq       "rtk: a longer name is not git"    "" "$(rtkhook auto 'git-lfs pull')"
+
 printf 'claude helper script tests: %d passed, %d failed\n' "$pass" "$fail"
 [[ "$fail" -eq 0 ]]

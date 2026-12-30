@@ -46,7 +46,7 @@
       homeConfigurations.everything = hm {
         home.username = "leon-new"; home.homeDirectory = "/home/leon-new"; home.stateVersion = "24.11";
         claude-env = {
-          user.name = "Léon"; tier = "blitsol"; modes.enable = true;
+          user.name = "Léon"; tier = "blitsol"; modes.enable = true; rtk.enable = true;
           mcp = {
             modules = {
               nix = true; legal = true; trading = true; seo = true; sentry = true; firecrawl = true;

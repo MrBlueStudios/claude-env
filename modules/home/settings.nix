@@ -19,6 +19,18 @@ let
     command = "${home}/.claude/hooks/${script}";
   };
 
+  # RTK up to 1.2 is Apache-2.0; 1.3.0 links a BUSL-1.1 engine that nixpkgs does not label.
+  rtkUsable = pkgs ? rtk && lib.versionOlder pkgs.rtk.version "1.3.0";
+  useRtk = config.claude-env.rtk.enable && rtkUsable;
+  rtkHook = pkgs.writeShellApplication {
+    name = "claude-rtk-hook";
+    runtimeInputs = [
+      pkgs.jq
+      pkgs.rtk
+    ];
+    text = builtins.readFile ./scripts/rtk-hook.sh;
+  };
+
   # ── the plugin channel ───────────────────────────────────────────────────────
   #
   # Every plugin the four of us load is declared here, with the marketplace commit it came from,
@@ -130,7 +142,16 @@ let
         }
         # Every tool: remember what is about to run, so a permission prompt can name it.
         { hooks = [ (hook "notify-attention.sh pending") ]; }
-      ];
+      ]
+      ++ lib.optional useRtk {
+        matcher = "Bash";
+        hooks = [
+          {
+            type = "command";
+            command = "${rtkHook}/bin/claude-rtk-hook";
+          }
+        ];
+      };
       PostToolUse = [
         {
           matcher = "Write|Edit|MultiEdit";
@@ -222,6 +243,12 @@ let
   };
 in
 {
+  # The rewritten commands call `rtk` by name.
+  home.packages = lib.optional useRtk pkgs.rtk;
+  warnings = lib.optional (config.claude-env.rtk.enable && !rtkUsable) ''
+    claude-env.rtk.enable is ignored: this nixpkgs has no rtk below 1.3.0 (1.3.0 links a BUSL-1.1 engine).
+  '';
+
   home.file.".claude/themes/cyberpunk_dark.json".text = builtins.toJSON theme;
 
   # The merge, the two keys the repo owns and the version gate live in ./scripts/claude-settings.sh

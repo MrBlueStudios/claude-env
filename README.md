@@ -57,7 +57,7 @@ same kind of drift for plugins and skills.
 | Path | What |
 |---|---|
 | `modules/home/` | home-manager module: hooks, settings, tools, MCP servers, agents, skills, modes, CLAUDE.md |
-| `modules/home/options.nix` | the knobs: `claude-env.tier`, `claude-env.modes.enable`, `claude-env.user.*` |
+| `modules/home/options.nix` | the knobs: `claude-env.tier`, `claude-env.modes.enable`, `claude-env.rtk.enable`, `claude-env.user.*` |
 | `modules/system/guard.nix` | NixOS module writing `/etc/claude-code/managed-settings.json` |
 | `docs/guide.md` | the friend-facing guide: install, the tiers, what everything is for, the first hour |
 | `docs/enrolment.md` | adding and removing a Blitsol-tier friend, including how to revoke properly |

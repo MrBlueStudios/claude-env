@@ -261,11 +261,16 @@ has '\bchmod\s+(-\w*R\w*\s+)+0?777\s+/(\s|$)' && deny "recursive chmod 777 on /"
 
 # Reading secrets: .env files (but not .env.example/.sample/.template/.dist), decrypted agenix
 # secrets, and SSH private keys (public .pub keys stay readable).
-reader='\b(cat|less|more|head|tail|bat|batcat|cp|mv|scp|rsync|base64|xxd|od|strings|grep|rg|sed|awk|nl|tac|tee|curl)\b[^;&|]*'
+reader='\b(cat|less|more|head|tail|bat|batcat|cp|mv|scp|rsync|base64|xxd|od|strings|grep|rg|sed|awk|nl|tac|tee|curl|rtk\s+(-\S+\s+)*(read|smart|json|log|diff))\b[^;&|]*'
 has "${reader}/run/agenix/" && deny "reading decrypted agenix secrets"
 has "${reader}/\\.ssh/id_[\\w-]++(?!\\.pub)" && deny "reading an SSH private key"
 has "${reader}(^|[\\s/'\"])\\.env(?!\\.(example|sample|template|dist)\\b)(\\.[\\w-]+)?(?=\$|[\\s'\";|&)])" &&
   deny "reading a .env file (use .env.example, or ask Léon for the value)"
+
+# rtk (claude-env.rtk.enable) has subcommands that run another command out of this guard's sight.
+# Its own hook rewrites are not affected: the guard sees what was typed.
+has '(^|[;&|(])\s*(\w+=\S*\s+)*rtk\s+(-\S+\s+)*(run|proxy|err|test|summary)(\s|$)' &&
+  deny "rtk run/proxy/err/test/summary hides the command from this guard; run the command directly"
 
 # The vault's Keep/ import and .obsidian/ config are never written; reads (rg, cat) stay allowed.
 # cp is caught whichever side the path is on: copying Keep notes out spreads their secrets.

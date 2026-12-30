@@ -49,8 +49,13 @@ test-build:
         (cd "$d" && nix build --no-link {{overrides}} "path:$PWD#homeConfigurations.base.activationPackage" {{quiet}}) \
           && echo "home-manager generation builds: ok" || exit 1; \
         printf '%-22s %-8s ' "$d" all-on; \
-        (cd "$d" && nix build --no-link {{overrides}} "path:$PWD#homeConfigurations.everything.activationPackage" {{quiet}}) \
+        a="$(cd "$d" && nix build --no-link --print-out-paths {{overrides}} "path:$PWD#homeConfigurations.everything.activationPackage" {{quiet}})" \
           && echo "every option on builds too: ok" || exit 1; \
+        printf '%-22s %-8s ' "$d" rtk; \
+        s="$(grep -o -m1 '/nix/store/[a-z0-9]*-claude-settings-base.json' "$a/activate")"; \
+        want=0; [ "$d" = tests/eval-26.05 ] && want=1; \
+        test "$(jq '[.hooks.PreToolUse[] | select(.matcher == "Bash")] | length' "$s")" = "$want" \
+          && echo "rtk.enable adds $want Bash hook(s) here (25.05 has no rtk): ok" || exit 1; \
         printf '%-22s %-8s ' "$d" guard; \
         f="$(cd "$d" && nix build --no-link --print-out-paths {{overrides}} "path:$PWD#nixosConfigurations.guard.config.environment.etc.\"claude-code/managed-settings.json\".source" {{quiet}})" \
           && echo "claude-guard builds: ok" || exit 1; \
