@@ -164,7 +164,13 @@ let
       "frontend-design@claude-plugins-official" = true;
     }
     // config.claude-env.plugins.personal;
+  }
+  // lib.optionalAttrs (deniedServers != [ ]) {
+    deniedMcpServers = map (n: { serverName = n; }) deniedServers;
   };
+
+  # Names in mcp.onDemand that ./mcp.nix does not own: servers a plugin brings.
+  deniedServers = lib.filter (lib.hasPrefix "plugin:") config.claude-env.mcp.onDemand;
 
   baseFile = pkgs.writeText "claude-settings-base.json" (builtins.toJSON base);
 

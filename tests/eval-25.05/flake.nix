@@ -52,6 +52,7 @@
               nix = true; legal = true; trading = true; seo = true; sentry = true; firecrawl = true;
             };
             layaPath = "/home/leon-new/Projects/Laya_And_CLM-MCPs";
+            onDemand = [ "playwright" "plugin:svelte:svelte" ];
           };
         };
       };

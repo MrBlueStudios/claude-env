@@ -121,6 +121,23 @@
         description = "The resolved user-scope MCP server set. Read-only; set by mcp.nix.";
       };
 
+      onDemand = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        example = [
+          "playwright"
+          "plugin:svelte:svelte"
+        ];
+        description = ''
+          MCP servers that must not start with every session. One declared here or in `personal`
+          moves to ~/.claude/mcp-on-demand.json: a backlog item gets it with `mcp: [name]`, a
+          session with `claude --mcp-config ~/.claude/mcp-on-demand.json`. A
+          `plugin:<plugin>:<server>` name goes on `deniedMcpServers`; the plugin's skills keep working.
+          The settings merge keeps keys it does not set, so after emptying the list, remove
+          `deniedMcpServers` from ~/.claude/settings.json by hand.
+        '';
+      };
+
       personal = lib.mkOption {
         type = lib.types.attrsOf (lib.types.attrsOf lib.types.anything);
         default = { };

@@ -115,6 +115,9 @@ _eval dir:
       && echo "{{dir}}  base tier: atlassian, context7, playwright only: ok"
     @cd {{dir}} && test "$(nix eval --raw {{overrides}} "path:$PWD#homeConfigurations.blitsol.config.claude-env.mcp.declared" --apply 's: builtins.concatStringsSep "," (builtins.attrNames s)' {{quiet}})" = "atlassian,cloudflare,context7,playwright" \
       && echo "{{dir}}  blitsol tier: adds cloudflare: ok"
+    @# mcp.onDemand: a listed server leaves user scope but stays in the file cmode reads.
+    @cd {{dir}} && test "$(nix eval --raw {{overrides}} "path:$PWD#homeConfigurations.everything.config" --apply 'c: builtins.toJSON [ (c.claude-env.mcp.declared ? playwright) (builtins.attrNames (builtins.fromJSON (builtins.unsafeDiscardStringContext c.home.file.".claude/mcp-on-demand.json".text)).mcpServers) ]' {{quiet}})" = '[false,["playwright"]]' \
+      && echo "{{dir}}  on-demand servers leave user scope and stay reachable: ok"
 
 # The PreToolUse guard's own cases (allow / ask / deny).
 test-guard:

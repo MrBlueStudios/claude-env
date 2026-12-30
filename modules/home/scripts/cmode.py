@@ -1058,11 +1058,14 @@ EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 
 def declared_mcp_servers():
-    """{name: config} of the user-scope MCP servers home-manager wrote into ~/.claude.json (mcp.nix)."""
-    try:
-        return json.loads((HOME / ".claude.json").read_text()).get("mcpServers") or {}
-    except (OSError, ValueError):
-        return {}
+    """{name: config} of the MCP servers mcp.nix declares: always-on ones and those started on demand."""
+    servers = {}
+    for f in (HOME / ".claude/mcp-on-demand.json", HOME / ".claude.json"):
+        try:
+            servers |= json.loads(f.read_text()).get("mcpServers") or {}
+        except (OSError, ValueError):
+            pass
+    return servers
 
 
 def _names(val):
@@ -1166,7 +1169,7 @@ def launch_argv(todo, project_dir, servers=None):
     """The `claude` command line for one backlog item, or None when its kind is not a preset.
 
     The item may override the preset's `model` and `effort`, and add `tools` (allow-list entries such
-    as Write or Bash(nix run:*)), `mcp` (names of servers in ~/.claude.json, or `servers`) and `skills`
+    as Write or Bash(nix run:*)), `mcp` (names from declared_mcp_servers, or `servers`) and `skills`
     (named in the prompt). Pure, and an argv rather than a shell string, so quotes, `$()` and newlines
     in the task text stay inside the one prompt argument.
     """

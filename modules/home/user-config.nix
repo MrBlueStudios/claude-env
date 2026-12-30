@@ -34,6 +34,10 @@ let
     ## CLI-first
     Prefer these over MCP tools: `gh … --json --jq` (GitHub), `playwright-cli` (browser),
     `sqlite-utils`/`litecli` (SQLite), `rg`/`fd`, `jq`, `nix search`/`nix eval`, `just <recipe>`.
+    After you write or edit a `.svelte` or `.svelte.ts` file, run
+    `npx -y @sveltejs/mcp svelte-autofixer <file>` and fix what it reports;
+    `npx -y @sveltejs/mcp get-documentation "<section>"` has the docs.
+    An MCP server that is off by default is in `~/.claude/mcp-on-demand.json`; a todo's `mcp:` can name it.
     Ask for compact output (`--json` + `--jq`, `-l`, `--stat`) instead of full dumps.
     Local tools: `claude-artifacts` (files Claude wrote here), `compliance-scan` (web legal red flags).
 
@@ -70,7 +74,7 @@ let
         build (sonnet/medium, all built-ins), chore (haiku/low, one small change), review
         (opus/high, read-only diff review), audit (opus/high, findings with a named skill).
       - `tools` beyond the preset (e.g. `[Bash]` to run a trial), `mcp` (names from
-        `~/.claude.json`, e.g. `[playwright]` for live pages), `skills` (e.g. `[legal-audit]`),
+        `~/.claude.json` or `~/.claude/mcp-on-demand.json`, e.g. `[playwright]` for live pages), `skills` (e.g. `[legal-audit]`),
         `connectors: true` only when it needs Gmail, Calendar or Drive.
       - `model` and `effort` on every item, judged for this task (the kind gives the shape, not
         the difficulty; lint flags an item without them). `model` is how much judgement it needs:

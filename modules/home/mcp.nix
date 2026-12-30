@@ -112,7 +112,7 @@ let
       + lib.removePrefix "#!/usr/bin/env bash\n" (builtins.readFile ./scripts/firecrawl-mcp.sh);
   };
 
-  servers =
+  allServers =
     # ── base: everyone, no credential of anyone else's ──────────────────────
     {
       # Current library docs, and the cheapest server measured (239 tokens). Keyless over HTTP
@@ -190,6 +190,8 @@ let
 
     // cfg.mcp.personal;
 
+  servers = removeAttrs allServers cfg.mcp.onDemand;
+
   # Names to remove wherever they are found, including the local scopes under ~ and
   # ~/projects/fastsdcpu that made 24 servers reachable from one directory each. Everything here
   # has a verdict in docs/mcp-audit.md; the reason is one of three — a CLI does it better, the
@@ -243,6 +245,11 @@ in
   claude-env.mcp.declared = servers;
 
   home.packages = lib.optional on.firecrawl firecrawl;
+
+  # Read by cmode's declared_mcp_servers (scripts/cmode.py) and by `claude --mcp-config`.
+  home.file.".claude/mcp-on-demand.json".text = builtins.toJSON {
+    mcpServers = lib.getAttrs (lib.filter (n: allServers ? ${n}) cfg.mcp.onDemand) allServers;
+  };
 
   # ~/.claude.json is Claude Code's own state file, so the script edits the parsed document and
   # moves it into place atomically rather than rewriting it; it declines to create one that does
