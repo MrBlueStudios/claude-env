@@ -1212,6 +1212,24 @@ rm -f "$CT/kitten.log"
 assert_contains "backlog: a project header launches nothing" "False" "$(blpy "$BLA"'; a._list_index = lambda: 0; asyncio.run(a.action_launch()); print(os.path.exists(os.environ["BL_LOG"]))')"
 assert_contains "backlog: l outside the backlog does not launch" "False" "$(blpy "$BLA"'; a._view = "list"; a._list_index = at("a-plan"); asyncio.run(a.action_launch()); print(os.path.exists(os.environ["BL_LOG"]))')"
 
+# lint-backlog must name a state file that does not parse (path:line), not skip it
+LB="$TMP/lintbroken"; mkdir -p "$LB/good/docs" "$LB/syn/docs" "$LB/date/docs" "$LB/bin/docs" "$LB/nobacklog/docs"
+printf 'claude_todos: []\n' > "$LB/good/docs/project-state.yaml"
+printf 'project: x\n' > "$LB/nobacklog/docs/project-state.yaml"
+printf 'project: x\nclaude_todos:\n  - {id: a, text: "open\n' > "$LB/syn/docs/project-state.yaml"
+printf 'claude_todos:\n  - id: a\n    added: 2026-13-45\n' > "$LB/date/docs/project-state.yaml"
+printf 'project: x\nclaude_todos: \xff\n' > "$LB/bin/docs/project-state.yaml"
+lbpy() { CMODE_BACKLOG_EXTRA="" ctpy mine "from pathlib import Path; print('rc', c.lint_backlog(Path('$LB')))"; }
+out="$(lbpy)"
+assert_contains "lint-backlog: a syntax error fails" "rc 1" "$out"
+assert_contains "lint-backlog: names path and line of the syntax error" "$LB/syn/docs/project-state.yaml:4:" "$out"
+assert_contains "lint-backlog: names path and line of an impossible date" "$LB/date/docs/project-state.yaml:3:" "$out"
+assert_contains "lint-backlog: names path and line of bytes that are not UTF-8" "$LB/bin/docs/project-state.yaml:2:" "$out"
+assert_contains "lint-backlog: counts the unparsable files" "3 state file(s) do not parse" "$out"
+assert_lacks    "lint-backlog: a parsable file without a backlog is not reported" "nobacklog" "$out"
+rm -r "$LB/syn" "$LB/date" "$LB/bin"
+assert_contains "lint-backlog: parsable files pass" "rc 0" "$(lbpy)"
+
 # ── cmode artifacts pane (fifth dash tab): claude-artifacts --json rows, grouped by kind ──
 # Interfaces: `claude-artifacts --all --session <id> --limit 200 --json` (owner claude-artifacts.py; rows
 # {path, kind, last_ts, edits, sessions, exists}) and the `events` table of claude-artifact-hook.py, which the

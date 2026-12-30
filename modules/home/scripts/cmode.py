@@ -1307,22 +1307,42 @@ def backlog_dirs(root: Path = BACKLOG_ROOT) -> list:
     return sorted(found) + extra
 
 
-def read_backlog(dirs) -> list:
-    """[{"project", "dir", "items"}] of open claude_todos; a repo whose yaml is bad shows nothing."""
+class _StateLoader(yaml.SafeLoader):
+    """SafeLoader that says where a bad scalar (month 13) sits; plain PyYAML raises with no line."""
+
+    def construct_object(self, node, deep=False):
+        try:
+            return super().construct_object(node, deep)
+        except ValueError as e:
+            raise yaml.constructor.ConstructorError(
+                None, None, str(e), node.start_mark
+            ) from e
+
+
+def read_backlog(dirs, broken=None) -> list:
+    """[{"project", "dir", "items"}] of open claude_todos.
+
+    A repo whose yaml does not parse shows nothing; pass a list as `broken` to collect
+    "path:line: why" for each such file.
+    """
     groups = []
     for d in dirs:
+        path = d / "docs/project-state.yaml"
         try:
-            state = yaml.safe_load((d / "docs/project-state.yaml").read_text())
+            state = yaml.load(path.read_text(encoding="utf-8"), Loader=_StateLoader)
             todos = state["claude_todos"]
             name = state.get("project")
-        except (
-            OSError,
-            ValueError,
-            yaml.YAMLError,
-            TypeError,
-            KeyError,
-            AttributeError,
-        ):
+        except (yaml.YAMLError, UnicodeDecodeError) as e:
+            if broken is not None:
+                if isinstance(e, UnicodeDecodeError):
+                    line, why = e.object[: e.start].count(b"\n") + 1, "not UTF-8"
+                else:
+                    mark = getattr(e, "problem_mark", None)
+                    line = mark.line + 1 if mark else 1
+                    why = getattr(e, "problem", None) or str(e).splitlines()[0]
+                broken.append(f"{path}:{line}: {why}")
+            continue
+        except (OSError, TypeError, KeyError, AttributeError):
             continue  # unreadable, not a mapping, or no backlog
         items = []
         for t in todos if isinstance(todos, list) else []:
@@ -1364,20 +1384,23 @@ def backlog_item_lines(it, width: int) -> list:
 
 def lint_backlog(root: Path = BACKLOG_ROOT) -> int:
     """`cmode lint-backlog`: every open backlog item that would launch badly, one line each."""
-    servers, bad = declared_mcp_servers(), 0
-    for g in read_backlog(backlog_dirs(root)):
+    servers, bad, broken = declared_mcp_servers(), 0, []
+    for g in read_backlog(backlog_dirs(root), broken):
         for it in g["items"]:
             if probs := backlog_problems(it, servers):
                 bad += 1
                 print(
                     f"{g['dir']}/docs/project-state.yaml  {it['id']}: {'; '.join(probs)}"
                 )
-    print(
-        f"{bad} backlog item(s) with problems"
-        if bad
-        else "backlog: every open item is launchable"
-    )
-    return 1 if bad else 0
+    for line in broken:
+        print(line)
+    if broken:
+        print(f"{len(broken)} state file(s) do not parse")
+    if bad:
+        print(f"{bad} backlog item(s) with problems")
+    if not (bad or broken):
+        print("backlog: every open item is launchable")
+    return 1 if bad or broken else 0
 
 
 class TodoApp(PaneApp):
