@@ -1155,6 +1155,113 @@ claude_todos:
     paths:
     - crew-vault/Ideas/spannercg-code-graph-mcp.md
     - crew-vault/Ideas/hallmark-graphify-last30days.md
+    result: |-
+      Verdicts, 2026-12-30. Desk research (shallow clones, `claude-vet`, docs and source), then one
+      trials the same day of CodeGraph and Serena. Nothing is declared in the flake for any of them.
+
+      1. Beads: DROPPED. Léon's decision of 2026-11-24 (q-beads-exemption) stands; not re-vetted. The
+      repo is now gastownhall/beads (MIT, v1.5.0). https://github.com/gastownhall/beads
+
+      2. Graph tool: CodeGraph TRIALLED and NOT ADOPTED. It did not earn a place on Roblox-Games.
+      - Trial: npm 1.6.7 (checksums match the registry), run only in a bubblewrap sandbox with no
+        network, on a scratch copy of Roblox-Games. It runs on NixOS and indexed 90 Luau/Lua files
+        in under 4 s. Three call-tracing questions, answers checked against the code, each asked
+        twice with and twice without `codegraph_explore` (Sonnet 5.6, medium effort, no editing or
+        subagents).
+      - All 12 answers found what the check looked for. With / without, six runs each: tool calls
+        32 / 30, input tokens 1.09M / 0.96M, output tokens 12.7k / 13.9k, cost $0.85 / $0.84, time
+        94 s / 99 s. On the longest chain it was ahead (about 14 % fewer input tokens), on the
+        other two behind (39 % and 56 % more). Claude kept using Grep and Read alongside it.
+      - Limits: two repeats, run-to-run spread as large as the difference, a small repo with
+        greppable Module.function names, and questions only, no edits or refactors. Worth another
+        look only for a much larger repo.
+      - CodeGraph (MIT, v1.6.7, vetted at 7b6bf85): blocks only on hidden-text, which is a Persian
+        test string and a zero-width character in a comment. Lists Luau, Svelte and Nix. Not in
+        nixpkgs; npm pulls a prebuilt Linux binary. If it is ever declared: MCP server in mcp.nix,
+        pinned, `serve --mcp --no-telemetry`, and not its installer, which offers a
+        UserPromptSubmit hook. https://github.com/colbymchenry/codegraph (README.md, TELEMETRY.md,
+        src/installer/targets/claude.ts)
+      - Graphify (Apache-2.0, 0.9.139): passed over. A SessionStart hook (blocks the gate) and
+        PreToolUse hooks that start `uvx` on every Bash, Grep, Read and Glob.
+        https://github.com/Graphify-Labs/graphify/blob/main/hooks/hooks.json
+      - SpannerCG: passed over, it needs Spanner Omni (crew-vault Ideas/spannercg-code-graph-mcp.md).
+        This replaces that note's "SpannerCG against Graphify" next step.
+
+      3. Serena: TRIALLED and NOT ADOPTED (v2.1.0, external only, classic tools).
+      - Its `rename_symbol` renames the wrong thing on Luau `Module.function` names: asked to rename
+        RoleService.roleOf, it renamed the `RoleService` table (31 lines), left `roleOf` and reported
+        "1 changes applied". 4 of 4 attempts in the runs, and reproduced by calling the tool
+        directly. No existing upstream issue found; not reported by us.
+      - Trial: three cross-file renames on a copy of Roblox-Games, twice with and twice without,
+        each in a fresh copy, graded on the exact changed lines plus `just test` (Sonnet 5.6, medium
+        effort). All 12 runs made exactly the expected edits and passed, because Claude noticed each
+        bad rename and fell back to text replacement. With / without, six runs each: tool calls
+        68 / 73, input tokens 1.95M / 1.57M, output tokens 13.0k / 15.5k, cost $1.06 / $1.04, time
+        115 s / 113 s. On one task it did not call Serena at all. Only Luau was tested.
+      - Adoption costs seen: the Luau server reads only `.luau`, and 72 of 90 files here are `.lua`
+        (renamed in the copy, plus two hardcoded paths in tests/texture_scale.luau); the default
+        `agent_interface: REPL` gives Claude a tool that runs any Python (src/serena/repl/repl.py),
+        which the guard does not see; the claude-code context tells Claude that Read and Edit on
+        code files are forbidden. Set `agent_interface: TOOLS` if it is ever tried again, plus
+        SERENA_USAGE_REPORTING=false (it ignores DO_NOT_TRACK). Licence: application
+        GPL-3.0-or-later, SolidLSP MIT. https://github.com/oraios/serena
+
+      4. Compressor: Headroom DROPPED. RTK SURVIVES to a trial, pending q-compressors.
+      - Headroom (Apache-2.0, not in nixpkgs): SessionStart hook (blocks the gate), and its
+        `headroom wrap claude` path puts a proxy between Claude Code and the API. Telemetry is on
+        unless DO_NOT_TRACK or its own switch is set. https://github.com/headroomlabs-ai/headroom
+      - RTK is now in nixpkgs, so the 19 November blocker is gone: 26.05 has 0.41.0, unstable has
+        1.3.0, 25.05 has none (a declaration must still evaluate there).
+      - Use 0.41.0. It is Apache-2.0 by its LICENSE file (MIT in Cargo.toml and nixpkgs). From 1.3.0
+        the normal build links a BUSL-1.1 engine, although nixpkgs labels it Apache-2.0; a later
+        version needs the Apache-only build. It passes the gate (PreToolUse only), and the
+        permission-bypass advisory covers <=0.40.0. https://github.com/rtk-ai/rtk
+      - The open question in research/hook-precedence-and-the-guard.md is now answered by the docs:
+        permission rules are evaluated against the rewritten command, and matching hooks run in
+        parallel. https://code.claude.com/docs/en/hooks
+        So the guard hook still sees the original, and the one managed Bash deny (`gh auth token`)
+        is not rewritten.
+      - The catch: `rtk` is not a wrapper Claude Code strips, so a user or project rule such as
+        `Bash(git push*)` stops matching `rtk git push`. RTK reads project and user rules (not
+        managed ones) and leaves denied commands alone, but an `ask` rule is rewritten and lost.
+        Auto mode can also deny a rewritten call. https://code.claude.com/docs/en/permissions
+        (Wrappers); src/hooks/permissions.rs and hook_cmd.rs at v0.41.0.
+      - Ceiling, from main-session transcripts of the last 30 days: Bash is 74 % of tool-result
+        characters, and calls with a segment RTK has a rule for are 78 % of Bash. That is an upper
+        bound, not a saving: it counts the whole result of a compound command, includes `cat`
+        (21 % of Bash, passed through unfiltered by default) and piped segments (27 %). Finding 15
+        in research/context-budget.md had Bash at 38 % on 28 November, on a smaller sample.
+
+      5. Claude HUD: RECOMMEND DROPPING, Léon's call since he approved a try on 10 December.
+      - MIT, 0.23.0 (vetted at cdef811), no hooks. Its one block is hidden-text in sanitiser regexes
+        and test data. Four advisories, the latest fixed in 0.15.0. https://github.com/jarrodwatts/claude-hud
+      - It replaces the status line, which this module owns (modules/home/settings.nix, Nix wins on
+        every switch). Our claude-statusline.py also writes the cost ledger and the limits.json that
+        cmode.py reads, and the HUD writes only its own folder. What it would add is live tool,
+        agent and todo lines.
+
+      6. wshobson/agents: RAIDED, nothing taken. MIT; now 186 skills, about 11.9k always-on tokens.
+      Read the SKILL.md of backtesting-frameworks, wcag-audit-patterns and stripe-integration only.
+      The crew's six-jobs walk (docs/skills-inventory.md) found nothing missing, and the trading gap
+      in docs/coverage.md is a live-money guardrail, which backtesting advice does not give. If Vega
+      work restarts, backtesting-frameworks alone is worth vendoring. https://github.com/wshobson/agents
+
+      Decided by Léon, 2026-12-30: Claude HUD DROPPED; RTK 0.41.0 gets a laptop-only trial after
+      the repo-scoped ones; Headroom stays dropped.
+
+      Live activity rows in our own status line, the one thing the HUD had that ours does not:
+      NOT ADDED. Léon asked for them only if useful, and they mostly repeat the screen. Claude Code
+      already shows the running tool call in the conversation, lists subagents in a panel under the
+      prompt (https://code.claude.com/docs/en/sub-agents) and lists background shells in /tasks.
+      A todo row would be empty: models after Opus 4.7 and Sonnet 4.6 get no task tools unless
+      CLAUDE_CODE_ENABLE_TODO_TOOLS=1
+      (https://code.claude.com/docs/en/tools-reference#task-tool-availability), and no TaskCreate
+      or TodoWrite call appears in the last 30 days (the variable was switched on for cmode machines
+      later that day, commit d4122613). In the same window 88 % of 16,052 main-session
+      tool calls finished within 10 s, and 16 % of sessions used a subagent.
+
+      Left: the RTK trial on Léon's laptop. Neither repo tool was installed, so nothing else
+      overlaps with it.
   - id: ct-measure-command-output
     text: >-
       Measure how many tokens command output actually costs across recent sessions, so
@@ -1547,7 +1654,8 @@ claude_todos:
     kind: vet
     text: >-
       Vet erkamyaman/sleepytoken (MIT, one week old) before anyone lets it spend leftover quota on crew notes overnight
-    status: open
+    status: done
+    closed: '2026-12-30'
     done_when: >-
       the idea note says install or not, with the vet output, how it picks ideas, and where its agents can write
     paths: []
@@ -1623,6 +1731,8 @@ claude_todos:
     note: >-
       From inbox #336 (2026-12-23, 9/12). Two weeks old, 91 stars: run from a scratch clone, never its install script.
   - id: ct-t3code-cockpit-trial
+    progress: >-
+      2026-12-29, inbox #464 (8/12): add Orca (stablyai/orca, MIT) as a second column, from its docs only. First question: how is the phone link secured, and can desktop control be switched off?
     model: sonnet
     effort: medium
     text: Try T3 Code (MIT) as the crew's agent cockpit on one laptop and list which Loya OS features it
@@ -1728,7 +1838,8 @@ claude_todos:
     text: Find the result of the 2026-12-09 Sonnet vs Sonnet+Opus-advisor A/B, or re-run it with launch
       flags only
     kind: research
-    status: open
+    status: done
+    closed: '2026-12-30'
     added: '2026-12-23'
     done_when: the idea note records both arms' cost and result per task, with each arm's modelUsage checked,
       and says whether the worker launch line gets --advisor opus
@@ -1837,7 +1948,8 @@ claude_todos:
       would save in RAM, CPU and latency
     kind: research
     tools: [Write, Edit, Bash]
-    status: open
+    status: done
+    closed: '2026-12-30'
     added: '2026-12-23'
     done_when: >-
       research/setup-perf-audit.md has one row per program: what runs it, how often (per tool call,
@@ -1857,6 +1969,8 @@ claude_todos:
       only (client apps are perf-client-apps-audit in ~/Projects/docs/project-state.yaml). Launch it on a
       quiet laptop: no game, no heavy browser session; record what else was running, so later ports
       compare against a clean baseline.
+    result: >-
+      Report kept out of this public repo, ~/.cache/auto/room/reports/perf-audit.md. No program earns a port now; small fixes first.
   - id: ct-setup-perf-plan
     model: opus  # language choices for each program, weighed against build time and who maintains it
     effort: xhigh
@@ -1991,7 +2105,8 @@ claude_todos:
     text: >-
       Make cmode lint-backlog fail and name the file when a docs/project-state.yaml does not parse
     kind: build
-    status: open
+    status: done
+    closed: '2026-12-30'
     added: '2026-12-28'
     done_when: >-
       lint-backlog exits non-zero and prints the path and line for an unparsable state file, a test covers it, and
@@ -2001,6 +2116,8 @@ claude_todos:
     note: >-
       On 2026-12-28 the inbox #419 item broke claude-env's own file. The todo tab then hid every claude-env task
       while lint-backlog still said "every open item is launchable".
+    result: >-
+      Landed in 9929655 and live; caught a real conflict the same night.
   - id: overnight-first-test-run
     model: sonnet
     effort: medium  # a real run with permissions, watched for what the sandbox lets through
@@ -2036,6 +2153,211 @@ claude_todos:
     note: >-
       From obscura-browser-ab (2026-12-28): 140 MB median against 563 MB for playwright-cli. Never the stealth build.
       The Nix expression is in the idea note. v0.3.0 was one day old, so recheck its releases first.
+  - id: ct-thermo-rubric-path
+    model: haiku
+    effort: low
+    text: >-
+      Fix the rubric path in the thermo-nuclear code quality review agent: its step 1 reads the other review's SKILL.md
+    kind: chore
+    status: open
+    added: '2026-12-29'
+    done_when: >-
+      step 1 of the agent names ~/.claude/skills/thermo-nuclear-code-quality-review/SKILL.md, as its description does,
+      and `just test` passes
+    paths:
+    - modules/home/agents/thermo-nuclear-code-quality-review-subagent.md
+  - id: ct-unhobbling-measurements
+    model: opus  # changes what every session costs, and a bad measurement would mislead
+    effort: high
+    text: >-
+      Plan the before/after measurements from the unhobbling audit, starting with a lower auto-compaction point
+    kind: plan
+    status: open
+    added: '2026-12-29'
+    done_when: >-
+      each item the audit marks "measure first" has a written run plan with its cost and pass mark, and Léon has said
+      which to run
+    paths:
+    - docs/unhobbling-audit-2026-12-28.md
+    note: >-
+      The audit is in local commit 2d63aa0, kept off GitHub on purpose because this repo is public and it holds usage
+      figures. Do not push that commit, or anything on top of it, without asking Léon.
+  - id: inbox-435-offload-lane-plan
+    model: opus  # decides what weaker models may touch, and how that work is checked
+    effort: high
+    text: >-
+      Plan one lane that sends easy, low-risk jobs to a local or free model when the Claude limit is reached, and holds the result as unchecked until Claude reviews it
+    kind: plan
+    status: open
+    added: '2026-12-29'
+    done_when: >-
+      a plan names the allowed job kinds, the model with its licence and free-tier terms (commercial use from the EEA, prompt logging), the unchecked state on the board and who reviews it, and Léon has said yes or no
+    paths:
+    - crew-vault/Ideas/offload-easy-work-to-free-and-local-models.md
+    note: >-
+      From inbox #435 and #434 (2026-12-29, 9/12 and 8/12). Do ct-local-model-fit first, its measurements decide which local models count.
+  - id: inbox-452-lauren-tan-study
+    model: sonnet
+    effort: medium
+    text: >-
+      Read the captions of Lauren Tan's two unread talks and pstack's recall skill, and list what our setup lacks, starting with a bug list agents only append to
+    kind: research
+    status: open
+    added: '2026-12-29'
+    done_when: >-
+      the idea note has a dated section per talk with the useful points, and says for the bug list and for recall whether we build it, with a board item for each yes
+    paths:
+    - crew-vault/Ideas/learn-from-lauren-tan.md
+    - crew-vault/Ideas/corrections-become-checks.md
+    tools:
+    - Write
+    - Edit
+    - Bash
+    note: >-
+      From inbox #452, #451, #424 and #427 (2026-12-29, best 11/12). Read pstack from GitHub, never install it.
+  - id: inbox-474-silent-override-check
+    model: opus  # legal and client text, where a missed change is expensive
+    effort: medium
+    text: >-
+      Read arXiv 2612.03914 and test on ten instructions of our own whether Opus 5.6 changes contract, compliance or client text without saying so
+    kind: research
+    status: open
+    added: '2026-12-29'
+    done_when: >-
+      the idea note has the ten instructions, the silent changes found with and without a line asking for all deviations, and a yes or no on adding that line to the legal and delivery skills
+    paths:
+    - crew-vault/Ideas/claude-silent-instruction-overrides.md
+    tools:
+    - Write
+    - Edit
+    - Bash
+    note: >-
+      From inbox #474 (2026-12-29, 11/12). Use made-up documents, no client data.
+  - id: inbox-482-fast-anything-trial
+    model: sonnet
+    effort: medium
+    text: >-
+      Run Fast Anything (Apache-2.0 or MIT) in a container on one slow command of ours and compare its report with a plain profiler
+    kind: research
+    status: done
+    closed: '2026-12-30'
+    added: '2026-12-29'
+    done_when: >-
+      the idea note has both reports for the same command, whether the output check held, and a keep or drop
+    paths:
+    - crew-vault/Ideas/fast-anything-prove-a-speedup.md
+    tools:
+    - Write
+    - Edit
+    - Bash
+    note: >-
+      From inbox #482 (2026-12-29, 11/12). Container only, on a copy of the repo. It may help ct-setup-perf-audit.
+    result: >-
+      Drop. It marked a patch that loses todos as verified; hyperfine plus py-spy give the same answer.
+  - id: inbox-446-murmur-dictation-check
+    model: sonnet
+    effort: medium
+    text: >-
+      Check from its code and docs whether Murmur (MIT, local dictation written in Blood) runs on Hyprland 0.55 under NixOS, and compare it with the two-script plan in research/local-voice.md
+    kind: research
+    status: open
+    added: '2026-12-29'
+    done_when: >-
+      the idea note says whether it works on Hyprland 0.55, how it would be packaged in Nix, its RAM use, and which of the two routes to build
+    paths:
+    - crew-vault/Ideas/blood-agent-native-language.md
+    - claude-env/research/local-voice.md
+    tools:
+    - Write
+    - Edit
+    - Bash
+    note: >-
+      From inbox #446 and #463 (2026-12-29, 9/12). Do not start it on the live desktop, it grabs keys and types text; that test needs Léon present.
+  - id: cmode-sites-telemetry
+    model: sonnet
+    effort: medium
+    text: >-
+      Show website telemetry in the cmode sites pane (the status page of the dashboards), next to the
+      up/down checks: per site the visits, visitors, top pages, countries and trend, so Léon sees there
+      how every Blitsol site is doing. Use Cloudflare Web Analytics first, through the queries the
+      site-analytics skill already has; keep the source replaceable, because Umami follows
+      (Blitsol_Websites site-analytics-umami-source).
+    kind: build
+    status: blocked
+    added: '2026-12-30'
+    blocked_by: [Léon creates the Cloudflare Account Analytics Read token (vault My Todos, Guides/cloudflare-analytics-token)]
+    done_when: >-
+      The sites pane shows real numbers per site for 24 hours and 7 days with their time and source, says
+      "no data" instead of 0 when a site has none or the token is missing, never prints the token, and
+      just test is green
+    paths:
+      - modules/home/scripts/cmode.py
+    note: Asked by Léon 2026-12-30. The pane's SITES_NOTE already says visits wait for this token.
+  - id: cmode-backlog-sort-by-kind
+    model: sonnet
+    effort: low  # one key and one sort in an existing list
+    text: >-
+      Let the Claude backlog view in the cmode todo tab be sorted or filtered by kind (plan, research,
+      chore, build, review, vet, audit) with one key, and show the current choice in the header
+    kind: build
+    status: done
+    closed: '2026-12-30'
+    added: '2026-12-30'
+    done_when: >-
+      One key cycles between by project (today's view) and by kind, the choice survives a restart like the
+      other view settings, items without a kind come last, and tests cover the order
+    paths:
+      - modules/home/scripts/cmode.py
+    note: Asked by Léon 2026-12-30. The code is backlog_rows, backlog_item_lines and save_todo_view.
+    result: >-
+      Landed in d01bf51 and live; key k in the backlog view.
+  - id: crew-questions-to-my-todos
+    model: sonnet
+    effort: medium
+    text: >-
+      Make sure a question a finished session leaves for Léon always reaches the vault's Inbox/My Todos.md:
+      (1) crew-away, when a job is DONE, adds each line under "Questions for Léon" in its report or last
+      message as a "- [ ]" line under the project's heading, and sends one desktop notification;
+      (2) cmode's CLOSING prompt tells backlog-launched sessions to do the same before they end; both
+      include the "claude --resume <id>" command and the folder to run it in
+    kind: build
+    status: open
+    added: '2026-12-30'
+    done_when: >-
+      Tests cover a report with two questions, one with none, a rerun that adds nothing twice, and a missing
+      heading; only new lines are appended and no existing line in My Todos changes; just test is green
+    paths:
+      - modules/home/scripts/crew-away.py
+      - modules/home/scripts/cmode.py
+    note: Asked by Léon 2026-12-30. Interface - the vault's Inbox/My Todos.md, read by the cmode todo tab.
+  - id: cmode-todo-pane-leak
+    model: sonnet
+    effort: medium
+    text: >-
+      Fix the memory leak in the cmode todo pane (about 8 MB per redraw, 199 MB live) by clearing Textual's
+      caches after a redraw, and read YAML with PyYAML's C loader in cmode and state-render
+    kind: build
+    status: open
+    added: '2026-12-30'
+    done_when: >-
+      30 redraws in Textual's test mode stay under 80 MB, lint-backlog gives the same output in under 300 ms,
+      a test covers each, and just test is green
+    paths: [modules/home/scripts/cmode.py, modules/home/scripts/state-render.py]
+    note: From the 2026-12-30 performance audit. Then measure the panes again before any Rust port.
+  - id: guard-fast-exit
+    model: opus
+    effort: high  # safety hook; a missed word would let a destructive command through
+    text: >-
+      Let claude-guard exit early when a command holds none of its risky words (36 ms to about 6 ms on most
+      Bash calls), with a test that ties the word list to the rules
+    kind: build
+    status: open
+    added: '2026-12-30'
+    done_when: >-
+      Every rule's trigger words are proven to be in the early check, all guard tests pass on both versions,
+      a new rule without its word fails a test, and Léon has seen the review
+    paths: [modules/system/claude-code/guard.sh, modules/system/claude-code/guard-test.sh]
+    note: From the 2026-12-30 performance audit; the trial copy is older than the guard fixes landed that night.
 my_todos:
   - id: mt-mcp-philosophy
     text: >-
@@ -2835,6 +3157,13 @@ questions:
       ct-measure-command-output runs first and this question is re-answered against a real
       figure: a big slice makes packaging both an easy yes, a small one saves two Nix
       derivations with no nixpkgs presence from being ours to maintain forever on four laptops.
+    update: >-
+      2026-12-30: the question's premise has changed. RTK is in nixpkgs (26.05 has 0.41.0), so
+      nothing needs packaging or an imperative install. Recommendation: trial 0.41.0 on Léon's
+      laptop only, after reading the permission-rule catch in ct-tool-trials' result; drop Headroom.
+    answer: >-
+      Trial RTK 0.41.0 on Léon's laptop only, after the repo-graph trials and never in the same
+      fortnight; drop Headroom. Léon took the recommendation on 2026-12-30.
   - id: q-personal-skills
     question: >-
       7 skills load from ~/.claude/skills on Léon's laptop by symlink into a private repo, and 9
