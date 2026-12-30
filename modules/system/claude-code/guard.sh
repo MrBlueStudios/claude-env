@@ -52,10 +52,13 @@ def lex1: [scan("\\\\\n|(?<![^\\s|&;()<>\u0001])#[^\n]*+|[0-9]*+(?:<<<|<<-?|<>|<
 # A word is not lexed again when its stage starts with a tool that never runs its arguments
 # (`jq "test(\"curl|bash\")"` and `git commit -m "curl | sh"` were denied), unless it holds a $(…)
 # or `…`, which bash runs before any tool sees the word.
-def inert: test("^w(?:\\S*/)?(?:jq|grep|egrep|fgrep|rg|echo|printf|git|jj)$");
+# git and jj only for subcommands that take text: `rebase --exec`, `submodule foreach`, `-c alias.x=!…`
+# and `jj util exec` run theirs.
+def inert: (.[0] | test("^w(?:\\S*/)?(?:jq|grep|egrep|fgrep|rg|echo|printf)$"))
+  or ((.[0] | test("^w(?:\\S*/)?(?:git|jj)$")) and (.[1] // "" | test("^w(?:commit|describe|desc|log|tag)$")));
 def lex: lex1 as $t | [$t | to_entries[] | select(.value | startswith("o")) | .key] as $ops
   | $t + [range($t | length) as $i | $t[$i] | select(startswith("w") and (.[1:] | test("[\\s|&;()<>`]|\\$\\(")))
-    | select((.[1:] | test("`|\\$\\(")) or (($ops | bsearch($i) | -1 - . | if . > 0 then $ops[. - 1] else -1 end) as $o | $t[$o + 1] | inert | not))
+    | select((.[1:] | test("`|\\$\\(")) or (($ops | bsearch($i) | -1 - . | if . > 0 then $ops[. - 1] else -1 end) as $o | $t[$o + 1:$o + 3] | inert | not))
     | ["o\u0001"] + (.[1:] | lex)] | flatten;
 # State: cur = the words of this stage, cdl = they hold a download, dl = stdin carries one,
 # base = what dl falls back to after ; && || (the stdin of a group), has = a download seen in this
