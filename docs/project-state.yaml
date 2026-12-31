@@ -1260,8 +1260,20 @@ claude_todos:
       later that day, commit d4122613). In the same window 88 % of 16,052 main-session
       tool calls finished within 10 s, and 16 % of sessions used a subagent.
 
-      Left: the RTK trial on Léon's laptop. Neither repo tool was installed, so nothing else
-      overlaps with it.
+      RTK trial, set up 2026-12-30: claude-env.rtk.enable (commit f62d35c7 on GitHub main), on in
+      /etc/nixos/users/leon-new.nix only. It runs from Léon's next rebuild.
+      - Measured before writing it: in auto mode 5 of 5 rewritten commands ran; in default mode 5
+        of 5 asked for approval, so the hook rewrites in auto mode only.
+      - `cat`, `grep`, `find`, `wc`, `diff` and `curl` stay as typed, because Read(...) deny rules
+        do not know their rtk forms. That lowers the ceiling given above.
+      - The guard now treats rtk read/smart/json/log/diff as reads and denies typed
+        rtk run/proxy/err/test/summary.
+      - RTK keeps a local history.db of commands (90 days), which may include anything typed on a
+        command line.
+      Judge on or after 2027-01-13: `rtk gain` for the saving, plus any command whose shortened
+      output misled a session. Then keep it or remove it (rtk.enable in leon-new.nix).
+
+      Left: that verdict. Neither repo tool was installed, so nothing else overlaps with the trial.
   - id: ct-measure-command-output
     text: >-
       Measure how many tokens command output actually costs across recent sessions, so
@@ -1605,7 +1617,8 @@ claude_todos:
     skills: [writing-for-agents]
     text: >-
       Run Anthropic's prompt-audit and harness-audit guides (anthropics/skills) against claude-env's CLAUDE.md files, skills and agents
-    status: open
+    status: done
+    closed: '2026-12-30'
     done_when: >-
       a report in docs/ lists every anti-pattern hit with file and line and a cut-or-keep call, and one session is measured before and after the cuts
     paths: []
@@ -1722,7 +1735,8 @@ claude_todos:
       Run youtube-to-agent (JensHeitmann/youtube-to-agent, MIT) by hand on one video Léon shared for study and compare its cited skill with Claude's own notes from that video
     kind: research
     tools: [Write, Edit, Bash]
-    status: open
+    status: done
+    closed: 2026-12-31
     added: 2026-12-23
     done_when: >-
       crew-vault Ideas/youtube-to-agent-cited-skills.md says whether the cited skill beats Claude's notes on the same video, and if so how claude-env would ship it through home-manager instead of its curl installer
@@ -1730,6 +1744,20 @@ claude_todos:
     - crew-vault/Ideas/youtube-to-agent-cited-skills.md
     note: >-
       From inbox #336 (2026-12-23, 9/12). Two weeks old, 91 stars: run from a scratch clone, never its install script.
+  - id: ct-cs329z-memory-note-fix
+    model: haiku
+    effort: low
+    text: >-
+      Correct the agent-memory lecture notes in crew-vault Ideas/stanford-cs329z-agents-course.md with the three points from the 2026-12-31 youtube-to-agent trial
+    kind: chore
+    status: done
+    closed: 2026-12-31
+    added: 2026-12-31
+    done_when: >-
+      The note has a dated section saying the LoCoMo drop holds for observations only, the privacy leak is separate from memory poisoning, and MemoryArena's memory agents did worse as a group than plain retrieval; crew-vault `just lint` passes
+    paths:
+    - crew-vault/Ideas/youtube-to-agent-cited-skills.md
+    - crew-vault/Ideas/stanford-cs329z-agents-course.md
   - id: ct-t3code-cockpit-trial
     progress: >-
       2026-12-29, inbox #464 (8/12): add Orca (stablyai/orca, MIT) as a second column, from its docs only. First question: how is the phone link secured, and can desktop control be switched off?
@@ -1738,7 +1766,8 @@ claude_todos:
     text: Try T3 Code (MIT) as the crew's agent cockpit on one laptop and list which Loya OS features it
       still lacks
     kind: research
-    status: open
+    status: done
+    closed: '2026-12-31'
     added: '2026-12-23'
     done_when: 'Ideas/agent-cockpit-t3code.md records what works, what is missing against the Loya OS list
       from inbox #217, and whether a fork or a small claude-env add-on is the next step'
@@ -1750,6 +1779,25 @@ claude_todos:
     paths:
     - crew-vault/Ideas/agent-cockpit-t3code.md
     note: 'Recovered 2026-12-23: inbox #206 and #217 had a next step that never reached the board.'
+  - id: ct-t3code-addon
+    progress: >-
+      2026-12-31: built and on main: modules/system/t3code.nix, the jj worktree rule
+      and the /ceo skill; `just test` passes. mr-blue's system builds with it and `t3 policy show`
+      (sandboxed) reads Supervised, telemetry off. Left: the two lines in /etc/nixos and the
+      switch (vault Guides/claude-env-t3code-switch), then `t3 policy show` on the live machine.
+    model: sonnet
+    effort: medium
+    text: Add T3 Code to claude-env with safe defaults (Supervised, telemetry off), a jj rule for its
+      git worktrees and a CEO-thread prompt
+    kind: build
+    status: open
+    added: '2026-12-31'
+    done_when: A rebuild installs t3code, `t3 policy show` lists the Supervised default with telemetry
+      off, and the jj rule and CEO prompt are in the repo; `just test` passes
+    paths:
+    - /home/leon-new/Projects/crew-vault/Ideas/agent-cockpit-t3code.md
+    note: >-
+      The phone test passed on 2026-12-31 (approval from the Pixel over Tailscale). No fork.
   - id: ct-prompt-optimizer-ambition-pass
     model: sonnet
     effort: medium
@@ -2160,13 +2208,54 @@ claude_todos:
     text: >-
       Fix the rubric path in the thermo-nuclear code quality review agent: its step 1 reads the other review's SKILL.md
     kind: chore
-    status: open
+    status: done
     added: '2026-12-29'
+    closed: '2026-12-31'
     done_when: >-
       step 1 of the agent names ~/.claude/skills/thermo-nuclear-code-quality-review/SKILL.md, as its description does,
       and `just test` passes
     paths:
     - modules/home/agents/thermo-nuclear-code-quality-review-subagent.md
+  - id: ct-unhobbling-session-cuts
+    model: opus  # changes what every session of all four people loads
+    effort: medium
+    text: >-
+      Stop account-synced plugins, synced skills and claude.ai connectors loading in every session, and correct the places that say they are free
+    kind: build
+    status: open
+    added: '2026-12-31'
+    done_when: >-
+      Léon has said which connectors and synced plugins he wants to keep; settings.nix sets syncClaudeAiPlugins and
+      syncClaudeAiSkills to false and turns connectors off by default; a one-word `claude -p` run shows a first turn near
+      30k tokens; the stale claims listed under A3 are corrected; `just test` passes
+    paths:
+    - docs/unhobbling-audit-2026-12-28.md
+    note: >-
+      Findings A2 and A3. The superpowers hook (A4) goes with q-superpowers-pin, not here.
+      Outside evidence that a long skill list lowers the pass rate: crew-vault Ideas/learn-from-lauren-tan.md, 2026-12-31. Our own test (ct-skill-routing-test, 2026-12-31)
+      found no such drop on Opus 5.6, so the reason to cut is tokens and attention, not wrong picks. Loss found: with them off, the contract prompt
+      no longer gets small-business:contract-review.
+      Fix, tested 2026-12-31 with six prompts (contract, cold email): without help 0 of 6 sessions reached a skill of a switched-off plugin;
+      with one always-loaded line naming the hidden areas and the kits skill, 6 of 6 opened kits and at least 5 read the right skill file.
+      The line is LINE in ~/.cache/skill-routing/shelf2.py. It needs the files on disk, so switch plugins off one by one with
+      enabledPlugins "<name>@synced": false. syncClaudeAiPlugins: false moves them to ~/.claude/plugins/.trash and kits would point at nothing.
+      Done on Léon's laptop 2026-12-31 (/etc/nixos users/leon-new.nix, plugins.personal and user.notes): 39 plugins off, first turn 49.7k to 40.6k.
+      Still open here: the connectors, the same choice for the other three, and the five stale claims under A3 (claude-plugins-check.sh among them).
+  - id: ct-unhobbling-text-cuts
+    model: sonnet
+    effort: medium
+    text: >-
+      Apply the text findings of the unhobbling audit to CLAUDE.md, the agents and the skills
+    kind: build
+    status: open
+    added: '2026-12-31'
+    done_when: >-
+      every row marked Cut, Rewrite or Move under A6 to A9 and B2 to B4 is applied or has a one-line reason why not,
+      vendored files record the edit in their NOTICE.md or header, and `just test` passes
+    paths:
+    - docs/unhobbling-audit-2026-12-28.md
+    note: >-
+      B1 is ct-thermo-rubric-path. Rows marked Flag or Measure, and the contradiction C3, need Léon first.
   - id: ct-unhobbling-measurements
     model: opus  # changes what every session costs, and a bad measurement would mislead
     effort: high
@@ -2183,6 +2272,7 @@ claude_todos:
     note: >-
       The audit is in local commit 2d63aa0, kept off GitHub on purpose because this repo is public and it holds usage
       figures. Do not push that commit, or anything on top of it, without asking Léon.
+      The session switches (A2, A3, A4) were measured on 2026-12-31, results in the report. Compaction (A1) is still open.
   - id: inbox-435-offload-lane-plan
     model: opus  # decides what weaker models may touch, and how that work is checked
     effort: high
@@ -2203,7 +2293,8 @@ claude_todos:
     text: >-
       Read the captions of Lauren Tan's two unread talks and pstack's recall skill, and list what our setup lacks, starting with a bug list agents only append to
     kind: research
-    status: open
+    status: done
+    closed: '2026-12-31'
     added: '2026-12-29'
     done_when: >-
       the idea note has a dated section per talk with the useful points, and says for the bug list and for recall whether we build it, with a board item for each yes
@@ -2216,6 +2307,41 @@ claude_todos:
     - Bash
     note: >-
       From inbox #452, #451, #424 and #427 (2026-12-29, best 11/12). Read pstack from GitHub, never install it.
+  - id: ct-skill-routing-test
+    model: opus  # decides what every session of the crew loads
+    effort: medium
+    text: >-
+      Measure whether Claude picks the right skill with all synced plugins on and with them off
+    kind: research
+    status: done
+    closed: '2026-12-31'
+    added: '2026-12-31'
+    done_when: >-
+      twelve everyday prompts from real sessions, three of which need no skill, each ran three times per arm with the switches set by launch flag;
+      a table gives right skill, wrong skill, none, and first-turn tokens per arm, and ct-unhobbling-session-cuts records the result
+    paths:
+    - crew-vault/Ideas/learn-from-lauren-tan.md
+    - docs/unhobbling-audit-2026-12-28.md
+    tools:
+    - Bash
+    - Write
+    - Edit
+    note: >-
+      Runs before ct-unhobbling-session-cuts. Method: the test section of claude-lab skills/kits/SKILL.md. Change no saved settings.
+      Result: 24 of 24 right with the synced plugins on and with them off; 9 of 9 plain prompts opened no skill in both. Half the prompts came from real sessions, half were written for the test.
+  - id: ct-bug-list-trial
+    model: sonnet
+    effort: medium
+    text: >-
+      Try a bug list on one live repo: a read-only pass that appends bad patterns to a document and fixes nothing
+    kind: plan
+    status: open
+    added: '2026-12-31'
+    done_when: >-
+      a plan names the repo, the file, how often it runs, who reads it and when, how it differs from /observe, and what result after a month would keep or stop it, and Léon has said yes or no
+    paths:
+    - crew-vault/Ideas/learn-from-lauren-tan.md
+    - crew-vault/Ideas/corrections-become-checks.md
   - id: inbox-474-silent-override-check
     model: opus  # legal and client text, where a missed change is expensive
     effort: medium
@@ -2363,6 +2489,99 @@ claude_todos:
       a new rule without its word fails a test, and Léon has seen the review
     paths: [modules/system/claude-code/guard.sh, modules/system/claude-code/guard-test.sh]
     note: From the 2026-12-30 performance audit; the trial copy is older than the guard fixes landed that night.
+  - id: inbox-497-ask-dont-tell-test
+    model: sonnet
+    effort: medium
+    text: >-
+      Test on ten idea pitches whether restating the pitch as a neutral question first makes Claude's verdict less agreeable
+    kind: research
+    status: open
+    added: '2026-12-31'
+    done_when: >-
+      the idea note has a table of the ten pitches with the verdict with and without the line, and a yes or no on adding it to the skills that judge ideas
+    paths:
+    - crew-vault/Ideas/ask-dont-tell-sycophancy.md
+    tools:
+    - Write
+    - Edit
+    - Bash
+    note: >-
+      From inbox #497 (2026-12-31, 9/12). Include pitches that are clearly bad, or there is nothing to disagree with.
+  - id: inbox-499-legal-full-detail-test
+    model: opus  # legal text, and the line is written for Opus 5.6
+    effort: medium
+    text: >-
+      Run the legal-audit skill on one made-up site with and without Anthropic's full-detail line for Opus 5.6 and compare which findings are missing
+    kind: research
+    status: open
+    added: '2026-12-31'
+    done_when: >-
+      the idea note lists the findings per run, the extra length and cost, and a yes or no on adding the line to the legal skill
+    paths:
+    - crew-vault/Ideas/opus-5-6-prompting-guide.md
+    skills: [legal-audit]
+    tools:
+    - Write
+    - Edit
+    - Bash
+    note: >-
+      From inbox #499 (2026-12-31, 8/12). Made-up site only, no client data. Can share its made-up documents with inbox-474-silent-override-check.
+  - id: inbox-510-test-must-fail
+    model: haiku
+    effort: low
+    text: >-
+      Add one line to the lazy-senior rules: every test must be able to fail, so no tests that only repeat what the code says
+    kind: chore
+    status: done
+    closed: '2026-12-31'
+    added: '2026-12-31'
+    done_when: >-
+      the line sits next to the "one small test" rule in modules/home/rules/lazy-senior/lazy-senior.md and `just test` passes
+    paths:
+    - modules/home/rules/lazy-senior/lazy-senior.md
+    - crew-vault/Ideas/learn-from-lauren-tan.md
+    note: >-
+      From inbox #510 (2026-12-31, 10/12).
+  - id: ai-people-table
+    model: sonnet  # high: many people, and every link, date and connection must be checked
+    effort: high
+    text: >-
+      Build a table of 100 or more people who know AI well and have shared their setups or improvement ideas, with links, dates and how they are connected
+    kind: research
+    status: open
+    added: '2026-12-31'
+    done_when: >-
+      research/ai-people/people.csv has at least 100 people with name, occupation, employer, each shared setup or idea with its link, the date shared and its age, the tool it is about and the main idea in one line; research/ai-people/connections.csv lists who is connected to whom, how, and the source; every link was opened, and a readable summary with the gaps is in research/ai-people/README.md
+    paths:
+    - crew-vault/Ideas/ai-people-and-their-setups.md
+    - crew-vault/Ideas/learn-from-lauren-tan.md
+    - crew-vault/Ideas/ai-youtube-channels-shortlist.md
+    tools:
+    - Write
+    - Edit
+    - Bash
+    note: >-
+      Asked 2026-12-31. The starting names come from a Google AI chat and are not checked. Work in batches of about 20 and save after each, so a stopped session loses nothing. If fewer than 100 people pass the rules in the note, say so instead of filling up the table.
+  - id: ai-people-learn-from-table
+    model: opus
+    effort: high
+    blocked_by: [ai-people-table]
+    text: >-
+      Use the table of AI people to find what we should change in our own Claude setup
+    kind: research
+    status: blocked
+    added: '2026-12-31'
+    done_when: >-
+      research/ai-people/lessons.md lists the ideas that several unconnected people share, where they disagree, what we already do, and what we lack; the best ten have a small test each on the board, and nothing in the setup is changed in this step
+    paths:
+    - crew-vault/Ideas/ai-people-and-their-setups.md
+    - claude-env/docs/unhobbling-audit-2026-12-28.md
+    tools:
+    - Write
+    - Edit
+    - Bash
+    note: >-
+      Asked 2026-12-31, step 2. Starts when ai-people-table is done. People from one company or who copy each other count as one voice, which is why the connections are tracked. Newer advice weighs more than old.
 my_todos:
   - id: mt-mcp-philosophy
     text: >-
