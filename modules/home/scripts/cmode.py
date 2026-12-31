@@ -9,6 +9,9 @@ status (spend, repo, tips), artifacts (files this session wrote), council (agent
 roblox (Studio/MCP/Rojo + the source tree),
 sites (up/down, latency and TLS days left per Blitsol domain).
 
+Not a pane: `cmode sessions` lists every open session with whether it is safe to close,
+and `cmode sessions restore` reopens the ones a crash took.
+
 Design brief: clear, uncluttered, well-structured. One accent per pane, one thin rule under the
 header, generous left padding, no nested boxes.
 
@@ -3319,6 +3322,624 @@ class SitesApp(PaneApp):
         )
 
 
+# --- sessions: every open Claude session, "safe to close", restore after a crash --------------
+# `cmode sessions` lists, `save` runs from the claude-sessions timer (modes.nix), `restore` reopens.
+# Interfaces (owner Claude Code): ~/.claude/sessions/<pid>.json, one per live process, and the
+# transcripts ~/.claude/projects/*/<id>.jsonl. "safe to close" is the only promise here, so every
+# doubt (unknown status, unreadable repo, missing transcript) is a reason against it.
+# It only reports: nothing in this section closes or signals a session.
+
+SESSIONS_DIR = CLAUDE_DIR / "sessions"
+OPEN_FILE = (
+    Path(os.environ.get("XDG_STATE_HOME", HOME / ".local/state"))
+    / "claude-sessions/open.json"
+)
+PROC = Path("/proc")
+CGROUP = Path("/sys/fs/cgroup")
+BOOT_ID = Path("/proc/sys/kernel/random/boot_id")
+MEMINFO = Path("/proc/meminfo")
+KEEP_LOST_S = 7 * 86400
+SUBAGENT_S = 120  # a subagent transcript written this recently counts as running
+RESTORE_LIMIT = 4
+RESTORE_FLOOR = (
+    6 * 2**30
+)  # stays free: many sessions at once have OOM-killed the desktop
+RESTORE_EACH = 2 * 2**30  # an idle session grows to about 1.9 GB
+# flags `resume` replays; a variadic flag only keeps its first value (cmode passes one)
+VALUE_FLAGS = (
+    "--model",
+    "--settings",
+    "--mcp-config",
+    "--permission-mode",
+    "--name",
+    "--tools",
+    "--allowedTools",
+    "--disallowedTools",
+    "--append-system-prompt",
+    "--add-dir",
+    "--agent",
+)
+
+
+def proc_stat(pid):
+    """(ppid, start time) of a live process, or None."""
+    try:
+        fields = (PROC / str(pid) / "stat").read_text().rsplit(")", 1)[1].split()
+        return int(fields[1]), fields[19]
+    except (OSError, IndexError, ValueError):
+        return None
+
+
+def proc_argv(pid) -> list:
+    try:
+        raw = (PROC / str(pid) / "cmdline").read_bytes()
+    except OSError:
+        return []
+    return [a.decode(errors="replace") for a in raw.split(b"\0")[:-1]]
+
+
+def cgroup_of(pid) -> str:
+    return (PROC / str(pid) / "cgroup").read_text().strip().split(":", 2)[2]
+
+
+def proc_name(pid) -> str:
+    try:
+        return (PROC / str(pid) / "comm").read_text().strip()
+    except OSError:
+        argv = proc_argv(pid)
+        return Path(argv[0]).name if argv else str(pid)
+
+
+def live_sessions():
+    """(registry entries whose process still runs, session ids left behind by a dead one)."""
+    live, stale = [], set()
+    for f in SESSIONS_DIR.glob("*.json"):
+        try:
+            r = json.loads(f.read_text())
+            pid, sid = int(r["pid"]), str(r["sessionId"])
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        st = proc_stat(pid)
+        # procStart: the pid may belong to another program by now
+        if st and st[1] == str(r.get("procStart", st[1])):
+            live.append(r)
+        else:
+            stale.add(sid)
+    return live, stale - {r["sessionId"] for r in live}
+
+
+def transcript_files(sid: str):
+    """(main transcript or None, subagent transcripts)."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", sid):
+        return None, []
+    main_file = next(iter(PROJECTS_DIR.glob(f"*/{sid}.jsonl")), None)
+    return main_file, list(PROJECTS_DIR.glob(f"*/{sid}/subagents/**/*.jsonl"))
+
+
+def transcript_facts(main_file, subagents) -> dict:
+    """What the conversation left open, and which files its edit tools wrote.
+
+    shortcut: files changed through Bash are not seen; only Edit/Write calls and the session's
+    own folder lead to a repo check.
+    """
+    edited, calls, last_text, waiting_prompt, wake, cron = (
+        set(),
+        {},
+        "",
+        False,
+        0.0,
+        False,
+    )
+    failed = False
+    for f in [main_file, *subagents]:
+        own = f == main_file
+        with open(f, errors="replace") as lines:
+            for line in lines:
+                try:
+                    row = json.loads(line)
+                    content = row["message"]["content"]
+                    kind = row["type"]
+                except (ValueError, KeyError, TypeError):
+                    continue
+                if kind not in ("user", "assistant"):
+                    continue  # other row types repeat earlier messages
+                if isinstance(content, str):
+                    content = [{"type": "text", "text": content}]
+                main_line = own and not any(
+                    row.get(k) for k in ("isSidechain", "isMeta", "isCompactSummary")
+                )
+                if main_line and kind == "assistant":
+                    failed = bool(row.get("isApiErrorMessage"))
+                for part in content:
+                    if not isinstance(part, dict):
+                        continue
+                    name, inp = part.get("name"), part.get("input") or {}
+                    if part.get("type") == "tool_use":
+                        if name in ("Edit", "Write", "NotebookEdit"):
+                            path = inp.get("file_path") or inp.get("notebook_path")
+                            if path:
+                                edited.add(path)
+                    if not main_line:
+                        continue
+                    if part.get("type") == "tool_use":
+                        calls[part.get("id")] = name
+                        waiting_prompt = False
+                        if name == "ScheduleWakeup":
+                            wake = 0.0
+                            if not inp.get("stop"):
+                                stamp = str(row.get("timestamp") or "")[:19]
+                                when = time.time()
+                                if stamp:  # UTC, "2026-12-31T18:00:00"
+                                    when = calendar.timegm(
+                                        time.strptime(stamp, "%Y-%m-%dT%H:%M:%S")
+                                    )
+                                wake = when + float(inp.get("delaySeconds") or 3600)
+                        cron = (cron or name == "CronCreate") and name != "CronDelete"
+                    elif part.get("type") == "tool_result":
+                        calls.pop(part.get("tool_use_id"), None)
+                    elif part.get("type") == "text" and kind == "assistant":
+                        last_text, waiting_prompt = part.get("text", ""), False
+                    elif part.get("type") == "text" and kind == "user":
+                        text = part.get("text", "").lstrip()
+                        if not text.startswith(
+                            ("<command-", "<local-command", "Caveat:")
+                        ):
+                            waiting_prompt = True
+    paragraphs = last_text.strip().split("\n\n")
+    return {
+        "edited": edited,
+        "pending": bool(calls),
+        "unanswered": waiting_prompt,
+        # a question is often followed by a recommendation, so not only the last paragraph
+        "asked": any("?" in p for p in paragraphs[-3:]),
+        "failed": failed,
+        "scheduled": cron or wake > time.time(),
+    }
+
+
+def checked(cmd, cwd):
+    """stdout lines, or None when the command failed: unlike run(), "" never stands for both."""
+    try:
+        out = subprocess.run(
+            cmd, cwd=cwd, capture_output=True, text=True, timeout=30, check=False
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.stdout.splitlines() if out.returncode == 0 else None
+
+
+def repo_of(path):
+    """The repo root holding `path` (which may no longer exist), or None."""
+    p = Path(path)
+    for d in (p, *p.parents):
+        if (d / ".jj").exists() or (d / ".git").exists():
+            return d
+    return None
+
+
+def repo_work(root: Path) -> list:
+    """Reasons the repo at `root` holds work that is not safely away; [] when it is all pushed."""
+    if (root / ".jj").exists():
+        jj = [tool("jj") or "jj", "log", "--no-graph", "-T", 'commit_id ++ "\\n"', "-r"]
+        dirty = checked(jj + ["@ ~ empty()"], root)
+        # every head, not only this line: a session may have left work on another branch
+        ahead = checked(
+            jj + ["(remote_bookmarks()..visible_heads()) ~ empty() ~ @"], root
+        )
+        stash = []
+    else:
+        git = [tool("git") or "git", "--no-optional-locks"]
+        dirty = checked(git + ["status", "--porcelain"], root)
+        ahead = checked(
+            git + ["log", "--format=%H", "HEAD", "--branches", "--not", "--remotes"],
+            root,
+        )
+        stash = checked(git + ["stash", "list"], root)
+    short = str(root).replace(str(HOME), "~", 1)
+    if dirty is None or ahead is None or stash is None:
+        return [f"could not check {short}"]
+    out = []
+    if dirty:
+        out.append(f"uncommitted changes in {short}")
+    if ahead:
+        out.append(f"{len(ahead)} unpushed commit{'s' * (len(ahead) > 1)} in {short}")
+    if stash:
+        out.append(f"{len(stash)} stash entries in {short}")
+    return out
+
+
+def session_processes(pid: int):
+    """(a shell command still runs, names of other processes closing would stop, its cgroup)."""
+    parents = {}
+    for p in PROC.glob("[0-9]*"):
+        st = proc_stat(p.name)
+        if st:
+            parents[int(p.name)] = st[0]
+
+    def chain(q):
+        seen = []
+        while q in parents and q not in seen:
+            seen.append(q)
+            q = parents[q]
+        return seen
+
+    below = {q for q in parents if q != pid and pid in chain(q)}
+    try:
+        cg = cgroup_of(pid)
+        # only a terminal's own scope says "started from here"; a shared one holds the desktop
+        if not re.fullmatch(r"kitty-[\d-]+\.scope", Path(cg).name):
+            cg = ""
+        scope = set()
+        if cg:
+            scope = {
+                int(x)
+                for x in (CGROUP / cg.lstrip("/") / "cgroup.procs").read_text().split()
+            }
+    except (OSError, IndexError, ValueError):
+        cg, scope = "", set()
+    running = any(
+        "shell-snapshots" in " ".join(proc_argv(q)) for q in (below | scope) - {pid}
+    )
+    others = scope - below - set(chain(pid))
+    names = sorted({proc_name(q) for q in others if proc_argv(q)})
+    return running, names, cg
+
+
+def window_workspace(pid: int, clients: list, name: str):
+    """Hyprland workspace of the terminal window running `pid`, or None rather than a guess."""
+    q = pid
+    while q > 1:
+        mine = [
+            c for c in clients if c.get("pid") == q and c.get("class") != "cmode-dash"
+        ]
+        if mine:
+            # one kitty process can own several windows: the title carries the session name
+            if len(mine) > 1:
+                mine = [
+                    c for c in mine if name and str(c.get("title", "")).endswith(name)
+                ]
+            return mine[0]["workspace"]["name"] if len(mine) == 1 else None
+        st = proc_stat(q)
+        q = st[0] if st else 0
+    return None
+
+
+def hypr_clients() -> list:
+    try:
+        return json.loads(
+            "\n".join(checked([tool("hyprctl") or "hyprctl", "clients", "-j"], None))
+        )
+    except (TypeError, ValueError):
+        return []
+
+
+def session_report(r: dict, clients: list, repos: dict, now: float) -> dict:
+    """One row of `cmode sessions`; `blockers` empty is what "safe to close" means."""
+    sid, pid, cwd = str(r["sessionId"]), int(r["pid"]), Path(r.get("cwd") or "/")
+    blockers = []
+    flag = (STATE_DIR / f"cmode-attention-{sid}").exists()
+    status = r.get("status")
+    main_file, subagents = transcript_files(sid)
+    facts = {"edited": set()}
+    if main_file:
+        try:
+            facts = transcript_facts(main_file, subagents)
+        except (OSError, ValueError, TypeError, AttributeError):
+            blockers.append("could not read its transcript")
+    elif r.get("promptedAt"):
+        blockers.append(
+            "no transcript saved, so its work cannot be checked or reopened"
+        )
+
+    if flag or status == "waiting":
+        blockers.append("waiting for your answer to a prompt")
+    elif status != "idle":
+        blockers.append("still working")
+    if facts.get("asked"):
+        blockers.append("its last message asks you a question")
+    if facts.get("pending"):
+        blockers.append("a tool call has no result yet")
+    if facts.get("unanswered"):
+        blockers.append("your last message has no reply")
+    if facts.get("failed"):
+        blockers.append("it stopped on an error, so the work may be half done")
+    if facts.get("scheduled"):
+        blockers.append("it has a scheduled wake-up")
+    try:
+        if any(now - f.stat().st_mtime < SUBAGENT_S for f in subagents):
+            blockers.append("a subagent is still writing")
+        for t in (TASKS_DIR / sid).glob("*.json"):
+            if json.loads(t.read_text()).get("status") == "in_progress":
+                blockers.append("a task is still marked in progress")
+                break
+    except (OSError, ValueError, AttributeError):
+        blockers.append("could not read its tasks")
+
+    running, others, cg = session_processes(pid)
+    if running:
+        blockers.append("a command is still running")
+    if others:
+        blockers.append("closing may stop: " + ", ".join(others))
+    opened = set()
+    for w in clients if cg else []:
+        try:
+            theirs = cgroup_of(w["pid"])
+        except (OSError, IndexError, KeyError):
+            continue
+        if theirs == cg and w.get("class") not in ("kitty", "cmode-dash"):
+            opened.add(str(w.get("class")))
+    if opened:
+        blockers.append("closing may also close " + ", ".join(sorted(opened)))
+
+    # the session's own folder, then every repo its edit tools wrote into
+    roots = [repo_of(cwd)]
+    roots += [
+        repo_of(p) for p in sorted(facts["edited"]) if not p.startswith("/tmp/claude-")
+    ]
+    for root in dict.fromkeys(x for x in roots if x):
+        if root not in repos:
+            repos[root] = repo_work(root)
+        blockers += repos[root]
+
+    if flag or status == "waiting" or facts.get("asked"):
+        state = "waiting for you"
+    else:
+        state = "idle" if status == "idle" else "working"
+    name = str(r.get("name") or sid[:8])
+    return {
+        "sid": sid,
+        "project": (roots[0] or cwd).name,
+        "task": name,
+        "state": state,
+        "cwd": str(cwd),
+        "workspace": window_workspace(pid, clients, name),
+        "blockers": blockers,
+    }
+
+
+def load_open() -> dict:
+    """The saved set; a damaged file is moved aside, not silently overwritten."""
+    try:
+        data = json.loads(OPEN_FILE.read_text())
+        if isinstance(data, dict):
+            return data
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError):
+        pass
+    OPEN_FILE.replace(OPEN_FILE.with_suffix(".damaged"))
+    return {}
+
+
+def write_open(data: dict) -> None:
+    OPEN_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = OPEN_FILE.with_suffix(f".{os.getpid()}")
+    with open(tmp, "w") as f:
+        json.dump(data, f, indent=1)
+        f.flush()
+        os.fsync(f.fileno())  # this file exists for the case where the power goes
+    tmp.replace(OPEN_FILE)
+
+
+def merge_open(
+    saved: dict, alive: dict, stale: set, boot: str, desktop: str, now: float
+) -> dict:
+    """The next saved set. A vanished session is kept as lost when it looks like a crash.
+
+    Closed on purpose: its registry file is gone, the machine and desktop are the same, and it
+    left alone. shortcut: two closed within one save interval count as a crash; restore then
+    offers them again, which costs less than losing one. One session killed by itself can be
+    forgotten when another one starts before the next save (a start deletes dead registry files).
+    """
+    pids = {e["pid"] for e in alive.values()}  # /clear and /resume keep the process
+    gone = {
+        sid: e
+        for sid, e in saved.items()
+        if sid not in alive
+        and not e.get("lost_at")
+        and not (e.get("boot") == boot and e.get("pid") in pids)
+    }
+    out = {
+        sid: e
+        for sid, e in saved.items()
+        if sid not in alive and e.get("lost_at") and now - e["lost_at"] < KEEP_LOST_S
+    }
+    for sid, e in gone.items():
+        restarted = e.get("boot") != boot or bool(
+            desktop and e.get("desktop") != desktop
+        )
+        if restarted or sid in stale or len(gone) >= 2:
+            out[sid] = {**e, "lost_at": now}
+    for sid, e in alive.items():
+        workspace = e.get("workspace") or saved.get(sid, {}).get("workspace")
+        out[sid] = {
+            **e,
+            "workspace": workspace,
+            "boot": boot,
+            "desktop": desktop,
+            "lost_at": None,
+        }
+    return out
+
+
+def replay_flags(argv: list) -> list:
+    """The launch flags worth repeating on resume; the prompt and an old --resume are dropped."""
+    out, rest = [], iter(argv[1:])
+    for a in rest:
+        if a in VALUE_FLAGS:
+            out += [a, next(rest, "")]
+        elif a == "--strict-mcp-config":
+            out.append(a)
+    return out
+
+
+def sessions_save() -> dict:
+    live, stale = live_sessions()
+    clients = hypr_clients()
+    alive = {}
+    for r in live:
+        # `claude -p` and background workers are not windows to reopen
+        if r.get("kind") != "interactive" or r.get("entrypoint") != "cli":
+            continue
+        pid = int(r["pid"])
+        alive[r["sessionId"]] = {
+            "pid": pid,
+            "cwd": r.get("cwd"),
+            "name": r.get("name") or "",
+            "workspace": window_workspace(pid, clients, r.get("name") or ""),
+            "flags": replay_flags(proc_argv(pid)),
+        }
+    try:
+        boot = BOOT_ID.read_text().strip()
+    except OSError:
+        boot = ""
+    data = merge_open(
+        load_open(),
+        alive,
+        stale,
+        boot,
+        os.environ.get("HYPRLAND_INSTANCE_SIGNATURE", ""),
+        time.time(),
+    )
+    write_open(data)
+    return data
+
+
+def mem_available() -> int:
+    try:
+        return int(re.search(r"MemAvailable:\s+(\d+)", MEMINFO.read_text())[1]) * 1024
+    except (OSError, TypeError, ValueError):
+        return 0
+
+
+def restore_budget(available: int, limit: int) -> int:
+    return max(0, min(limit, (available - RESTORE_FLOOR) // RESTORE_EACH))
+
+
+def wait_alive(sid: str, seconds: float = 40) -> bool:
+    end = time.time() + seconds
+    while time.time() < end:
+        if any(r["sessionId"] == sid for r in live_sessions()[0]):
+            return True
+        time.sleep(1)
+    return False
+
+
+def sessions_restore(limit: int, dry: bool) -> int:
+    saved = sessions_save()  # first: after a crash the timer may not have run yet
+    lost = sorted(
+        ((sid, e) for sid, e in saved.items() if e.get("lost_at")),
+        key=lambda x: -x[1]["lost_at"],
+    )
+    todo = []
+    for sid, e in lost:
+        label = f"{e.get('name') or sid} ({sid[:8]})"
+        if not transcript_files(sid)[0]:
+            print(f"skipped, no transcript to resume: {label}")
+        elif not Path(e.get("cwd") or "/nonexistent").is_dir():
+            print(f"skipped, folder is gone: {label} {e.get('cwd')}")
+        else:
+            todo.append((sid, e, label))
+    if not todo:
+        print("nothing to restore")
+        return 0
+    budget = restore_budget(mem_available(), limit)
+    if dry:
+        for sid, e, label in todo:
+            print(
+                f"would open: {label}  {e['cwd']}  workspace {e.get('workspace') or '?'}"
+            )
+        print(f"{min(budget, len(todo))} of {len(todo)} fit now")
+        return 0
+    opened = 0
+    for sid, e, label in todo[:budget]:
+        if mem_available() < RESTORE_FLOOR + RESTORE_EACH:
+            break
+        ws = str(e.get("workspace") or "")
+        rule = f"[workspace {ws} silent] " if re.fullmatch(r"[\w:.-]+", ws) else ""
+        cmd = [sys.executable, os.path.abspath(__file__), "sessions", "resume", sid]
+        line = rule + shlex.join(["kitty", "--directory", e["cwd"], *cmd])
+        done = checked([tool("hyprctl") or "hyprctl", "dispatch", "exec", line], None)
+        if done is None or not wait_alive(sid):
+            print(f"did not come up, stopping here: {label}")
+            return 1
+        opened += 1
+        print(f"opened: {label}  workspace {ws or '?'}")
+    if len(todo) > opened:
+        print(
+            f"{len(todo) - opened} left (memory and a limit of {limit} at a time): run it again"
+        )
+    return 0
+
+
+def sessions_resume(sid: str) -> int:
+    """Run inside the restored window: become `claude --resume` with the saved flags."""
+    e = load_open().get(sid)
+    if not e:
+        print(f"no saved session {sid}", file=sys.stderr)
+        return 1
+    # inherited markers turn transcript saving off
+    for k in list(os.environ):
+        if k.startswith("CLAUDE_CODE") or k == "CLAUDECODE":
+            del os.environ[k]
+    os.chdir(e["cwd"])
+    claude = tool("claude") or "claude"
+    os.execv(claude, ["claude", *e.get("flags", []), "--resume", sid])
+
+
+def sessions_list() -> int:
+    live, _ = live_sessions()
+    clients, repos, now = hypr_clients(), {}, time.time()
+    mine = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    rows = [session_report(r, clients, repos, now) for r in live]
+    rows.sort(key=lambda x: (x["project"].lower(), x["task"].lower()))
+    safe = sum(not x["blockers"] for x in rows)
+    print(f"{len(rows)} open Claude sessions, {safe} safe to close\n")
+    for x in rows:
+        you = "  (this one)" if x["sid"] == mine else ""
+        where = f"workspace {x['workspace']}" if x["workspace"] else "workspace ?"
+        print(f"{x['project']}  ·  {x['task']}  ·  {x['state']}  ·  {where}{you}")
+        if x["blockers"]:
+            print("    keep open: " + "\n               ".join(x["blockers"]))
+        else:
+            print("    safe to close")
+    running = {r["sessionId"] for r in live}
+    lost = [
+        sid for sid, e in load_open().items() if e.get("lost_at") and sid not in running
+    ]
+    if lost:
+        print(
+            f"\n{len(lost)} lost in a crash and not open: `cmode sessions restore` reopens them"
+        )
+    return 0
+
+
+def sessions_main(args: list) -> int:
+    ap = argparse.ArgumentParser(prog="cmode sessions")
+    ap.add_argument(
+        "action",
+        nargs="?",
+        default="list",
+        choices=["list", "save", "restore", "resume"],
+    )
+    ap.add_argument("sid", nargs="?", help="resume only: the session id")
+    ap.add_argument(
+        "-n", "--dry-run", action="store_true", help="restore: only say what would open"
+    )
+    ap.add_argument(
+        "--limit", type=int, default=RESTORE_LIMIT, help="restore: most to open at once"
+    )
+    a = ap.parse_args(args)
+    if a.action == "save":
+        sessions_save()
+        return 0
+    if a.action == "restore":
+        return sessions_restore(a.limit, a.dry_run)
+    if a.action == "resume":
+        return sessions_resume(a.sid or "")
+    return sessions_list()
+
+
 # --- entry -------------------------------------------------------------------
 
 APPS = {
@@ -3334,11 +3955,13 @@ APPS = {
 
 
 def main() -> int:
+    if sys.argv[1:2] == ["sessions"]:  # it has its own actions and flags
+        return sessions_main(sys.argv[2:])
     ap = argparse.ArgumentParser(
         prog="cmode", description="dashboard panes for Claude Code modes"
     )
     ap.add_argument(
-        "pane", choices=sorted(APPS) + ["lint-backlog"], help="which pane to run"
+        "pane", choices=sorted(APPS) + ["lint-backlog", "sessions"], help="which pane to run"
     )
     args = ap.parse_args()
     if args.pane == "lint-backlog":

@@ -206,6 +206,26 @@ lib.mkIf config.claude-env.modes.enable {
     Install.WantedBy = [ "timers.target" ];
   };
 
+  # `cmode sessions restore` can only reopen what was written down before the crash, so the set of
+  # open sessions (folder, workspace, launch flags) is saved every minute while they run.
+  systemd.user.services.claude-sessions = {
+    Unit.Description = "Record the open Claude sessions for cmode sessions restore";
+    Service = {
+      Type = "oneshot";
+      ExecStart = "${cmode}/bin/cmode sessions save";
+      Nice = 10;
+    };
+  };
+  systemd.user.timers.claude-sessions = {
+    Unit.Description = "Save the open Claude sessions every minute";
+    Timer = {
+      OnStartupSec = "1min";
+      OnUnitActiveSec = "1min";
+      AccuracySec = "10s";
+    };
+    Install.WantedBy = [ "timers.target" ];
+  };
+
   # --- the four modes --------------------------------------------------------
   # All four are `disable-model-invocation: true`: switching Léon's layout is his call, never a
   # side effect of something Claude decided to do.

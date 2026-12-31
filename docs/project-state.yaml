@@ -2821,7 +2821,8 @@ claude_todos:
       One command that lists every open Claude session on this laptop (project, task, working or waiting for Léon,
       uncommitted or unpushed work, safe to close or why not) and can reopen the ones that were open before a crash
     kind: build
-    status: open
+    status: done
+    closed: '2026-12-31'
     added: '2026-12-31'
     done_when: >-
       the list covers sessions in all projects and says "safe to close" only when nothing is running, waiting, uncommitted

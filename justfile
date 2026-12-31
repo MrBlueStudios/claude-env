@@ -126,6 +126,9 @@ _eval dir:
       && echo "{{dir}}  base tier: atlassian, context7, playwright only: ok"
     @cd {{dir}} && test "$(nix eval --raw {{overrides}} "path:$PWD#homeConfigurations.blitsol.config.claude-env.mcp.declared" --apply 's: builtins.concatStringsSep "," (builtins.attrNames s)' {{quiet}})" = "atlassian,cloudflare,context7,playwright" \
       && echo "{{dir}}  blitsol tier: adds cloudflare: ok"
+    @# `cmode sessions restore` only knows what was saved while the sessions ran: the timer must exist.
+    @cd {{dir}} && test "$(nix eval --raw {{overrides}} "path:$PWD#homeConfigurations.everything.config.systemd.user" --apply 'u: if u.timers.claude-sessions.Install.WantedBy == [ "timers.target" ] && builtins.match ".*/bin/cmode sessions save" (toString u.services.claude-sessions.Service.ExecStart) != null then "ok" else "bad"' {{quiet}})" = ok \
+      && echo "{{dir}}  the open Claude sessions are saved on a timer: ok"
     @# mcp.onDemand: a listed server leaves user scope but stays in the file cmode reads.
     @cd {{dir}} && test "$(nix eval --raw {{overrides}} "path:$PWD#homeConfigurations.everything.config" --apply 'c: builtins.toJSON [ (c.claude-env.mcp.declared ? playwright) (builtins.attrNames (builtins.fromJSON (builtins.unsafeDiscardStringContext c.home.file.".claude/mcp-on-demand.json".text)).mcpServers) ]' {{quiet}})" = '[false,["playwright"]]' \
       && echo "{{dir}}  on-demand servers leave user scope and stay reachable: ok"

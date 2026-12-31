@@ -2058,5 +2058,193 @@ assert_eq       "rtk: gh auth is left alone"       "" "$(rtkhook auto 'gh auth s
 assert_contains "rtk: other gh commands are not"   '"rtk gh pr list"' "$(rtkhook auto 'gh pr list')"
 assert_eq       "rtk: a longer name is not git"    "" "$(rtkhook auto 'git-lfs pull')"
 
+# ── cmode sessions: every open session, "safe to close", and restore after a crash ──
+# Interfaces (owner Claude Code): ~/.claude/sessions/<pid>.json {pid, sessionId, cwd, procStart, status, name,
+# promptedAt, kind, entrypoint} and the transcript ~/.claude/projects/*/<id>.jsonl. Owner cmode.py:
+# ~/.local/state/claude-sessions/open.json. /proc and cgroups are faked; the repos are real git and jj.
+SS="$TMP/ss"; mkdir -p "$SS/run" "$SS/.claude/sessions" "$SS/.claude/projects/p" "$SS/bin"
+sspy() { CT="$SS" CTRUN="$SS/run" XDG_STATE_HOME="$SS/state" HYPRLAND_INSTANCE_SIGNATURE=hypr-1 \
+  GIT_CONFIG_GLOBAL=/dev/null GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t \
+  JJ_CONFIG=/dev/null JJ_USER=t JJ_EMAIL=t@t ctpy mine "$SSP
+$1"; }
+SSP='
+import json, os, shutil, subprocess, time
+from pathlib import Path
+T = Path(os.environ["HOME"])
+c.PROC = T / "proc"; c.CGROUP = T / "cgroup"
+def sh(cmd, cwd): subprocess.run(cmd, cwd=cwd, check=True, capture_output=True, shell=True)
+def fresh(name):
+    d = T / name; shutil.rmtree(d, ignore_errors=True); d.mkdir(parents=True); return d
+def repo(name="work"):
+    bare, d = fresh(name + ".bare"), fresh(name)
+    sh("git init -q --bare .", bare); sh(f"git init -q -b main . && git commit -q --allow-empty -m one && git remote add origin {bare} && git push -q origin main", d)
+    return d
+def proc(pid, ppid, cmd, start="500", cg="/u/kitty-1-0.scope"):
+    d = c.PROC / str(pid); d.mkdir(parents=True, exist_ok=True)
+    (d / "stat").write_text(f"{pid} (a b) S {ppid} " + "0 " * 17 + start + " 0")
+    (d / "cmdline").write_bytes(cmd.replace(" ", "\0").encode() + b"\0")
+    (d / "cgroup").write_text("0::" + cg + "\n")
+    g = c.CGROUP / cg.lstrip("/"); g.mkdir(parents=True, exist_ok=True)
+    with open(g / "cgroup.procs", "a") as f: f.write(f"{pid}\n")
+def session(cwd, sid="s1", pid=100, **kw):
+    shutil.rmtree(c.PROC, ignore_errors=True); shutil.rmtree(c.CGROUP, ignore_errors=True)
+    proc(50, 1, "kitty"); proc(pid, 50, "claude")
+    r = {"pid": pid, "sessionId": sid, "cwd": str(cwd), "procStart": "500", "status": "idle", "name": "t: task", "promptedAt": 1, "kind": "interactive", "entrypoint": "cli"}
+    r.update(kw); return r
+def said(text): return {"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}}
+def used(tool, inp, tid="u1"): return {"type": "assistant", "timestamp": "2030-01-01T00:00:00Z", "message": {"content": [{"type": "tool_use", "id": tid, "name": tool, "input": inp}]}}
+def result(tid="u1"): return {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": tid}]}}
+def asked(text): return {"type": "user", "message": {"content": text}}
+def transcript(*rows, sid="s1"):
+    f = c.CLAUDE_DIR / "projects" / "p" / (sid + ".jsonl")
+    f.write_text("".join(json.dumps(r) + "\n" for r in rows))
+def why(r, clients=()): return c.session_report(r, list(clients), {}, time.time())["blockers"]
+DONE = [asked("do it"), said("All done. Tests pass.")]
+'
+ssrep() { sspy "d = repo(); r = session(d); transcript(*DONE)
+$1
+print(why(r))"; }
+assert_eq "sessions safe: idle, finished, committed and pushed" "[]" "$(ssrep '')"
+assert_contains "sessions unsafe: busy" "still working" "$(ssrep 'r["status"] = "busy"')"
+assert_contains "sessions unsafe: waiting status" "waiting for your answer" "$(ssrep 'r["status"] = "waiting"')"
+assert_contains "sessions unsafe: a status it does not know" "still working" "$(ssrep 'r["status"] = "zzz"')"
+assert_contains "sessions unsafe: permission flag up" "waiting for your answer" "$(ssrep '(c.STATE_DIR / "cmode-attention-s1").write_text("Bash")')"
+rm -f "$SS/run/cmode-attention-s1"
+assert_contains "sessions unsafe: the last message asks a question" "asks you a question" "$(ssrep 'transcript(asked("x"), said("Done.\n\nWant me to push it? I can also wait."))')"
+assert_eq "sessions safe: a question far up is not a pending one" "[]" "$(ssrep 'transcript(asked("x"), said("Why? Because.\n\nOne.\n\nTwo.\n\nIt is fixed."))')"
+assert_contains "sessions unsafe: a question followed by the recommendation" "asks you a question" "$(ssrep 'transcript(asked("x"), said("Push it now?\n\nI recommend yes."))')"
+assert_contains "sessions unsafe: stopped on an API error" "stopped on an error" "$(ssrep 'transcript(asked("x"), dict(said("API Error: 529"), isApiErrorMessage=True))')"
+assert_contains "sessions unsafe: a tool call without a result" "no result yet" "$(ssrep 'transcript(asked("x"), used("Bash", {"command": "ls"}))')"
+assert_contains "sessions unsafe: a prompt without a reply" "has no reply" "$(ssrep 'transcript(*DONE, asked("and also this"))')"
+assert_eq "sessions safe: a slash command after the reply is not a prompt" "[]" "$(ssrep 'transcript(*DONE, asked("<command-name>/model</command-name>"), asked("<local-command-stdout>ok</local-command-stdout>"))')"
+assert_eq "sessions safe: a subagent line does not count" "[]" "$(ssrep 'transcript(*DONE, dict(used("Bash", {}, "s9"), isSidechain=True))')"
+assert_eq "sessions safe: copies in other row types are not new calls" "[]" "$(ssrep 'transcript(asked("x"), used("Bash", {}), result(), dict(used("Bash", {}), type="api-request-blob"), said("Done."))')"
+assert_eq "sessions safe: a compaction summary is not a prompt" "[]" "$(ssrep 'transcript(*DONE, dict(asked("This session is being continued"), isCompactSummary=True))')"
+assert_contains "sessions unsafe: processes are named, not quoted in full" "may stop: chromium, vite" "$(ssrep 'proc(105, 1, "/x/chromium --type=renderer"); proc(106, 1, "/x/chromium --type=zygote"); proc(103, 1, "/x/bin/vite --port 1")
+for p, n in ((105, "chromium"), (106, "chromium"), (103, "vite")): (c.PROC / str(p) / "comm").write_text(n + "\n")
+(c.PROC / "105" / "cmdline").write_bytes(b"/x/chromium --type=renderer --a=1/2\0")')"
+assert_contains "sessions unsafe: a wake-up is scheduled" "scheduled" "$(ssrep 'transcript(asked("x"), used("ScheduleWakeup", {"delaySeconds": 600}), result(), said("Waiting."))')"
+assert_eq "sessions safe: a stopped loop has no wake-up" "[]" "$(ssrep 'transcript(asked("x"), used("ScheduleWakeup", {"delaySeconds": 600}), result(), used("ScheduleWakeup", {"stop": True}, "u2"), result("u2"), said("Stopped."))')"
+assert_contains "sessions unsafe: prompted but no transcript" "no transcript" "$(ssrep '(c.CLAUDE_DIR / "projects/p/s1.jsonl").unlink()')"
+assert_eq "sessions safe: never prompted, nothing to lose" "[]" "$(ssrep '(c.CLAUDE_DIR / "projects/p/s1.jsonl").unlink(); del r["promptedAt"]')"
+assert_contains "sessions unsafe: a task still in progress" "in progress" "$(ssrep 't = c.TASKS_DIR / "s1"; t.mkdir(parents=True); (t / "1.json").write_text(json.dumps({"status": "in_progress"}))')"
+rm -rf "$SS/.claude/tasks"
+assert_contains "sessions unsafe: a subagent is still writing" "subagent" "$(ssrep 'a = c.CLAUDE_DIR / "projects/p/s1/subagents"; a.mkdir(parents=True); (a / "agent-1.jsonl").write_text("{}\n")')"
+rm -rf "$SS/.claude/projects/p/s1"
+assert_contains "sessions unsafe: a shell command still runs" "command is still running" "$(ssrep 'proc(101, 100, "bash -c source /x/shell-snapshots/s.sh")')"
+assert_eq "sessions safe: its MCP servers are not work" "[]" "$(ssrep 'proc(101, 100, "npm exec mcp"); proc(102, 101, "node mcp")')"
+assert_contains "sessions unsafe: a detached process closing would stop" "may stop: vite" "$(ssrep 'proc(103, 1, "/x/bin/vite --port 1")')"
+assert_contains "sessions unsafe: a window opened from it" "may also close firefox" "$(sspy 'd = repo(); r = session(d); transcript(*DONE); proc(104, 1, "firefox"); print(why(r, [{"pid": 104, "class": "firefox", "title": "x", "workspace": {"name": "2"}}]))')"
+assert_contains "sessions unsafe: uncommitted file" "uncommitted changes in" "$(ssrep '(d / "new.txt").write_text("x")')"
+assert_contains "sessions unsafe: unpushed commit" "1 unpushed commit" "$(ssrep 'sh("git commit -q --allow-empty -m two", d)')"
+assert_contains "sessions unsafe: unpushed commit on another branch" "1 unpushed commit" "$(ssrep 'sh("git checkout -q -b side && git commit -q --allow-empty -m s && git checkout -q main", d)')"
+assert_contains "sessions unsafe: stashed work" "stash" "$(ssrep '(d / "f").write_text("x"); sh("git add f && git stash -q", d)')"
+assert_contains "sessions unsafe: a repo git cannot read" "could not check" "$(ssrep 'shutil.rmtree(d / ".git"); (d / ".git").mkdir()')"
+assert_contains "sessions unsafe: edited a file in another repo that is dirty" "other" "$(ssrep 'o = repo("other"); (o / "a.py").write_text("x"); transcript(asked("x"), used("Edit", {"file_path": str(o / "a.py")}), result(), said("Done."))')"
+assert_contains "sessions unsafe: a subagent edited a file in a dirty repo" "other" "$(ssrep 'o = repo("other"); (o / "a.py").write_text("x"); a = c.CLAUDE_DIR / "projects/p/s1/subagents"; a.mkdir(parents=True); (a / "agent-1.jsonl").write_text(json.dumps(used("Write", {"file_path": str(o / "a.py")})) + "\n"); os.utime(a / "agent-1.jsonl", (1, 1))')"
+rm -rf "$SS/.claude/projects/p/s1"
+assert_eq "sessions safe: a folder that is no repo" "[]" "$(sspy 'd = fresh("plain"); r = session(d); transcript(*DONE); print(why(r))')"
+JJR='d = fresh("jjw"); bare = fresh("jjw.bare"); sh("git init -q --bare .", bare); sh(f"jj git init --colocate && jj describe -m one && jj bookmark create main -r @ && jj git remote add origin {bare} && jj git push -b main --allow-new && jj new", d); r = session(d); transcript(*DONE)'
+assert_eq "sessions jj: pushed with an empty working copy is safe" "[]" "$(sspy "$JJR; print(why(r))")"
+assert_contains "sessions jj: a changed file is uncommitted" "uncommitted changes in" "$(sspy "$JJR; (d / 'f').write_text('x'); print(why(r))")"
+assert_contains "sessions jj: a finished but unpushed change" "1 unpushed commit" "$(sspy "$JJR; (d / 'f').write_text('x'); sh('jj commit -m two', d); print(why(r))")"
+assert_contains "sessions jj: work in a second workspace counts" "1 unpushed commit" "$(sspy "$JJR; w = T / 'jjw-ws'; shutil.rmtree(w, ignore_errors=True); sh(f'jj workspace add {w}', d); (w / 'f').write_text('x'); sh('jj commit -m ws', w); print(why(r))")"
+assert_eq "sessions state: working, waiting, idle" "working|waiting for you|waiting for you|idle" "$(sspy 'd = fresh("plain"); out = []
+for status, last in (("busy", "ok."), ("waiting", "ok."), ("idle", "Which one?"), ("idle", "ok.")):
+    r = session(d, status=status); transcript(asked("x"), said(last)); out.append(c.session_report(r, [], {}, time.time())["state"])
+print(*out, sep="|")')"
+assert_eq "sessions registry: only live processes, a reused pid is not one" "['live'] ['dead', 'reused']" "$(sspy 'session("/x", sid="live", pid=100); proc(101, 1, "other", start="999")
+for n, pid, sid in (("a", 100, "live"), ("b", 101, "reused"), ("c", 102, "dead")):
+    (c.SESSIONS_DIR / (n + ".json")).write_text(json.dumps({"pid": pid, "sessionId": sid, "procStart": "500", "cwd": "/x"}))
+(c.SESSIONS_DIR / "junk.json").write_text("{")
+live, stale = c.live_sessions(); print([r["sessionId"] for r in live], sorted(stale))')"
+rm -f "$SS"/.claude/sessions/*.json
+WS='cl = lambda pid, title, ws, kls="kitty": {"pid": pid, "title": title, "class": kls, "workspace": {"name": ws}}; session("/x")'
+assert_eq "sessions workspace: the one window of its terminal" "4" "$(sspy "$WS; print(c.window_workspace(100, [cl(50, 'whatever', '4'), cl(7, 'n', '9')], 'n'))")"
+assert_eq "sessions workspace: one kitty, several windows, picked by title" "6" "$(sspy "$WS; print(c.window_workspace(100, [cl(50, '✳ a: one', '5'), cl(50, '◐ b: two', '6'), cl(50, 'todo', '7', 'cmode-dash')], 'b: two'))")"
+assert_eq "sessions workspace: unknown rather than a guess" "None" "$(sspy "$WS; print(c.window_workspace(100, [cl(50, '✳ a', '5'), cl(50, '✳ b', '6')], 'z'))")"
+MG='E = lambda pid=1, **kw: dict({"pid": pid, "boot": "B", "desktop": "D", "cwd": "/x"}, **kw)
+def mg(saved, alive={}, stale=(), boot="B", desk="D", now=1000):
+    out = c.merge_open(saved, alive, set(stale), boot, desk, now)
+    print(sorted((s, bool(e.get("lost_at"))) for s, e in out.items()))'
+assert_eq "sessions saved: one closed on purpose is forgotten" "[('b', False)]" "$(sspy "$MG
+mg({'a': E(1), 'b': E(2)}, {'b': E(2)})")"
+assert_eq "sessions saved: two gone at once are a crash" "[('a', True), ('b', True)]" "$(sspy "$MG
+mg({'a': E(1), 'b': E(2)})")"
+assert_eq "sessions saved: one killed (its registry file stayed) is kept" "[('a', True)]" "$(sspy "$MG
+mg({'a': E(1)}, stale=['a'])")"
+assert_eq "sessions saved: kept after a reboot" "[('a', True)]" "$(sspy "$MG
+mg({'a': E(1)}, boot='B2')")"
+assert_eq "sessions saved: kept after the desktop restarted" "[('a', True)]" "$(sspy "$MG
+mg({'a': E(1)}, desk='D2')")"
+assert_eq "sessions saved: /clear in the same process is not a loss" "[('new', False), ('new2', False)]" "$(sspy "$MG
+mg({'a': E(1), 'b': E(2)}, {'new': E(1), 'new2': E(2)})")"
+assert_eq "sessions saved: a lost one survives later saves" "[('a', True)]" "$(sspy "$MG
+mg({'a': E(1, lost_at=999)}, boot='B2')")"
+assert_eq "sessions saved: and is dropped after a week" "[]" "$(sspy "$MG
+mg({'a': E(1, lost_at=1)}, now=8 * 86400)")"
+assert_eq "sessions saved: back alive means no longer lost" "[('a', False)]" "$(sspy "$MG
+mg({'a': E(1, lost_at=999)}, {'a': E(1)})")"
+assert_eq "sessions saved: a hyprctl failure keeps the old workspace" "3" "$(sspy "$MG
+print(c.merge_open({'a': E(1, workspace='3')}, {'a': E(1, workspace=None)}, set(), 'B', 'D', 1)['a']['workspace'])")"
+assert_eq "sessions restore budget: a few at a time, only what memory holds" "4 1 0 0" "$(sspy 'G = 2**30; print(*[c.restore_budget(n * G, 4) for n in (30, 9, 7, 0)])')"
+# the whole path: save while running, crash, restore, with stubbed hyprctl and meminfo
+cat > "$SS/bin/hyprctl" <<'SH'
+#!/usr/bin/env bash
+[[ "$1" == clients ]] && { echo "[{\"pid\": 50, \"class\": \"kitty\", \"title\": \"x\", \"workspace\": {\"name\": \"7\"}}]"; exit 0; }
+printf '%s\n' "$*" >> "$HOME/hyprctl.log"
+SH
+chmod +x "$SS/bin/hyprctl"
+CRASH='os.environ["PATH"] = str(T / "bin") + ":" + os.environ["PATH"]
+shutil.rmtree(c.SESSIONS_DIR); c.SESSIONS_DIR.mkdir(); c.OPEN_FILE.unlink(missing_ok=True); (T / "hyprctl.log").unlink(missing_ok=True)
+c.BOOT_ID = T / "boot"; c.BOOT_ID.write_text("B1")
+c.MEMINFO = T / "meminfo"; c.MEMINFO.write_text("MemAvailable: 30000000 kB\n")
+d = fresh("plain"); session(d, sid="aaaa", pid=100)
+proc(100, 50, "claude --model sonnet --strict-mcp-config --mcp-config {\"mcpServers\":{}} --resume old --permission-mode plan do-the-thing")
+proc(200, 50, "claude")
+for pid, sid in ((100, "aaaa"), (200, "bbbb")):
+    (c.SESSIONS_DIR / f"{pid}.json").write_text(json.dumps({"pid": pid, "sessionId": sid, "procStart": "500", "cwd": str(d), "name": sid, "status": "idle", "kind": "interactive", "entrypoint": "cli"}))
+    transcript(*DONE, sid=sid)
+c.sessions_save()
+shutil.rmtree(c.PROC); c.BOOT_ID.write_text("B2")'
+assert_eq "sessions save: the open set survives the crash, with folder and workspace" "aaaa True 7 True|bbbb True 7 True" "$(sspy "$CRASH
+c.sessions_save(); c.sessions_save(); s = json.loads(c.OPEN_FILE.read_text())
+print(*[f'{k} {bool(v[\"lost_at\"])} {v[\"workspace\"]} {v[\"cwd\"] == str(d)}' for k, v in sorted(s.items())], sep='|')")"
+assert_eq "sessions save: only the flags worth replaying, never the prompt" "['--model', 'sonnet', '--strict-mcp-config', '--mcp-config', '{\"mcpServers\":{}}', '--permission-mode', 'plan']" "$(sspy "$CRASH
+print(json.loads(c.OPEN_FILE.read_text())['aaaa']['flags'])")"
+out="$(sspy "$CRASH
+c.wait_alive = lambda sid: True
+c.sessions_restore(limit=4, dry=False); print((T / 'hyprctl.log').read_text())")"
+assert_eq "sessions restore: reopens both" "2" "$(grep -c 'dispatch exec' <<<"$out")"
+assert_contains "sessions restore: on the saved workspace, in the saved folder" "dispatch exec [workspace 7 silent] kitty --directory $SS/plain" "$out"
+assert_contains "sessions restore: through cmode, which holds the flags" "cmode.py sessions resume aaaa" "$out"
+assert_eq "sessions restore: memory holds only one" "1" "$(sspy "$CRASH
+c.MEMINFO.write_text('MemAvailable: 9000000 kB\n'); c.wait_alive = lambda sid: True
+c.sessions_restore(limit=4, dry=False); print((T / 'hyprctl.log').read_text())" | grep -c 'dispatch exec')"
+assert_contains "sessions restore: stops when one does not come up" "did not come up" "$(sspy "$CRASH
+c.wait_alive = lambda sid: False; c.sessions_restore(limit=4, dry=False); print((T / 'hyprctl.log').read_text().count('dispatch exec'))")"
+assert_contains "sessions restore: -n opens nothing" "False" "$(sspy "$CRASH
+c.sessions_restore(limit=4, dry=True); print((T / 'hyprctl.log').exists())")"
+assert_contains "sessions restore: -n never counts more than there are" "2 of 2 fit now" "$(sspy "$CRASH
+c.sessions_restore(limit=4, dry=True)")"
+LST='os.environ["CLAUDE_CODE_SESSION_ID"] = "aaaa"; c.hypr_clients = lambda: []
+d = repo(); shutil.rmtree(c.SESSIONS_DIR); c.SESSIONS_DIR.mkdir(); c.OPEN_FILE.unlink(missing_ok=True)
+session(d, sid="aaaa", pid=100); proc(200, 50, "claude", cg="/u/kitty-1-1.scope")
+for pid, sid, status in ((100, "aaaa", "idle"), (200, "bbbb", "busy")):
+    (c.SESSIONS_DIR / f"{pid}.json").write_text(json.dumps({"pid": pid, "sessionId": sid, "procStart": "500", "cwd": str(d), "name": "task " + sid, "status": status}))
+    transcript(*DONE, sid=sid)
+c.write_open({"cccc": {"pid": 9, "lost_at": 1}})
+c.sessions_main([])'
+out="$(sspy "$LST")"
+assert_contains "sessions list: counts what is safe" "2 open Claude sessions, 1 safe to close" "$out"
+assert_contains "sessions list: project, task, state, this one marked" "work  ·  task aaaa  ·  idle  ·  workspace ?  (this one)
+    safe to close" "$out"
+assert_contains "sessions list: says why not" "work  ·  task bbbb  ·  working  ·  workspace ?
+    keep open: still working" "$out"
+assert_contains "sessions list: points at what a crash took" "1 lost in a crash" "$out"
+printf '#!/usr/bin/env bash\necho "claude $* in $PWD child=${CLAUDE_CODE_CHILD_SESSION-unset} code=${CLAUDECODE-unset}"\n' > "$SS/bin/claude"; chmod +x "$SS/bin/claude"
+assert_eq "sessions resume: saved flags, saved folder, no inherited session markers" "claude --model sonnet --strict-mcp-config --mcp-config {\"mcpServers\":{}} --permission-mode plan --resume aaaa in $SS/plain child=unset code=unset" "$(CLAUDE_CODE_CHILD_SESSION=1 CLAUDECODE=1 sspy "$CRASH
+c.sessions_resume('aaaa')")"
+
 printf 'claude helper script tests: %d passed, %d failed\n' "$pass" "$fail"
 [[ "$fail" -eq 0 ]]
