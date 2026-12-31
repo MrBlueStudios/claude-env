@@ -20,6 +20,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 REPO = "MrBlueStudios/crew-vault"
@@ -268,11 +269,32 @@ def fetch_page(d, url, tools, read, missing, text):
     look(d, tools, read, missing, text)
 
 
+def thread_reader(url, post):
+    """Thread Reader's copy of a post oEmbed cut at "…", or None when it does not have all of it."""
+    status = re.search(r"/status/(\d+)", url)
+    if not status:
+        return None
+    _, page, _ = run("curl", "-sL", "-m", "60", "-H", "DNT: 1", f"https://r.jina.ai/https://threadreaderapp.com/thread/{status[1]}.html")
+    squash = lambda s: re.sub(r"[^\w…]", "", s.lower())
+    tail = squash(post[:-1])[-40:]  # the last words before the cut must be there, and go on
+    if re.search(re.escape(tail) + r"(?!…)\w", squash(page)):
+        return re.sub(r"!\[[^\]]*\]\([^)]*\)", "", page.split("Markdown Content:")[-1]).strip()
+
+
 def fetch_x(d, url, tools, read, missing, text):
     _, out, err = run("curl", "-sG", "-m", "30", "--data-urlencode", f"url={url}", "-d", "omit_script=1", "https://publish.x.com/oembed")  # fmt: skip
     try:
-        text.append(html.unescape(re.sub(r"<[^>]+>", " ", json.loads(out)["html"])))
-        read.append("post text")
+        quote = json.loads(out)["html"]
+        text.append(html.unescape(re.sub(r"<[^>]+>", " ", quote)))
+        post = html.unescape(re.sub(r"<[^>]+>", " ", quote.split("</p>")[0]))
+        post = re.sub(r"(\s*(https?://|pic\.twitter\.com/)\S+)+\s*$", "", post).rstrip()  # media links follow the cut
+        if not post.endswith("…"):
+            read.append("post text")
+        elif full := thread_reader(url, post):
+            text.append("full text (Thread Reader):\n" + full)
+            read.append("post text")
+        else:
+            missing.append("post text (cut off, Thread Reader has no full copy)")
     except (ValueError, KeyError):
         missing.append(f"post text ({err or 'no oembed'})")
     fetch_video(d, url, tools, [], [], text)
@@ -503,7 +525,44 @@ def self_test():
         except ValueError:
             continue
         raise AssertionError(bad)
+    x_self_test()
     print("self-test ok")
+
+
+def x_self_test():
+    """fetch_x with the network faked: a cut post is read in full from Thread Reader, or listed as missing."""
+    global run
+    real, head = run, "Markdown Content:\n24 views\n\nThe setup is vanilla. There is no one correct way to"
+    cut = "The setup is vanilla.<br><br>There is no one correct way to…"
+    full, login = head + " use it.", "Markdown Content:\nLogin with X to see your unrolled threads"
+    for post, page, ok in (
+        (cut, full, True),
+        (cut + ' <a href="https://t.co/a">pic.twitter.com/a</a>', full, True),
+        (cut, login, False),
+        (cut, head + "…", False),
+        (cut, "", False),
+        ("A short post", None, True),
+    ):
+        asked = []
+
+        def fake(*cmd, **_):
+            if "https://publish.x.com/oembed" in cmd:
+                return 0, json.dumps({"html": f"<blockquote><p>{post}</p>&mdash; a</blockquote>"}), ""
+            if cmd[-1] == "https://r.jina.ai/https://threadreaderapp.com/thread/9.html":
+                asked.append(cmd)
+                return 0, page, ""
+            return 1, "", ""
+
+        run, read, missing, text = fake, [], [], []
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                fetch_x(d, "https://x.com/a/status/9?s=20", {"yt-dlp": "yt-dlp"}, read, missing, text)
+        finally:
+            run = real
+        assert bool(asked) == (page is not None), post
+        assert ("post text" in read) == ok, (post, page, read)
+        assert any(m.startswith("post text") for m in missing) != ok, (post, page, missing)
+        assert ("way to use it." in "".join(text)) == (page == full), (post, page, text)
 
 
 if __name__ == "__main__":

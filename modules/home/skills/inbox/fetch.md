@@ -1,7 +1,7 @@
 # When `inbox.py` could not get a part
 
 `inbox.py fetch` already does the normal route for every kind: yt-dlp logged out for YouTube,
-Instagram, TikTok, Weibo, Bilibili and Facebook, whisper when there are no captions, oEmbed for X,
+Instagram, TikTok, Weibo, Bilibili and Facebook, whisper when there are no captions, oEmbed for X (plus Thread Reader through Jina for a cut post),
 clone plus README plus vet for GitHub, Jina Reader and the page's pictures for the rest, and
 uploaded files from `crew-vault/inbox-files/`. Open this file for a share whose `missing:` line is
 not empty. Links stay single-quoted in every command.
@@ -12,7 +12,8 @@ not empty. Links stay single-quoted in every command.
 |---|---|
 | Instagram, everything | Read the caption from `og:description` (`curl -sL -A 'Mozilla/5.0' '<url>'`), or from `https://www.instagram.com/reel/<id>/embed/captioned/`. Nothing there: wait or ask, below. |
 | Instagram story | Always needs a login. Judge the link and the sharer's text. |
-| X: pictures, thread, or a deleted post | oEmbed gives the first post's text only. Search the web for the post's own words or the tool it names. |
+| X: pictures, thread, or a deleted post | oEmbed gives the first post's text only, cut at about 280 characters. Search the web for the post's own words or the tool it names. |
+| X: post text cut off | A post ending in "…" is already looked up at `threadreaderapp.com/thread/<id>.html` through Jina; missing means it had a login page or no full copy. Search the web for the post's own words. |
 | Threads: video | Not in the page logged out. Judge the text and the cover picture, and search for the video it describes. |
 | Page: Jina error or empty | `defuddle parse '<url>' --md` if it is on PATH, else the page's meta tags. |
 | Diagram tools (excalidraw, figma, miro, …) | They draw in the browser: the title and the `og:image` are all there is. |
