@@ -88,7 +88,10 @@ let
       - `paths`: the note or docs the session should read; the first three are put in its prompt.
       Then run `cmode lint-backlog`; it names any item that would launch badly.
     - Only ${cfg.user.name} can do it (a password, a decision, a physical act): a `- [ ]` line under
-      the project's heading in the vault's `Inbox/My Todos.md`.
+      the project's heading in the vault's `Inbox/My Todos.md`, and in the same turn its guide:
+      `Guides/<slug>.md` in the vault (format: the my-todo skill, §3), linked on an indented
+      `[[Guides/<slug>]]` line under the item. A decision gets one too: the options, your
+      recommendation and what to reply. `cmode lint-backlog` names items without a guide.
     Look for an existing entry first and update it rather than adding a duplicate.
 
     ## Interfaces across repos or sessions

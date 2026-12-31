@@ -2292,7 +2292,11 @@ claude_todos:
       just test is green
     paths:
       - modules/home/scripts/cmode.py
-    note: Asked by Léon 2026-12-30. The pane's SITES_NOTE already says visits wait for this token.
+    note: >-
+      Asked by Léon 2026-12-30. Built 2026-12-31 (check_traffic, fmt_traffic in cmode.py); the queries
+      were run against the live account for all four hosts. Left: the token in
+      /run/agenix/cloudflare-analytics-token, a rebuild, and a look at the live pane. Unique visitors
+      are not shown: Cloudflare has them per zone only, bots included, so not for koro.blitsol.com.
   - id: cmode-backlog-sort-by-kind
     model: sonnet
     effort: low  # one key and one sort in an existing list

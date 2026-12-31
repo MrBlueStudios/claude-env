@@ -898,7 +898,7 @@ def todo_head_text(g, collapsed, show_done: bool) -> str:
 
 
 def todo_item_lines(it, width: int) -> list:
-    """One item as markup lines: glyph, wrapped text with a hanging indent, dim `guide` tag."""
+    """One item as markup lines: glyph, wrapped text with a hanging indent, `guide` / `no guide` tag."""
     glyph, colour = {
         " ": (f"[{CYAN}]○[/]", TEXT),
         "~": (f"[{DIM}]⏸[/]", DIM),
@@ -907,7 +907,8 @@ def todo_item_lines(it, width: int) -> list:
     plain = wrap_hang(
         it["text"], width - 2
     )  # 2 columns of indent under the project header
-    tag = it["guides"] and "guide"
+    # Backlog items come through here too, with a state but no guide of their own ("guides": None).
+    tag = "guide" if it["guides"] else "no guide" if it["guides"] == [] and it["state"] == " " else ""
     extra = []
     if tag and len(plain[-1]) + 2 + len(tag) <= width - 4:
         extra = [f"  [{DIM}]{tag}[/]"]
@@ -1390,7 +1391,7 @@ def backlog_item_lines(it, width: int, with_project: bool = False) -> list:
     badge = it.get("kind") if it.get("kind") in LAUNCH_PRESETS else "?"
     where = f"{it['project']}: " if with_project else ""
     lines = todo_item_lines(
-        {"state": " ", "text": f"[{badge}] {where}{it['text']}", "guides": []}, width
+        {"state": " ", "text": f"[{badge}] {where}{it['text']}", "guides": None}, width
     )
     if preview := launch_preview(it):
         lines.append(f"    [{DIM}]{esc(preview[: width - 6])}[/]")
@@ -1400,7 +1401,8 @@ def backlog_item_lines(it, width: int, with_project: bool = False) -> list:
 
 
 def lint_backlog(root: Path = BACKLOG_ROOT) -> int:
-    """`cmode lint-backlog`: every open backlog item that would launch badly, one line each."""
+    """`cmode lint-backlog`: every open backlog item that would launch badly, and every open item
+    in My Todos.md without a guide that exists, one line each."""
     servers, bad, broken = declared_mcp_servers(), 0, []
     for g in read_backlog(backlog_dirs(root), broken):
         for it in g["items"]:
@@ -1417,7 +1419,15 @@ def lint_backlog(root: Path = BACKLOG_ROOT) -> int:
         print(f"{bad} backlog item(s) with problems")
     if not (bad or broken):
         print("backlog: every open item is launchable")
-    return 1 if bad or broken else 0
+    bare = [
+        it
+        for g in read_todo_groups()
+        for it in g["items"]
+        if it["state"] == " " and not todo_guide_path(("item", it["line"], it))
+    ]
+    for it in bare:
+        print(f"{TODO_FILE}:{it['line'] + 1}  no guide: {it['text'][:70]}")
+    return 1 if bad or broken or bare else 0
 
 
 class TodoApp(PaneApp):
@@ -1443,6 +1453,7 @@ class TodoApp(PaneApp):
     async def on_mount(self) -> None:
         self._view = "list"
         self._guide_path = None
+        self._guide_todo = None
         self._rows = []
         self._dirs, self._dirs_at = [], 0.0
         self._collapsed, self._show_done, self._by_kind = todo_view()
@@ -1517,10 +1528,10 @@ class TodoApp(PaneApp):
         return TODO_FILE.stat().st_mtime
 
     async def action_swap(self) -> None:
-        # Opened from a todo with a guide, show that one; otherwise BRAIN's pick (SELECTION).
-        self._guide_path = (
-            todo_guide_path(self._cursor_row()) if self._view == "list" else None
-        )
+        # Opened from a todo, show its guide or say it has none; from elsewhere, BRAIN's pick.
+        row = self._cursor_row() if self._view == "list" else None
+        self._guide_path = todo_guide_path(row)
+        self._guide_todo = row[2]["text"] if row and row[0] == "item" else None
         self._view = "guide" if self._view == "list" else "list"
         await self.refresh_pane(force=True)
 
@@ -1559,6 +1570,9 @@ class TodoApp(PaneApp):
     def _build_guide(self):
         sel = SELECTION
         path = self._guide_path
+        if path is None and self._guide_todo:
+            msg = f"{esc(self._guide_todo)}\n\n[{WARN}]no guide for this todo yet[/]"
+            return [Static(msg, classes="empty")], ("GUIDE", "none · tab → my todo")
         if path is None and sel.is_file():
             candidate = Path(sel.read_text(errors="replace").strip())
             path = candidate if candidate.is_file() else None
@@ -2887,7 +2901,7 @@ class ArtifactsApp(PaneApp):
 
 # --- sites -------------------------------------------------------------------
 # Is each Blitsol domain up, how fast, and when does its certificate run out. Checks run from this
-# laptop only: a snapshot. Visits/traffic are not here (they need a Cloudflare read-only token).
+# laptop only: a snapshot. Visits come from Cloudflare's own per-host counts (check_traffic).
 
 DEFAULT_SITES = ["blitsol.com", "blitsol.nl", "blitsolhq.com", "koro.blitsol.com"]
 SITE_TIMEOUT = 5.0
@@ -2898,9 +2912,22 @@ TLS_WARN_DAYS = 14
 TLS_DOWN_DAYS = 3
 HOSTNAME = re.compile(r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$")
 SITES_NOTE = (
-    "checks run from this laptop: a snapshot, cannot alert when the laptop is off; "
-    "visits need a Cloudflare read-only token (not set up)"
+    "checks run from this laptop: a snapshot, cannot alert when the laptop is off"
 )
+NO_TOKEN_NOTE = (
+    "visits need a Cloudflare read-only token (not set up): "
+    "MY TODO, guide cloudflare-analytics-token"
+)
+TRAFFIC_NOTE = (
+    "visits = arrivals from outside the site by known browsers, estimated by Cloudflare from "
+    "samples; bots that pose as one still count, this pane's checks do not. page script = visits that ran "
+    "Cloudflare's JavaScript, the closest to real people"
+)
+CF_API = "https://api.cloudflare.com/client/v4"
+CF_TOKEN_FILE = Path(
+    os.environ.get("CMODE_CF_TOKEN_FILE") or "/run/agenix/cloudflare-analytics-token"
+)
+TRAFFIC_TTL = 900.0
 
 
 def sites_path() -> Path:
@@ -3076,6 +3103,142 @@ class SiteChecker:
             self.results.clear()
 
 
+def cf_call(path: str, body=None) -> dict:
+    """One Cloudflare API call with the read-only token; raises on HTTP and on GraphQL errors."""
+    req = urllib.request.Request(
+        CF_API + path,
+        data=None if body is None else json.dumps(body).encode(),
+        headers={
+            "Authorization": f"Bearer {CF_TOKEN_FILE.read_text().strip()}",
+            "Content-Type": "application/json",
+            "User-Agent": "cmode-sites/1",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=15) as r:
+        res = json.load(r)
+    if res.get("errors"):
+        raise RuntimeError(res["errors"][0].get("message", "Cloudflare error"))
+    return res
+
+
+def traffic_query(host: str, now: float) -> str:
+    """GraphQL for one host. `host` passed HOSTNAME, so it is safe inside the quotes."""
+
+    def when(older, newer):
+        a, b = (
+            time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - d * 86400))
+            for d in (older, newer)
+        )
+        return f'datetime_geq: "{a}", datetime_lt: "{b}"'
+
+    def group(alias, older, newer, fields, limit=1, pages=True):
+        only = (
+            ', edgeResponseStatus: 200, edgeResponseContentTypeName: "html"'
+            ', userAgentBrowser_neq: "Unknown", userAgentBrowser_notlike: "%Bot%"'
+        )
+        return (
+            f"{alias}: httpRequestsAdaptiveGroups(limit: {limit}, orderBy: [count_DESC], filter: "
+            f'{{{when(older, newer)}, requestSource: "eyeball", clientRequestHttpHost: "{host}"'
+            f"{only if pages else ''}}}) {{ {fields} }}"
+        )
+
+    zone = " ".join(
+        [
+            group("all", 1, 0, "count", pages=False),
+            group("day", 1, 0, "sum { visits }"),
+            group("week", 7, 0, "sum { visits }"),
+            group("before", 14, 7, "sum { visits }"),
+            group("days", 7, 0, "sum { visits } dimensions { date }", 8),
+            group("pages", 7, 0, "count dimensions { clientRequestPath }", 3),
+            group("countries", 7, 0, "count dimensions { clientCountryName }", 3),
+        ]
+    )
+    script = (
+        f'script: rumPageloadEventsAdaptiveGroups(limit: 1, filter: {{{when(7, 0)}, requestHost: "{host}"}})'
+        " { sum { visits } }"
+    )
+    return (
+        "query($zone: string!, $account: string!) { viewer { "
+        f"zones(filter: {{zoneTag: $zone}}) {{ {zone} }} "
+        f"accounts(filter: {{accountTag: $account}}) {{ {script} }} }} }}"
+    )
+
+
+def check_traffic(host: str, call=cf_call) -> dict:
+    """Visits, trend, top pages and countries for one host. SiteChecker catches what this raises.
+
+    The source is replaceable: fmt_traffic reads only this dict (Umami follows). None = no data.
+    """
+    now = time.time()
+    zones = call("/zones?per_page=50")["result"]
+    zone = max(
+        (z for z in zones if host == z["name"] or host.endswith("." + z["name"])),
+        key=lambda z: len(z["name"]),
+        default=None,
+    )
+    if zone is None:
+        raise RuntimeError("the token cannot see this domain")
+    ids = {"zone": zone["id"], "account": zone["account"]["id"]}
+    view = call("/graphql", {"query": traffic_query(host, now), "variables": ids})["data"]["viewer"]
+    z, acc = view["zones"][0], view["accounts"][0]
+
+    def visits(rows):
+        return rows[0]["sum"]["visits"] if rows else None
+
+    per_day = {r["dimensions"]["date"]: r["sum"]["visits"] for r in z["days"]}
+    dates = [time.strftime("%Y-%m-%d", time.gmtime(now - d * 86400)) for d in range(6, -1, -1)]
+    return {
+        "host": host,
+        "source": "Cloudflare",
+        "error": "",
+        "at": now,
+        "requests": z["all"][0]["count"] if z["all"] else None,
+        "day": visits(z["day"]),
+        "week": visits(z["week"]),
+        "before": visits(z["before"]),
+        "days": [per_day.get(d, 0) for d in dates],
+        "pages": [(r["dimensions"]["clientRequestPath"], r["count"]) for r in z["pages"]],
+        "countries": [(r["dimensions"]["clientCountryName"], r["count"]) for r in z["countries"]],
+        "script": visits(acc["script"]),
+    }
+
+
+def sparkline(values) -> str:
+    top = max(values, default=0)
+    return "".join("▁▂▃▄▅▆▇█"[round(7 * v / top) if top else 0] for v in values)
+
+
+def fmt_traffic(t, now: float) -> str:
+    """The visits lines under one domain; t is None while its first query runs."""
+    if t is None:
+        return f"  [{DIM}]visits loading…[/]"
+    if t["error"]:
+        return f"  [{WARN}]visits: {_esc(t['error'])}[/]"
+
+    def num(n):
+        return "no data" if n is None else f"{n:,}"
+
+    def top(pairs):
+        return " · ".join(f"{_esc(str(k)[:32])} {n:,}" for k, n in pairs)
+
+    asof = f"{t['source']}, {fmt_age(now - t['at'])}"
+    total = f"all requests 24h, bots included: {num(t['requests'])}"
+    if t["week"] is None:
+        return f"  visits 7d: no data\n  [{DIM}]{total} · {asof}[/]"
+    trend = ""
+    if t["before"]:
+        trend = f" ({(t['week'] - t['before']) / t['before']:+.0%} on the week before)"
+    return "\n".join(
+        [
+            f"  visits 24h [b]{num(t['day'])}[/b] · 7d [b]{num(t['week'])}[/b]{trend}"
+            f"  [{CYAN}]{sparkline(t['days'])}[/]",
+            f"  [{DIM}]page loads 7d: {top(t['pages'])}[/]",
+            f"  [{DIM}]by country 7d: {top(t['countries'])}[/]",
+            f"  [{DIM}]page script 7d: {num(t['script'])} · {total} · {asof}[/]",
+        ]
+    )
+
+
 def _esc(text: str) -> str:
     return text.replace("[", r"\[")  # Rich would read [..] as markup
 
@@ -3101,15 +3264,18 @@ def fmt_site(res, now: float) -> str:
 
 
 class SitesApp(PaneApp):
-    """Up/down, latency and TLS days left for each domain in sites.txt."""
+    """Up/down, latency, TLS days left and visits for each domain in sites.txt."""
 
     TITLE_TEXT = "SITES"
     POLL = 5.0
     checker = None
+    traffic = None
 
     async def action_force(self) -> None:
         if self.checker:
             self.checker.invalidate()
+        if self.traffic:
+            self.traffic.invalidate()
         await super().action_force()
 
     def build(self):
@@ -3122,11 +3288,19 @@ class SitesApp(PaneApp):
                 "",
             )
         got = self.checker.poll(hosts)
+        has_token = CF_TOKEN_FILE.is_file()
+        if has_token and self.traffic is None:
+            self.traffic = SiteChecker(check_traffic, ttl=TRAFFIC_TTL)
+        visits = self.traffic.poll(hosts) if has_token else {}
         now = time.time()
         widgets = []
         for h in hosts:
-            widgets += [Static(fmt_site(got.get(h), now)), Static("")]
-        widgets.append(Static(f"[{DIM}]{SITES_NOTE}[/]"))
+            text = fmt_site(got.get(h), now)
+            if has_token:
+                text += "\n" + fmt_traffic(visits.get(h), now)
+            widgets += [Static(text), Static("")]
+        note = TRAFFIC_NOTE if has_token else NO_TOKEN_NOTE
+        widgets.append(Static(f"[{DIM}]{SITES_NOTE}; {note}[/]"))
         down = sum(
             1
             for r in got.values()

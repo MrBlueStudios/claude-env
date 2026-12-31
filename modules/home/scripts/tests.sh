@@ -746,7 +746,7 @@ printf '{"id":"1","subject":"newer task","status":"pending"}' > "$CT/.claude/tas
 # ctpy SESSION_ID 'python': import cmode with textual stubbed, as session SESSION_ID, run the snippet.
 # XDG_RUNTIME_DIR holds the global state files (council, selection) the panes must scope.
 CTRUN="$CT/run"; mkdir -p "$CTRUN"
-ctpy() { PYTHONDONTWRITEBYTECODE=1 HOME="$CT" XDG_RUNTIME_DIR="$CTRUN" CMODE_SESSION_ID="$1" CMODE_CLAUDE_WIN="${CT_WIN:-7}" python3 -B -I - "$HERE" "$2" <<'PY' 2>&1
+ctpy() { PYTHONDONTWRITEBYTECODE=1 CMODE_CF_TOKEN_FILE=/nonexistent HOME="$CT" XDG_RUNTIME_DIR="$CTRUN" CMODE_SESSION_ID="$1" CMODE_CLAUDE_WIN="${CT_WIN:-7}" python3 -B -I - "$HERE" "$2" <<'PY' 2>&1
 import sys, types, importlib.util
 class _M(types.ModuleType):
     def __getattr__(self, n): return type(n, (), {"__init__": lambda s, *a, **k: None})
@@ -1095,6 +1095,10 @@ mkdir -p "$CT/project-brain/Guides"; printf -- '---\nk: v\n---\nalpha first guid
 assert_contains "cmode todo: guide path resolves to the item's own guide" "Guides/alpha-first.md" "$(tdpy 'print(c.todo_guide_path(("item", 1, {"guides": ["alpha-first"]})))')"
 assert_contains "cmode todo: first existing guide wins" "Guides/alpha-first.md" "$(tdpy 'print(c.todo_guide_path(("item", 1, {"guides": ["nope", "alpha-first"]})))')"
 assert_contains "cmode todo: no guide link gives None" "None None None" "$(tdpy 'print(c.todo_guide_path(("item", 1, {"guides": []})), c.todo_guide_path(("item", 1, {"guides": ["nope"]})), c.todo_guide_path(("item", 1, {"guides": ["../Inbox/My Todos"]})))')"
+assert_contains "cmode todo: an open item without a guide says so, a done one does not" "second open item, no guide  no guide|finished early  guide" "$(tdpy 'i = c.read_todo_groups()[1]["items"]; print("|".join(plain(c.todo_item_lines(i[n], 80)[0])[4:] for n in (3, 0)))')"
+assert_contains "cmode todo: tab on an item without a guide says so, not BRAIN's pick" "second open item, no guide" "$(tdpy 'c.Static = lambda t, **k: t; a = c.TodoApp(); a._guide_path = None; a._guide_todo = "second open item, no guide"; c.SELECTION.write_text(str(c.TODO_FILE)); print(a._build_guide()); c.SELECTION.unlink()')"
+assert_contains "lint-backlog: names an open todo without a guide, not one that has it" "no guide: second open item, no guide" "$(tdpy 'c.lint_backlog(c.Path("/nonexistent"))')"
+assert_lacks    "lint-backlog: a todo with a guide is not named" "no guide: first open" "$(tdpy 'c.lint_backlog(c.Path("/nonexistent"))')"
 assert_contains "cmode todo: header row has no guide" "None" "$(tdpy 'print(c.todo_guide_path(("head", "alpha", {"items": []})), c.todo_guide_path(None))')"
 assert_contains "cmode todo: build() reports open/total" "open 2/6" "$(tdpy 'a = c.TodoApp(); a._view = "list"; a._rows = []; a._collapsed = set(); a._show_done = False; print(a.build()[1])')"
 assert_contains "cmode todo: no file says so" "'empty'" "$(ctpy mine 'c.TODO_FILE = c.TODO_FILE.with_name("none.md"); a = c.TodoApp(); a._view = "list"; a._rows = []; a._collapsed = set(); a._show_done = False; print(a.build()[1])')"
@@ -1253,7 +1257,7 @@ assert_contains "lint-backlog: names path and line of bytes that are not UTF-8" 
 assert_contains "lint-backlog: counts the unparsable files" "3 state file(s) do not parse" "$out"
 assert_lacks    "lint-backlog: a parsable file without a backlog is not reported" "nobacklog" "$out"
 rm -r "$LB/syn" "$LB/date" "$LB/bin"
-assert_contains "lint-backlog: parsable files pass" "rc 0" "$(lbpy)"
+assert_contains "lint-backlog: parsable files and no guide-less todo pass" "rc 0" "$(ctpy mine "c.TODO_FILE = c.Path('/nonexistent'); print('rc', c.lint_backlog(c.Path('$LB')))")"
 
 # ── cmode artifacts pane (fifth dash tab): claude-artifacts --json rows, grouped by kind ──
 # Interfaces: `claude-artifacts --all --session <id> --limit 200 --json` (owner claude-artifacts.py; rows
@@ -1629,7 +1633,44 @@ a = c.SitesApp(); a.checker = K(); w, head = a.build()'
 assert_contains "cmode sites: header counts up and down" "('SITES', '1 up · 1 down') 5" "$(ctpy x "import time
 $FK
 print(head, len(w))")"
-assert_contains "cmode sites: footer says what the checks cannot do" "cannot alert when the laptop is off; visits need a Cloudflare read-only token (not set up)" "$(ctpy x 'print(c.SITES_NOTE)')"
+assert_contains "cmode sites: footer says what the checks cannot do" "cannot alert when the laptop is off" "$(ctpy x 'print(c.SITES_NOTE)')"
+# Visits: Cloudflare GraphQL (owner: Cloudflare; the response below has its real shape, made-up numbers).
+# The token file is CMODE_CF_TOKEN_FILE; ctpy points it at nothing, so no test reads the real one.
+TR='
+import json
+G = lambda n: [{"sum": {"visits": n}}]
+seen = []
+def call(path, body=None):
+    seen.append((path, body))
+    if path.startswith("/zones"): return {"result": [{"id": "z1", "name": "a.test", "account": {"id": "acc"}}]}
+    day = time.strftime("%Y-%m-%d", time.gmtime())
+    zone = {"all": [{"count": 1234}], "day": G(50), "week": G(400), "before": G(800),
+        "days": [{"dimensions": {"date": day}, "sum": {"visits": 11}}],
+        "pages": [{"count": 30, "dimensions": {"clientRequestPath": "/[nl]"}}],
+        "countries": [{"count": 40, "dimensions": {"clientCountryName": "NL"}}]}
+    if EMPTY: zone = {k: [] for k in zone} | {"all": [{"count": 700}]}
+    return {"data": {"viewer": {"zones": [zone], "accounts": [{"script": [] if EMPTY else G(3)}]}}}
+'
+trf() { ctpy x "import time
+EMPTY = $1
+$TR
+$2"; }
+assert_contains "cmode sites: visits, trend and today last in the sparkline" "visits 24h [b]50[/b] · 7d [b]400[/b] (-50% on the week before)  [$(ctpy x 'print(c.CYAN)')]▁▁▁▁▁▁█" "$(trf False 'print(c.fmt_traffic(c.check_traffic("koro.a.test", call), time.time()))')"
+assert_contains "cmode sites: pages are escaped, bots and source are named" "/\[nl] 30" "$(trf False 'print(c.fmt_traffic(c.check_traffic("a.test", call), time.time()))')"
+assert_contains "cmode sites: page-script visits, total and source" "page script 7d: 3 · all requests 24h, bots included: 1,234 · Cloudflare, 0s ago" "$(trf False 'print(c.fmt_traffic(c.check_traffic("a.test", call), time.time()))')"
+assert_contains "cmode sites: no rows is no data, not 0" "visits 7d: no data" "$(trf True 'print(c.fmt_traffic(c.check_traffic("a.test", call), time.time()))')"
+assert_contains "cmode sites: a subdomain queries its parent zone for its own host" "z1 True" "$(trf False 'c.check_traffic("koro.a.test", call); b = seen[1][1]; print(b["variables"]["zone"], "clientRequestHttpHost: \"koro.a.test\"" in b["query"])')"
+assert_contains "cmode sites: a zone the token cannot see is an error, not 0" "visits: the token cannot see this domain" "$(trf False 'k = c.SiteChecker(lambda h: c.check_traffic(h, call)); k.poll(["nota.test"]); k.wait(); print(c.fmt_traffic(k.poll(["nota.test"])["nota.test"], time.time()))')"
+assert_contains "cmode sites: a GraphQL error on HTTP 200 raises, without the token" "bad scope False" "$(printf 'sekret' > "$ST/tok"; ctpy x "import io
+c.CF_TOKEN_FILE = c.Path('$ST/tok'); sent = []
+def fake(req, timeout): sent.append(req); return io.BytesIO(b'{\"errors\": [{\"message\": \"bad scope\"}]}')
+c.urllib.request.urlopen = fake
+try: c.cf_call('/graphql', {})
+except RuntimeError as e: assert sent[0].headers['Authorization'] == 'Bearer sekret'; print(e, 'sekret' in str(e))")"
+assert_contains "cmode sites: without a token the footer says how to get one" "guide cloudflare-analytics-token" "$(ctpy x "import time
+$FK
+c.Static = lambda t, **k: t
+print(a.build()[0][-1])")"
 assert_contains "cmode sites: registered as a pane" "True" "$(ctpy x 'print(c.APPS["sites"] is c.SitesApp)')"
 assert_contains "claude-mode: dash has a sites tab" "for label in todo brain status artifacts sites; do" "$CMS"
 
