@@ -1210,7 +1210,18 @@ def launch_argv(todo, project_dir, servers=None):
         model[6:] if _is_local(model) else model if model in MODELS else preset["model"]
     )
     effort = todo.get("effort") if todo.get("effort") in EFFORTS else preset["effort"]
-    settings = json.dumps({"effortLevel": effort}, separators=(",", ":"))
+    builtin = "builtin" in preset and list(
+        dict.fromkeys(
+            preset["builtin"].split(",")
+            + [t.split("(")[0] for t in extra]
+            + (["Skill"] if skills else [])
+        )
+    )
+    settings = {"effortLevel": effort}
+    if builtin and "Skill" not in builtin:
+        # its start hook orders a Skill call before anything else, which can only fail here
+        settings["enabledPlugins"] = {"superpowers@superpowers-marketplace": False}
+    settings = json.dumps(settings, separators=(",", ":"))
     mcp = json.dumps(
         {"mcpServers": {**preset.get("mcp", {}), **chosen}}, separators=(",", ":")
     )
@@ -1218,13 +1229,8 @@ def launch_argv(todo, project_dir, servers=None):
     # strict drops every server not named here, claude.ai connectors included; `connectors: true` keeps them
     strict = [] if todo.get("connectors") is True else ["--strict-mcp-config"]
     argv += strict + ["--mcp-config", mcp]
-    if "builtin" in preset:
-        builtin = (
-            preset["builtin"].split(",")
-            + [t.split("(")[0] for t in extra]
-            + (["Skill"] if skills else [])
-        )
-        argv += ["--tools", ",".join(dict.fromkeys(builtin))]
+    if builtin:
+        argv += ["--tools", ",".join(builtin)]
     if "tools" in preset or extra:
         allowed = ([preset["tools"]] if "tools" in preset else []) + extra
         argv += ["--allowedTools", ",".join(allowed)]
