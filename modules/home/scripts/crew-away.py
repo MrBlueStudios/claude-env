@@ -84,10 +84,10 @@ def slice_limits(avail):
 
 SCOPE = "-p MemoryHigh=4G -p MemoryMax=6G -p MemorySwapMax=1G -p OOMPolicy=continue"  # each one
 CONT = "Continue your run from where it stopped ({why}). Check your branch and files first; every rule of your brief still holds. End with RUN COMPLETE."
-# shortcut: the aliases resolve to these on 2026-12-08; update the table when a new model ships.
+# shortcut: the aliases resolve to these on 2026-12-31; update the table when a new model ships.
 MODELS = {
-    "opus": "Opus 5.5",
-    "sonnet": "Sonnet 5.5",
+    "opus": "Opus 5.6",
+    "sonnet": "Sonnet 5.6",
     "haiku": "Haiku 5.5",
     "fable": "Fable 5.2",
 }
@@ -95,7 +95,7 @@ QUICK = 600  # a job done sooner than this is flagged "check depth"
 
 
 def model_name(m):
-    """'sonnet' or 'claude-sonnet-5-5' -> 'Sonnet 5.5', for the commit trailer."""
+    """'sonnet' -> 'Sonnet 5.6', 'claude-opus-5-5' -> 'Opus 5.5', for the commit trailer."""
     f = re.fullmatch(r"claude-([a-z]+)-(\d+)-(\d+)", m)
     return MODELS.get(m) or (f"{f[1].title()} {f[2]}.{f[3]}" if f else m)
 
@@ -977,8 +977,9 @@ def brief_names_the_real_model(tmp):
     D.step()
     D.step()
     a, b = (p["prompt"] for p in D.s.launched)
-    assert "Claude Sonnet 5.5 <noreply" in a and "<MODEL>" not in a, a
-    assert "Claude Opus 5.5" in b, b
+    assert "Claude Sonnet 5.6 <noreply" in a and "<MODEL>" not in a, a
+    assert "Claude Opus 5.6" in b, b
+    assert model_name("claude-opus-5-5") == "Opus 5.5"
 
 
 # 5. Done in under 10 minutes: probably shallow, so it is flagged.

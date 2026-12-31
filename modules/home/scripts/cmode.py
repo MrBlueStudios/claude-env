@@ -1054,7 +1054,8 @@ CONTEXT_FILES = 3  # linked notes inlined into the prompt
 CONTEXT_CHARS = 4000  # per note, so a big file cannot crowd out the task
 
 
-MODELS = ("haiku", "sonnet", "opus", "fable")
+# claude-opus-5-5 is a pin for the work Opus 5.6 reroutes to it anyway (user-config.nix says which)
+MODELS = ("haiku", "sonnet", "opus", "fable", "claude-opus-5-5")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 

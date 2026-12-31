@@ -2068,7 +2068,8 @@ claude_todos:
       commit-trailer names in crew-away.py and its asserts, and let cmode items pin `claude-opus-5-5`
       for pretraining, architecture or crypto work that 5.6 reroutes
     kind: build
-    status: open
+    status: done
+    closed: '2026-12-31'
     added: '2026-12-27'
     done_when: >-
       `just test` passes, crew-away.py names 5.6 models in trailers, cmode lint-backlog accepts a pinned

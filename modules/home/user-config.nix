@@ -81,7 +81,10 @@ let
         haiku for mechanical edits, sonnet for normal building and research, opus for security,
         money, architecture, legal or anything where a subtle mistake is expensive,
         `local:<ollama model>` for offline, private or free bulk work and where an uncensored
-        model is the point (slow on this laptop's iGPU). `effort` is how much thinking comes
+        model is the point (slow on this laptop's iGPU). Pin `claude-opus-5-5` instead for LLM
+        pretraining work (training data, tokenizers, architectures, optimizers, scaling) and for
+        research on cryptography, number theory, complexity theory or quantum algorithms: 5.6
+        reroutes those to 5.5. `effort` is how much thinking comes
         before acting: low when the steps are obvious, medium with a few decisions, high or
         xhigh when it is ambiguous, has many parts or is hard to undo. When it differs from the
         kind's default, say why in a comment on the `model:` line.
