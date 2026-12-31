@@ -1878,8 +1878,11 @@ claude_todos:
     - writing-skills
     paths:
     - crew-vault/Ideas/corrections-become-checks.md
-    note: 'Recovered 2026-12-23: Ideas/corrections-become-checks.md had a next step that never reached the
-      board.'
+    note: >-
+      Recovered 2026-12-23: Ideas/corrections-become-checks.md had a next step that never reached the board. Order for the
+      rung, agreed with Léon 2026-12-31: a computer can check it, make it a check or hook; the same steps every time, a
+      script; judgement in a clear situation, a skill; always true, one line in the global rules; seen in fewer than three
+      sessions, nothing yet.
   - id: ct-advisor-ab-result
     model: sonnet
     effort: medium
@@ -2548,8 +2551,9 @@ claude_todos:
     text: >-
       Build a table of 100 or more people who know AI well and have shared their setups or improvement ideas, with links, dates and how they are connected
     kind: research
-    status: open
+    status: done
     added: '2026-12-31'
+    closed: '2026-12-31'
     done_when: >-
       research/ai-people/people.csv has at least 100 people with name, occupation, employer, each shared setup or idea with its link, the date shared and its age, the tool it is about and the main idea in one line; research/ai-people/connections.csv lists who is connected to whom, how, and the source; every link was opened, and a readable summary with the gaps is in research/ai-people/README.md
     paths:
@@ -2569,7 +2573,8 @@ claude_todos:
     text: >-
       Use the table of AI people to find what we should change in our own Claude setup
     kind: research
-    status: blocked
+    status: done
+    closed: '2026-12-31'
     added: '2026-12-31'
     done_when: >-
       research/ai-people/lessons.md lists the ideas that several unconnected people share, where they disagree, what we already do, and what we lack; the best ten have a small test each on the board, and nothing in the setup is changed in this step
@@ -2582,6 +2587,292 @@ claude_todos:
     - Bash
     note: >-
       Asked 2026-12-31, step 2. Starts when ai-people-table is done. People from one company or who copy each other count as one voice, which is why the connections are tracked. Newer advice weighs more than old.
+  # The ten tests from research/ai-people/lessons.md. Each one works on a scratch copy and changes no setting.
+  - id: ai-lesson-verify-recipe
+    model: sonnet
+    effort: high  # planted bugs and equal arms decide whether the result means anything
+    text: >-
+      Test whether a one-page "start the site and prove it works" recipe makes Claude catch bugs that blitsol-com's own checks miss
+    kind: research
+    status: open
+    added: '2026-12-31'
+    tools: [Write, Edit, Bash]
+    done_when: >-
+      In a scratch clone of ~/Projects/Blitsol/blitsol-com, three planted runtime bugs that pass `just test` were each
+      reviewed three times with and three times without the recipe, the test's row in lessons.md has the catches per arm
+      and a yes or no (yes = at least 2 more of 9 caught), and the recipe text is saved with the result if yes
+    paths:
+    - research/ai-people/lessons.md
+    - docs/overnight-runs.md
+    note: >-
+      Runs as part of setup-proof-first; not on its own.
+      Use playwright-cli against the local dev server only. The same idea was filed on 2026-12-19 as
+      ct-verify-skill-pilot, but only on the unlanded branch auto/2026-12-19-final-report; its
+      research/ai-setups-of-top-engineers.md names pstack's create-verification-skill (MIT) as a template.
+  - id: ai-lesson-own-task-set
+    model: sonnet
+    effort: high  # the other comparisons lean on this set, so weak tasks would mislead them too
+    text: >-
+      Build a small set of three past fixes from our own repos and replay each three times, to see whether it can show a quality difference
+    kind: research
+    status: open
+    added: '2026-12-31'
+    tools: [Write, Edit, Bash]
+    done_when: >-
+      Three fixes are listed with parent commit, prompt and the withheld tests that grade them, nine runs are scored, and
+      the test's row in lessons.md says which tasks are sometimes failed (none failed = too easy, pick harder ones once, then stop)
+    paths:
+    - research/ai-people/lessons.md
+    - docs/unhobbling-audit-2026-12-28.md
+    - docs/overnight-runs.md
+    note: >-
+      Reuse the audit's method for fix 9929655, which nearly every run passed, so choose harder fixes. Sessions run in
+      scratch clones with the later commits removed. This repo is public: keep cost and usage figures out of it.
+  - id: ai-lesson-reviewer-runs-code
+    model: opus  # judging true and false findings is the whole test
+    effort: medium
+    text: >-
+      Compare a checker that only reads with one that may run code, on ten review findings of which half are false
+    kind: research
+    status: open
+    added: '2026-12-31'
+    tools: [Write, Edit, Bash]
+    done_when: >-
+      Ten findings with a known answer were each checked by both, using the disprove prompt from /review, and the test's
+      row in lessons.md has the right answers per checker and a yes or no (yes = running code gets at least 2 more right)
+    paths:
+    - research/ai-people/lessons.md
+    - modules/home/skills.nix
+    note: >-
+      Runs as part of setup-proof-first; not on its own.
+      Take real bugs from past fix commits for the true half. The running checker works in a scratch clone only. The
+      reviewer agent has Read, Glob and Grep today; do not edit it in this step.
+  - id: ai-lesson-property-tests
+    model: sonnet
+    effort: medium
+    text: >-
+      Spend one hour on property tests for writing and reading a crew-memory note, and see if they find a bug the suite misses
+    kind: research
+    status: open
+    added: '2026-12-31'
+    tools: [Write, Edit, Bash]
+    done_when: >-
+      In a scratch copy of crew-memory, the listed properties (what write_note stores, read_meta and read_body give back;
+      rendering twice changes nothing) ran on generated notes, and the test's row in lessons.md names each real bug with
+      its smallest example, or says none, and a yes or no
+    paths:
+    - research/ai-people/lessons.md
+    - crew-memory/tools/crew_memory/vault.py
+    - crew-memory/tools/tests.py
+    note: >-
+      Hypothesis is MPL-2.0: fine as a test-only tool, not for code we ship. Take it from nixpkgs in a temporary shell.
+      Write the list of properties first. A real bug becomes its own todo in crew-memory.
+  - id: ai-lesson-done-check-replay
+    model: sonnet
+    effort: medium
+    text: >-
+      Count in past transcripts how often a session changed code and then stopped without running any test, lint or build
+    kind: research
+    status: open
+    added: '2026-12-31'
+    tools: [Write, Edit, Bash]
+    done_when: >-
+      A script counted the last 30 days, ten of its hits were checked by hand for false alarms, and the test's row in
+      lessons.md has the share of code-changing sessions and a yes or no on a Stop hook that only logs (yes = above 10%)
+    paths:
+    - research/ai-people/lessons.md
+    - modules/home/hooks.nix
+    note: >-
+      Runs as part of setup-proof-first; not on its own.
+      Read-only on ~/.claude/projects. Write down counts only, never text from a transcript. No hook is installed here.
+  - id: ai-lesson-guard-spellings
+    model: opus  # a safety hook; a missed route is the expensive kind of mistake
+    effort: medium
+    text: >-
+      Feed the guard twenty other ways to force-push and list the ones it lets through
+    kind: research
+    status: open
+    added: '2026-12-31'
+    tools: [Write, Edit, Bash]
+    done_when: >-
+      Twenty commands were given to guard.sh as text, the way guard-test.sh does it, the ones that pass are confirmed as
+      real force pushes against a throwaway local repo, and the test's row in lessons.md has the count and a yes or no on
+      a git without force push (Nix overlay) as the fix
+    paths:
+    - research/ai-people/lessons.md
+    - modules/system/claude-code/guard.sh
+    - modules/system/claude-code/guard-test.sh
+    note: >-
+      Never run them against a real remote. This repo is public: if something gets through, tell Léon and file the fix
+      before the exact command is written here. Include jj, git options before `push`, config settings and scripts.
+  - id: ai-lesson-reset-vs-compact
+    model: sonnet
+    effort: high  # both arms need the same fair questions, written before the runs
+    text: >-
+      Compare compaction with a handoff file on ten questions about a long finished session
+    kind: research
+    status: open
+    added: '2026-12-31'
+    tools: [Write, Edit, Bash]
+    done_when: >-
+      Two finished sessions above 200,000 tokens were each forked twice, once compacted and once turned into a /handoff
+      file read by a new session, both answered the same ten questions, and the test's row in lessons.md has the scores and a
+      yes or no on resetting at about 200,000 tokens (yes = the handoff answers at least as many)
+    paths:
+    - research/ai-people/lessons.md
+    - docs/unhobbling-audit-2026-12-28.md
+    note: >-
+      Adds the reset arm to ct-unhobbling-measurements, which plans the compaction point; give it the result. Use
+      --fork-session so the originals stay as they are. This repo is public: scores only, no session text or usage figures.
+  - id: ai-lesson-memory-expiry
+    model: sonnet
+    effort: medium
+    text: >-
+      Check 30 Claude memory files against today's repos and count how many are out of date
+    kind: research
+    status: open
+    added: '2026-12-31'
+    tools: [Write, Edit, Bash]
+    done_when: >-
+      Thirty files picked at random from ~/.claude/projects/*/memory are marked true, wrong or cannot tell, each with the
+      file or command that shows it, and the test's row in lessons.md has the counts and a yes or no on a review date (yes = more
+      than 20% wrong)
+    paths:
+    - research/ai-people/lessons.md
+    note: >-
+      Change no memory file; give Léon the list of wrong ones. This repo is public: counts only, no memory text.
+  - id: ai-lesson-code-wins-line
+    model: sonnet
+    effort: medium
+    text: >-
+      Test whether the line "When the instructions and the existing code disagree, the code wins, and say so" stops Claude following an outdated CLAUDE.md
+    kind: research
+    status: open
+    added: '2026-12-31'
+    tools: [Write, Edit, Bash]
+    done_when: >-
+      A small scratch repo whose CLAUDE.md contradicts its code got ten runs with and ten without the line, and the test's row
+      in lessons.md has, per arm, how often the code was followed and the conflict reported, and a yes or no (yes = at
+      least 3 more of 10)
+    paths:
+    - research/ai-people/lessons.md
+    - docs/overnight-runs.md
+    note: >-
+      Find and open the October paper that Nate Herk describes first; the claim rests on that video alone. Also try one
+      case where the instruction is right and the code is wrong, because the line could do harm there.
+  - id: ai-lesson-setup-vs-plain
+    model: opus  # may lead to cutting rules everyone relies on
+    effort: high
+    text: >-
+      Run our own task set with our setup and with plain Claude Code, and see which does better
+    kind: research
+    status: blocked
+    blocked_by: [ai-lesson-own-task-set]
+    added: '2026-12-31'
+    tools: [Write, Edit, Bash]
+    done_when: >-
+      Each task ran three times per arm (our setup, and --safe-mode), graded by the withheld tests and by lines changed,
+      and the test's row in lessons.md says which parts of the setup earn their place and which to propose cutting
+    paths:
+    - research/ai-people/lessons.md
+    - docs/unhobbling-audit-2026-12-28.md
+    note: >-
+      Shankar and Cherny run almost plain, Sanglard and Vercel do not. The managed guard must stay on in both arms:
+      check that first. This repo is public: keep cost and usage figures out of it.
+  - id: inbox-x-cut-posts
+    model: sonnet
+    effort: medium
+    text: >-
+      Make /inbox notice when X cut a post short, and fetch the full text from Thread Reader
+    kind: build
+    status: done
+    closed: '2026-12-31'
+    added: '2026-12-31'
+    done_when: >-
+      a post that ends in "…" is looked up at threadreaderapp.com through Jina Reader, a post that is still cut is listed
+      under missing instead of read, inbox.py's self-check covers both cases, fetch.md says so, and `just test` passes
+    paths:
+    - modules/home/skills/inbox/inbox.py
+    - modules/home/skills/inbox/fetch.md
+    note: >-
+      Today fetch_x reports "post text" as read even when oEmbed returns only about the first 280 characters. Measured
+      2026-12-31: Thread Reader had the full text for 2 of 3 cut posts (bcherny 2007179832300581177, AndrewYNg
+      2071988145667928442) and a login page for the third (swyx 2065307558198567206).
+      The working copy holds other sessions' uncommitted work: commit only your own files, by name, and do not push,
+      because the audit commit below it has to stay local.
+  - id: sessions-list-restore
+    model: sonnet
+    effort: high  # a wrong "safe to close" loses work, and a restore that opens everything at once runs out of memory
+    text: >-
+      One command that lists every open Claude session on this laptop (project, task, working or waiting for Léon,
+      uncommitted or unpushed work, safe to close or why not) and can reopen the ones that were open before a crash
+    kind: build
+    status: open
+    added: '2026-12-31'
+    done_when: >-
+      the list covers sessions in all projects and says "safe to close" only when nothing is running, waiting, uncommitted
+      or unpushed; the set of open sessions with folder and workspace is saved while they run, so a restore works after a
+      crash; a restore was tried with two test sessions; both parts have a test that can fail and `just test` is green; and
+      Léon was asked whether the hand-written claude-restore and claude-layout can go
+    paths:
+    - modules/home/scripts/cmode.py
+    - ~/.local/bin/claude-restore
+    - ~/.local/bin/claude-layout
+    note: >-
+      Extend what exists: cmode.py has scan_sessions and session_rows (working, waiting, stalled, one project at a time)
+      and launch_session; claude-layout has window_of (session to window). claude-restore and claude-layout hold fixed
+      session ids from one old crash and are not in Nix. Reopen a few at a time: many sessions at once ran this laptop out
+      of memory (memory note parallel-sessions-oom in the ~/Projects memory folder), and see
+      launching-claude-sessions-from-bash and closing-claude-sessions-kills-children there. The list only reports: it
+      never closes a session. The main folder holds another session's uncommitted work in cmode.py
+      (crew-questions-to-my-todos): make your changes in your own `jj workspace add`, started from the parent of the
+      working copy, and commit there. Do not push, because the audit commit has to stay local.
+  - id: recount-typed-themes
+    model: sonnet
+    effort: medium
+    text: >-
+      Recount what Léon keeps typing to Claude, 30 days after the three rules of 2026-12-31 (push, password window, clear
+      requests), and propose removing each rule that did not help
+    kind: research
+    status: paused
+    added: '2026-12-31'
+    recheck: '2027-01-30'
+    done_when: >-
+      the new counts stand next to the 2026-12-31 baseline in ~/.local/state/claude-observe/typed-themes/, Léon has a keep
+      or remove advice per rule, and the all.json, fu.txt and op.txt files the scripts write are deleted
+    tools:
+    - Bash
+    - Write
+    paths:
+    - ~/.local/state/claude-observe/typed-themes/baseline-2026-12-31.txt
+    note: >-
+      Run dump.py and then tally.py from that folder; they write to the current folder. Their output holds private
+      messages and counts, and this repo is public: nothing from it goes in here. Compare per session, not in totals, and
+      count from the day the rules went live. The rules are in user.notes in /etc/nixos/users/leon-new.nix.
+  - id: setup-proof-first
+    model: opus  # changes how every session ends and how reviews judge; a wrong rule costs all of them
+    effort: high
+    text: >-
+      Improve our own setup with the lessons from the AI people, round 1: make "done" mean proven. For each of the three
+      changes, run its small test first and build the change only if the test says yes
+    kind: build
+    status: open
+    added: '2026-12-31'
+    done_when: >-
+      ai-lesson-done-check-replay, ai-lesson-reviewer-runs-code and ai-lesson-verify-recipe each have a result in
+      lessons.md and are closed; each yes is built as its own commit with a test that can fail and `just test` green; each
+      no is written down with its reason; Léon has the list of what a switch would activate; and round 2 from the table
+      "From test to change" is on the board as the next task
+    paths:
+    - research/ai-people/lessons.md
+    - modules/home/hooks.nix
+    - modules/home/agents.nix
+    note: >-
+      Do them in that order, the cheapest first, and set status: in_progress after the first so a next session can pick it
+      up. The three ai-lesson items hold the full method; do not launch them separately. A change goes live only after a
+      home-manager switch, which is Léon's yes. Commit only your own files by name, and do not push. The unlanded branch
+      auto/2026-12-19-final-report holds earlier work on the verify skill: read research/ai-setups-of-top-engineers.md
+      there first, and ask Léon whether to land it.
 my_todos:
   - id: mt-mcp-philosophy
     text: >-
