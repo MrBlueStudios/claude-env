@@ -2491,7 +2491,21 @@ claude_todos:
       Every rule's trigger words are proven to be in the early check, all guard tests pass on both versions,
       a new rule without its word fails a test, and Léon has seen the review
     paths: [modules/system/claude-code/guard.sh, modules/system/claude-code/guard-test.sh]
-    note: From the 2026-12-30 performance audit; the trial copy is older than the guard fixes landed that night.
+    note: >-
+      From the 2026-12-30 performance audit. Built and tested on 2026-12-31 (39 ms to 5.8 ms, bookmark
+      guard-fast-exit). Left: Léon reads the review, then merge and switch.
+  - id: guard-unreadable-payload
+    model: sonnet
+    effort: medium  # one line, but in the safety hook
+    text: >-
+      Let claude-guard deny a call whose hook payload jq cannot read; today jq fails, the hook exits 5 and the command runs unchecked
+    kind: build
+    status: open
+    added: '2026-12-31'
+    done_when: >-
+      guard-test.sh has a case with a lone surrogate (\ud800) in the command that is denied and fails on the old guard, and just test is green
+    paths: [modules/system/claude-code/guard.sh, modules/system/claude-code/guard-test.sh]
+    note: Found while fuzzing guard-fast-exit; very unlikely in practice, and older than that change.
   - id: inbox-497-ask-dont-tell-test
     model: sonnet
     effort: medium

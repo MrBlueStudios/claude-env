@@ -8,9 +8,16 @@
 # Tested by modules/system/claude-code/guard-test.sh (`just test-guard`).
 
 input="$(cat)"
-tool="$(jq -r '.tool_name // ""' <<<"$input")"
-[ "$tool" = "Bash" ] || exit 0
-cmd="$(jq -r '.tool_input.command // ""' <<<"$input")"
+cmd="$(jq -r 'if .tool_name == "Bash" then .tool_input.command // "" else "" end' <<<"$input")"
+
+# The early exit: every rule below needs one of these words, so a command with none of them skips
+# the ~20 processes the rules start. Plain text between the |, no wildcards. A new rule adds its
+# word here; guard-test.sh proves that each rule has one. Quotes and backslashes are deleted first,
+# as `c"url"` is curl. No ${cmd//…} for that: quadratic, 3.5 s on 560 kB of quotes.
+risky='rm|curl|wget|push|nh|nixos-rebuild|\.env|/run/agenix/|/\.ssh/id_|rtk|project-brain/Keep|project-brain/\.obsidian|777|mkfs|of=/dev/|:\(\)'
+unquoted="$(tr -d "'\"\\\\" <<<"$cmd")"
+[[ "$unquoted" =~ $risky ]] || exit 0
+
 cwd="$(jq -r '.cwd // ""' <<<"$input")"
 home="${HOME:-/nonexistent}"
 
@@ -238,9 +245,7 @@ check_python() {
   return 0
 }
 
-# No `| grep -q`: it exits early, tr dies of SIGPIPE, and pipefail skipped the check. No
-# ${cmd//…} either: quadratic, 3.5 s on 560 kB of quotes.
-unquoted="$(tr -d "'\"\\\\" <<<"$cmd")"
+# No `| grep -q`: it exits early, tr dies of SIGPIPE, and pipefail skipped the check.
 if [[ "$unquoted" =~ curl|wget ]]; then
   lexed="$(printf '%s' "$cmd" | timeout 4 jq -Rsj --arg mode pipes "$lexer" | tr '\0' '\2')" ||
     deny "too long to check for a download piped into a shell; split it, or write long text with the Write tool"
