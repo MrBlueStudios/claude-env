@@ -2888,6 +2888,56 @@ claude_todos:
       home-manager switch, which is Léon's yes. Commit only your own files by name, and do not push. The unlanded branch
       auto/2026-12-19-final-report holds earlier work on the verify skill: read research/ai-setups-of-top-engineers.md
       there first, and ask Léon whether to land it.
+  - id: inbox-529-magnitude-trial
+    model: sonnet
+    effort: medium
+    text: >-
+      Run Magnitude's Docker image (Apache-2.0) once on this laptop with one Qwen 4 35B GGUF, on CPU and on the integrated GPU, and compare it with Ollama on the same model
+    kind: research
+    status: open
+    added: '2027-01-02'
+    done_when: >-
+      The idea note has a dated section with tokens per second and peak RAM for Magnitude on CPU, Magnitude on the integrated GPU and Ollama, the model's licence, and whether any crew job should use it
+    tools: [Write, Edit, Bash]
+    paths:
+    - crew-vault/Ideas/magnitude-moe-engine-on-this-laptop.md
+    - crew-vault/Ideas/safe-model-downloads-checklist.md
+    - crew-vault/Ideas/localmaxxer-rust-moe-engine.md
+    note: >-
+      From inbox #529 (2027-01-02, 9/12). Run alone: keep the 6 GB free-memory floor and pick a GGUF that leaves it. Container only, no host install, and do not connect it to Claude Code. Give the numbers to ct-local-model-fit.
+  - id: inbox-530-structured-research-test
+    model: sonnet
+    effort: medium
+    text: >-
+      Run one past crew research question with and without Anthropic's structured research prompt and compare the answers and the token cost
+    kind: research
+    status: open
+    added: '2027-01-02'
+    done_when: >-
+      The idea note has a dated section with both answers' correct and missed points, the tokens each used, and a yes or no on adding the prompt to the research skill
+    tools: [Write, Edit, Bash]
+    paths:
+    - crew-vault/Ideas/structured-research-prompt.md
+    - claude-env/docs/unhobbling-audit-2026-12-28.md
+    note: >-
+      From inbox #530 (2027-01-02, 10/12). Pick a question whose right answer is already in research/, and hide that file from both runs. Change no skill in this item.
+  - id: inbox-522-doctor-prompt-audit
+    model: opus  # judges instructions every session loads; the earlier audit already did the hard part
+    effort: medium
+    text: >-
+      Run the built-in /doctor prompt-audit and add only the findings that our audit of 2026-12-28 does not have
+    kind: audit
+    status: open
+    added: '2027-01-02'
+    done_when: >-
+      The idea note has a dated section listing each new finding with its file, line and a cut-or-keep call, or says there were none; no instruction file was changed
+    tools: [Write, Edit, Bash]
+    skills: [claude-api]
+    paths:
+    - claude-env/docs/unhobbling-audit-2026-12-28.md
+    - crew-vault/Ideas/unhobbling-agent-harnesses-audit.md
+    note: >-
+      From inbox #522 (2027-01-02, 9/12). The command runs through the claude-api skill. Files in ~/.claude are managed by claude-env, so fixes go through ct-unhobbling-text-cuts.
 my_todos:
   - id: mt-mcp-philosophy
     text: >-
