@@ -96,8 +96,8 @@ QUICK = 600  # a job done sooner than this is flagged "check depth"
 
 def model_name(m):
     """'sonnet' -> 'Sonnet 5.6', 'claude-opus-5-5' -> 'Opus 5.5', for the commit trailer."""
-    f = re.fullmatch(r"claude-([a-z]+)-(\d+)-(\d+)", m)
-    return MODELS.get(m) or (f"{f[1].title()} {f[2]}.{f[3]}" if f else m)
+    f = re.fullmatch(r"claude-([a-z]+)-(\d+)(-\d+)?", m)
+    return MODELS.get(m) or (f"{f[1].title()} {f[2]}{(f[3] or '').replace('-', '.')}" if f else m)
 
 
 def launch_dir(d, trusted, is_git_root, fallback):
@@ -980,6 +980,7 @@ def brief_names_the_real_model(tmp):
     assert "Claude Sonnet 5.6 <noreply" in a and "<MODEL>" not in a, a
     assert "Claude Opus 5.6" in b, b
     assert model_name("claude-opus-5-5") == "Opus 5.5"
+    assert model_name("claude-opus-5") == "Opus 5"
 
 
 # 5. Done in under 10 minutes: probably shallow, so it is flagged.
