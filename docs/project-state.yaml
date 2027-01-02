@@ -2630,6 +2630,47 @@ claude_todos:
     - Bash
     note: >-
       Asked 2026-12-31, step 2. Starts when ai-people-table is done. People from one company or who copy each other count as one voice, which is why the connections are tracked. Newer advice weighs more than old.
+  - id: ai-people-round-2
+    model: sonnet
+    effort: high  # above the research default: many people, and every link, date and connection must be checked
+    text: >-
+      Find more people who share their AI setups, aimed at the gaps of round 1, and add them to the people list
+    kind: research
+    status: open
+    added: '2027-01-02'
+    done_when: >-
+      people.csv has at least 75 people who were not in it, at least 50 of them with an own piece shared after 2026-06-09 (Claude 5), and every new link was opened; the 40 people already in it with Claude 5 era work were checked for newer pieces; connections.csv covers the new people; research/ai-people/README.md has the new counts and gaps; the two CSV files are committed only on the private commits and are in MrBlueStudios/claude-env-private. If fewer people pass the rules, it says so
+    paths:
+    - research/ai-people/README.md
+    - crew-vault/Ideas/ai-people-and-their-setups.md
+    - research/ai-people/people.csv
+    tools:
+    - Write
+    - Edit
+    - Bash
+    note: >-
+      Asked by Léon 2027-01-02. Look first where round 1 was thin: Claude 5 era work, people who use Codex, Cursor or Gemini first, non-developers, and sources outside English (Dutch, Chinese, Japanese). Same rules and columns as round 1, in batches of about 20, saved after each. people.csv and connections.csv name people, so they never go in this public repo: in this checkout they sit in the private commits above main, and the backup is the private repo MrBlueStudios/claude-env-private. If people.csv is missing here, fetch it from there. Push the new version there as a new dated branch, because the private commits get rebased and its main would need a force push.
+  - id: ai-people-learn-round-2
+    model: opus  # decides what changes in a setup that every session loads
+    effort: high
+    blocked_by: [ai-people-round-2]
+    text: >-
+      Compare the new people's AI setups with ours and pick the next improvements to test
+    kind: research
+    status: open
+    added: '2027-01-02'
+    done_when: >-
+      research/ai-people/lessons.md has a round 2 part: what several unconnected people now share, what changed since round 1, what we already do and what we lack; the best ideas that are not on the board yet have a small test each there, and no setting is changed in this step
+    paths:
+    - research/ai-people/lessons.md
+    - research/ai-people/README.md
+    - research/ai-setups-of-top-engineers.md
+    tools:
+    - Write
+    - Edit
+    - Bash
+    note: >-
+      Asked by Léon 2027-01-02. Read the full pages behind the strongest ideas, not only the one-line summaries. People from one company count as one voice, and newer advice weighs more. Use the results of the ai-lesson-* tests that are finished by then.
   # The ten tests from research/ai-people/lessons.md. Each one works on a scratch copy and changes no setting.
   - id: ai-lesson-verify-recipe
     model: sonnet
