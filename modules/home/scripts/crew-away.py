@@ -2,6 +2,7 @@
 """Run a queue of Claude Code sessions while nobody is at the laptop.
 
     crew-away run --week-ceiling PCT [--session-ceiling PCT] [--max N] [--floor MB] [--peak MB] [--dir DIR]
+    cmode unattended --json | crew-away add [--dir DIR]   # queue the board items marked `unattended: true`
     crew-away tail NAME|SESSION-ID [N]     # the last N messages of a job's transcript
     crew-away --self-test                  # offline asserts, every side effect faked
 
@@ -23,6 +24,11 @@ restart adopts live sessions; each brief gets the session's model for the commit
 ~/.cache/auto/ws scratch rule; a job done within 10 minutes gets check_depth;
 a done job's "Questions for Léon" go into the vault's Inbox/My Todos.md; idle, sleep and the
 lid switch are inhibited until the queue is empty. Keys this adds to a job: cwd, first, check_depth.
+
+A job from `add` (it has `args`; run folder ~/.local/state/crew-away) works in fresh clones of main
+without a remote, under ~/.cache/auto/ws/<date>-<id>/, with the lock-down of `locked()`; when it is
+done its auto/<date>-<id> branch is fetched into the live repo, which changes no file there. Hand-made
+jobs have none of that. Design: docs/superpowers/specs/2027-01-02-auto-away-runs-design.md.
 """
 
 import argparse
@@ -34,10 +40,12 @@ import json
 import os
 import re
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
 import time
+import uuid
 
 SELF = os.path.abspath(__file__)
 FINAL = "final-report"  # waits until every other job is done or failed
@@ -71,6 +79,61 @@ DENY = ",".join(
         )
     ]
 )
+
+# What a board item may not do on top of DENY. Deny rules match the command as typed, so this stops
+# mistakes, not intent; the missing remote and the managed guard stand behind it. The RTK hook
+# (rtk-hook.sh) turns `git push` into `rtk git push` before the rules are matched, so each has that form too.
+AWAY_DENY = ",".join(
+    [DENY, "mcp__*", "Artifact", "RemoteTrigger", "SendMessage"]
+    + [
+        f"Bash({c})"
+        for c in (
+            "git -C * push",
+            "git -C * push *",
+            "jj -R * git push*",
+            "gh:*",
+            "nh:*",
+            "nixos-rebuild:*",
+            "wrangler:*",
+            "npx wrangler:*",
+            "systemctl:*",
+            "hyprctl:*",
+            "kitten:*",
+            "npm publish:*",
+            "crew-land:*",
+            "crew-away:*",
+        )
+    ]
+)
+AWAY_DENY += "," + ",".join(x.replace("(", "(rtk ") for x in AWAY_DENY.split(",") if x.startswith("Bash("))
+# Run in the window's shell just before claude, because that shell's bashrc may export keys too. The
+# plan's own sign-in stays: without it the session could only run on a key.
+NO_KEYS = "unset SSH_AUTH_SOCK $(compgen -e | grep -E '(KEY|TOKEN|SECRET|PASSWORD)$' | grep -vx CLAUDE_CODE_OAUTH_TOKEN); "
+# The rules of the 2026-12-19 run's header, for one board item. {clones} is one line per repo.
+AWAY_BRIEF = """You are one session of an automatic away run. Léon is not at the laptop: nobody can answer, approve or type a password.
+
+Your task is board item `{id}` of {project}. Your job folder is {folder}, the only place where you write. It holds fresh git clones of `main`, without a remote, each on your branch `{branch}`:
+{clones}
+Wherever the task names one of those live checkouts, or a path in one, use the clone. Read the CLAUDE.md or AGENTS.md of a clone before you change anything in it. Live checkouts, the vault and the rest of the home folder are for reading only. If the result belongs in a repo that is not cloned here, put it in your last message.
+
+## Rules
+- **Never wait for an answer.** Where a skill or habit says to ask, take the choice that is easiest to undo, name it in your last message and carry on. If there is none, leave that part and go on with the next.
+- **Not yours to do:** sudo, system switches, ssh, deploys, DNS; pushing, pull requests or anything else on GitHub; mail, messages, posts, sign-ups, logins, purchases; reading secrets (.env, /run/agenix, password stores); deleting branches or data; editing the vault, My Todos included.
+- **A refusal is final.** If a permission rule, the guard or auto mode refuses something, do not work around it. Note it and move on. Read public pages with `curl`; `gh` is off.
+- **Secrets:** never print or log one. Name the file, line and kind, and mask the value.
+- **Git:** plain git on your branch in each clone; no `jj git init`, no new remote. Stage by exact path. Conventional commits.
+- **Proof:** a test for every behaviour you change, the repo's tests before each commit, never a red commit. Read your own final diff once.
+- **Memory:** this laptop has crashed from parallel jobs. One Nix job at a time, always as `nix-lane <command>`; test suites with one worker; stop servers and browsers when you are done; pause while `grep MemAvailable /proc/meminfo` is under 6 GB.
+- **Disk and GPU:** no download over 500 MB, no large compile, no image, audio or video generation, no render.
+- **Live desktop:** never test on it, and restart no user service.
+- **Subagents:** at most one at a time, with an explicit `model`. Check its diff yourself.
+- **Licences:** only tools that are free and allow commercial use. State each licence you rely on.
+
+## Finish
+Commit everything you want to keep on your branch: only that branch is brought back, uncommitted files are not. Your last message is the report: what is done and the command that proves it, what failed or was skipped, and the choices you made. Put questions only Léon can answer as a list under a heading "Questions for Léon", or leave the heading out. End that message with the line RUN COMPLETE.
+
+# Task
+"""
 
 
 def slice_limits(avail):
@@ -194,6 +257,108 @@ def append_todos(path, project, entries):
         f.write("".join(lines))
     os.replace(path + ".n", path)
     return len(new)
+
+
+def git(repo, *a):
+    """(it worked, its output or its error) for one git command in repo."""
+    try:
+        r = subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True, timeout=600)
+    except (OSError, subprocess.SubprocessError) as e:
+        return False, str(e)
+    return r.returncode == 0, (r.stderr if r.returncode else r.stdout).strip()
+
+
+def git_root(p, top):
+    """The git repo p is in, looking only below top; p itself need not exist. None when there is none."""
+    p = os.path.normpath(p)
+    while p.startswith(top.rstrip("/") + "/") and p != top:
+        if os.path.exists(os.path.join(p, ".git")):
+            return p
+        p = os.path.dirname(p)
+    return None
+
+
+def prepare(j, home, ws):
+    """Make j's folder under ws: a clone of main, without a remote, on branch auto/<name>, of the repo of
+    its item and of each repo its `paths` name, laid out as under ~/Projects. Returns why not, or None.
+
+    The folder appears under its own name only when every clone is finished, so a job never starts in
+    half of one; j["repos"] says it is ours."""
+    folder, projects = os.path.join(ws, j["name"]), os.path.join(home, "Projects")
+    if os.path.exists(folder):
+        return None if j.get("repos") else f"{folder} exists and is not this job's"
+    inside = j["dir"].startswith(projects + "/")
+    own = git_root(j["dir"], projects if inside else os.path.dirname(j["dir"]))
+    if not own:
+        return f"{j['dir']} is not in a git repo"
+    roots = {own}
+    for p in j["paths"]:
+        p = p.replace("~", home, 1) if p.startswith("~/") else p
+        # as cmode reads it: in the project, else from ~/Projects; an absolute path stays as it is
+        base = j["dir"] if os.path.exists(os.path.join(j["dir"], p)) else projects
+        if root := git_root(os.path.join(base, p), projects):
+            roots.add(root)
+    part, repos = folder + ".part", []
+    shutil.rmtree(part, ignore_errors=True)  # only ever this function's own unfinished work
+    os.makedirs(part)
+    for root in sorted(roots):  # a repo inside another one comes after it
+        rel = os.path.relpath(root, projects) if root.startswith(projects + "/") else os.path.basename(root)
+        dest = os.path.join(part, rel)
+        main = next((b for b in ("main", "master") if git(root, "rev-parse", "--verify", "-q", f"refs/heads/{b}")[0]), None)
+        ok, err = (False, "no main branch") if not main else git(root, "clone", "-q", "--single-branch", "--branch", main, root, dest)
+        for step in (["remote", "remove", "origin"], ["switch", "-qc", "auto/" + j["name"]], ["rev-parse", "HEAD"]):
+            ok, err = git(dest, *step) if ok else (ok, err)
+        if not ok:
+            shutil.rmtree(part, ignore_errors=True)
+            return f"could not clone {root}: {err}"
+        repos.append({"live": root, "clone": os.path.join(folder, rel), "base": err})
+    os.rename(part, folder)
+    j["repos"] = repos
+    return None
+
+
+def locked(args):
+    """cmode's claude flags for an item, with the lock-down added to their --settings and deny list."""
+    args = list(args)
+    i = args.index("--settings") + 1
+    s = json.loads(args[i])
+    s["permissions"] = {"blockWritesOutsideWorkingDirectories": True, "denyInsteadOfPrompting": True}
+    args[i] = json.dumps(s, separators=(",", ":"))
+    return args + [f"--disallowedTools={AWAY_DENY}"]
+
+
+def add_jobs(d, items, now):
+    """Queue board items in run folder d, after what is there; returns how many were new.
+
+    Interface: items is the output of `cmode unattended --json` (owner cmode.py). An item that is in the
+    queue in any state is skipped, so work that waits for Léon is not redone.
+    shortcut: a dispatcher running on d would overwrite this; add a lock file when `auto` starts both.
+    """
+    os.makedirs(os.path.join(d, "prompts"), exist_ok=True)
+    state = os.path.join(d, "state.json")
+    q = []
+    if os.path.exists(state):
+        with open(state) as f:
+            q = json.load(f)
+    with open(os.path.join(d, "mcp-none.json"), "w") as f:  # System.usage reads it
+        json.dump({"mcpServers": {}}, f)
+    before, day = len(q), datetime.datetime.fromtimestamp(now).strftime("%Y-%m-%d")
+    for it in items:
+        name = f"{day}-{it['id']}"
+        # the same id in two projects: the second one waits for another day's name
+        if any((j.get("id"), j["dir"]) == (it["id"], it["dir"]) or j["name"] == name for j in q):
+            continue
+        with open(os.path.join(d, "prompts", name + ".md"), "w") as f:
+            f.write(it["prompt"])
+        q.append(
+            {k: it[k] for k in ("id", "project", "dir", "paths", "args")}
+            | {"name": name, "sid": str(uuid.uuid4()), "ws": "special:away", "status": "todo"}
+            | {"model": it["args"][it["args"].index("--model") + 1]}
+        )
+    with open(state + ".n", "w") as f:
+        json.dump(q, f, indent=1)
+    os.replace(state + ".n", state)
+    return len(q) - before
 
 
 def parse(lines):
@@ -412,6 +577,8 @@ class Dispatcher:
         again with its --session-id (Claude refuses that id, and the 2026-12-07 relaunch failed
         three times); one without a transcript gets its brief, whatever the state file says."""
         n, p, d = j["name"], os.path.join(self.d, "prompts", j["name"]), os.path.normpath(j["dir"])
+        if "args" in j:
+            return self.plan_away(j, why)
         if d == "/tmp" or d.startswith("/tmp/"):
             return f"REFUSED {n}: its dir is under /tmp; scratch space belongs in {self.ws}"
         # A resume must start where the session began. shortcut: a job without a stored cwd (state
@@ -428,16 +595,41 @@ class Dispatcher:
             prompt += f"\nScratch worktrees and workspaces go under {self.ws}/ (as {self.ws}/{n}-<repo>), never /tmp."
             if cwd != d:
                 prompt += f"\nYour job's directory is {d}. This session starts in {cwd} because Claude Code has no accepted trust dialog for {d}; cd there or use absolute paths."
-        elif os.path.exists(p + ".resume.md"):
-            mode, prompt = "resume", open(p + ".resume.md").read()
         else:
-            mode, prompt = "resume", CONT.format(why=why or "it was interrupted")
+            mode, prompt = "resume", self.resume_prompt(p, why)
         args = ["--model", j["model"], "--effort", j["effort"], "--strict-mcp-config", f"--mcp-config={self.d}/mcp-{j['mcp']}.json", f"--disallowedTools={DENY}"]
+        return {"cwd": cwd, "args": args + self.session_args(j, mode), "prompt": prompt, "mode": mode}
+
+    def resume_prompt(self, p, why):
+        if os.path.exists(p + ".resume.md"):
+            return open(p + ".resume.md").read()
+        return CONT.format(why=why or "it was interrupted")
+
+    def session_args(self, j, mode):
         if mode == "new":
-            args += ["--session-id", j["sid"], "-n", n, "--remote-control", n]
+            return ["--session-id", j["sid"], "-n", j["name"], "--remote-control", j["name"]]
+        return ["--resume", j["sid"], "--autocompact", "200000"]
+
+    def plan_away(self, j, why):
+        """plan() for a board item: it starts in its own job folder or not at all. Anywhere else, such
+        as plan()'s fallback ~/Projects, the write block would leave every live checkout open."""
+        n, folder = j["name"], os.path.join(self.ws, j["name"])
+        if launch_dir(folder, self.s.trusted_dirs(), self.s.is_git_root, None) != folder:
+            return f"UNTRUSTED {n}: start `claude` once in {self.ws} and accept its trust dialog"
+        p, mode = os.path.join(self.d, "prompts", n), "resume" if self.s.transcript(j["sid"]) else "new"
+        if mode == "resume":
+            if not os.path.isdir(folder):
+                return f"REFUSED {n}: its job folder {folder} is gone"
+            prompt = self.resume_prompt(p, why)
         else:
-            args += ["--resume", j["sid"], "--autocompact", "200000"]
-        return {"cwd": cwd, "args": args, "prompt": prompt, "mode": mode}
+            if no := prepare(j, self.s.home, self.ws):
+                return f"REFUSED {n}: {no}"
+            clones = "\n".join(f"- {r['clone']} is the clone of {r['live']}" for r in j["repos"])
+            name = model_name(j["model"])
+            prompt = AWAY_BRIEF.format(id=j["id"], project=j["project"], folder=folder, branch="auto/" + n, clones=clones)
+            prompt += open(p + ".md").read()
+            prompt += f"\n\nYour model is Claude {name}: end commit messages with `Co-Authored-By: Claude {name} <noreply@anthropic.com>`."
+        return {"cwd": folder, "args": locked(j["args"]) + self.session_args(j, mode), "prompt": prompt, "mode": mode, "away": True}
 
     def launch(self, j, why=None):
         n = j["name"]
@@ -539,6 +731,30 @@ class Dispatcher:
             self.log("QUESTIONS", n, added)
             self.s.notify("Questions for you", f"{n}: {added} added to My Todos")
 
+    def bring_back(self, j):
+        """Fetch a finished board item's branch from each clone into its live repo. That adds a ref and
+        changes no file; without a `+` git refuses to replace a branch that is there. A jj repo also
+        imports the ref, or `crew-land list` would not see it before the next jj command."""
+        n, ref = j["name"], f"refs/heads/auto/{j['name']}"
+        for r in j.get("repos", []):
+            live, clone = r["live"], r["clone"]
+            ok, tip = git(clone, "rev-parse", "--verify", ref)
+            if ok and git(clone, "status", "--porcelain")[1]:
+                self.log("UNCOMMITTED", n, "files left in", clone)
+            if ok and tip == r["base"]:
+                self.log("NO COMMITS", n, clone)
+                continue
+            if ok:
+                quiet = ["-c", "gc.auto=0", "-c", "maintenance.auto=false"]
+                ok, tip = git(live, *quiet, "fetch", "-q", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", clone, f"{ref}:{ref}")
+            if not ok:
+                self.log("NOT FETCHED", n, f"git -C {shlex.quote(live)} fetch {shlex.quote(clone)} {ref}:{ref}", tip)
+                self.s.notify("Away branch not fetched", f"{n}: see dispatch.log")
+                continue
+            if os.path.isdir(os.path.join(live, ".jj")):
+                self.s.sh("jj", "-R", live, "--ignore-working-copy", "git", "import")
+            self.log("FETCHED", n, "into", live)
+
     def check(self, j):
         """Decide what happened to one running session."""
         now, n = self.s.now(), j["name"]
@@ -554,6 +770,7 @@ class Dispatcher:
             self.log("DONE", n, *(["CHECK DEPTH"] if j.get("check_depth") else []))
             self.ask(j, la[2])
             self.s.stop(j["sid"])
+            self.bring_back(j)
         elif la and re.search(r"hit your .{0,20}limit", la[2][:300]):
             self.log("LIMIT", n, la[2][:80].strip())
             self.s.stop(j["sid"])
@@ -642,7 +859,7 @@ def open_window(launch_file):
     env = {k: v for k, v in os.environ.items() if k not in UNSET}
     os.chdir(plan["cwd"])
     # systemd-run sits inside kitty, because kitty moves its own child to another scope
-    inner = f'systemd-run --user --scope --quiet --slice=claudeaway.slice {SCOPE} claude "$@"; exec bash -i'
+    inner = (NO_KEYS if plan.get("away") else "") + f'systemd-run --user --scope --quiet --slice=claudeaway.slice {SCOPE} claude "$@"; exec bash -i'
     argv = [
         "kitty",
         "--start-as=normal",
@@ -766,6 +983,8 @@ class Fake:
     def cap_slice(self, limits):
         self.calls.append(("slice", limits))
 
+    sh = System.sh  # only bring_back's jj import, on a throwaway repo
+
     def notify(self, title, body):
         self.calls.append(("notify", title, body))
 
@@ -797,8 +1016,6 @@ def job(name="a", **kw):
 
 def setup(tmp, jobs, briefs=None, **kw):
     """A run folder in tmp with these jobs and a brief for each, and a Dispatcher over a Fake."""
-    import shutil
-
     shutil.rmtree(tmp, ignore_errors=True)
     os.makedirs(os.path.join(tmp, "prompts"))
     with open(os.path.join(tmp, "state.json"), "w") as f:
@@ -1325,6 +1542,248 @@ def unwritable_todos_is_logged_and_the_job_stays_done(tmp):
     assert len(notified(D)) == 2
 
 
+# 11. Board items of an automatic away run: fresh clones of main, locked down, the branch fetched back.
+#     Real git on throwaway repos; only processes, windows and transcripts are faked.
+def sh(repo, *a):
+    who = ["-c", "user.name=t", "-c", "user.email=t@t"]
+    return subprocess.run(["git", "-C", repo, *who, *a], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def commit(repo, name, text):
+    with open(os.path.join(repo, name), "w") as f:
+        f.write(text)
+    sh(repo, "add", name)
+    sh(repo, "commit", "-qm", f"add {name}")
+
+
+def live_repo(path):
+    """A checkout the way they are left here: an origin, HEAD on a local-only commit above main, dirty files."""
+    os.makedirs(path)
+    sh(path, "init", "-q", "-b", "main")
+    commit(path, "a", "one")
+    sh(path, "remote", "add", "origin", "https://example.invalid/x.git")
+    sh(path, "switch", "-q", "--detach")
+    commit(path, "private", "never push")
+    with open(os.path.join(path, "a"), "w") as f:
+        f.write("unsaved work")
+    return path
+
+
+def snapshot(repo):
+    """Everything about a live checkout that a job may not change; the auto/* branches are listed apart."""
+    files = {}
+    for d, subdirs, names in os.walk(repo):
+        subdirs[:] = [s for s in subdirs if s not in (".git", ".jj")]
+        files.update({os.path.join(d, n): open(os.path.join(d, n)).read() for n in names})
+    refs = [r for r in sh(repo, "for-each-ref").splitlines() if "/auto/" not in r and "refs/jj/" not in r]
+    rest = [sh(repo, *a) for a in (["rev-parse", "HEAD"], ["status", "--porcelain"], ["remote", "-v"], ["config", "--local", "-l"])]
+    return files, refs, rest, os.path.exists(os.path.join(repo, ".git/FETCH_HEAD"))
+
+
+def item(d, id="x-1", **kw):
+    """What `cmode unattended --json` prints for one item (tests.sh runs the real output through)."""
+    args = ["--model", "sonnet", "--settings", '{"effortLevel":"medium"}', "--strict-mcp-config"]
+    args += ["--mcp-config", '{"mcpServers":{}}', "--permission-mode", "auto"]
+    return {"id": id, "project": "My App", "dir": d, "paths": [], "args": args, "prompt": "Build this. Task: x", **kw}
+
+
+def away(tmp, **kw):
+    """(Dispatcher over an away run with one queued item, its live repo, its clone, its branch)."""
+    home = os.path.join(tmp, "home")
+    live = live_repo(os.path.join(home, "Projects/App"))
+    run = os.path.join(tmp, "run")
+    s = Fake(home)
+    add_jobs(run, [item(live, **kw)], s.t)
+    s.trusted = {os.path.join(home, "Projects"), os.path.join(home, ".cache/auto/ws")}
+    D = Dispatcher(run, s)
+    name = D.q[0]["name"]
+    return D, live, os.path.join(D.ws, name, "App"), "auto/" + name
+
+
+def end(D, text="RUN COMPLETE"):
+    """The first job's session says this, and the dispatcher looks an hour later."""
+    sid = D.q[0]["sid"]
+    D.s.tx[sid] = ([say(text, D.s.t + 1)], D.s.t + 1)
+    D.s.t += 3600
+    D.step()
+
+
+@test
+def away_job_starts_in_a_fresh_clone_of_main(tmp):
+    D, live, clone, branch = away(tmp)
+    before = snapshot(live)
+    D.step()
+    p = D.s.launched[0]
+    assert p["cwd"] == os.path.dirname(clone) and D.q[0]["status"] == "running", p
+    assert sh(clone, "rev-parse", "HEAD") == sh(live, "rev-parse", "main")  # not the local-only commit
+    assert not os.path.exists(os.path.join(clone, "private")) and open(os.path.join(clone, "a")).read() == "one"
+    assert sh(clone, "remote") == "" and sh(clone, "branch", "--show-current") == branch
+    assert re.fullmatch(r"auto/\d{4}-\d\d-\d\d-x-1", branch), branch
+    assert snapshot(live) == before
+
+
+@test
+def away_brief_names_the_clone_the_rules_and_the_finish_line(tmp):
+    D, live, clone, branch = away(tmp)
+    D.step()
+    p = D.s.launched[0]["prompt"]
+    for want in (clone, live, branch, "Build this. Task: x", "RUN COMPLETE", "Questions for Léon", "board item `x-1` of My App", "Claude Sonnet 5.6 <noreply"):
+        assert want in p, want
+    assert "trust dialog" not in p and "{" not in p, p
+
+
+@test
+def away_job_is_locked_down(tmp):
+    D, *_ = away(tmp)
+    D.step()
+    p = D.s.launched[0]
+    a = p["args"]
+    assert a.count("--settings") == 1 and p["away"] is True
+    s = json.loads(a[a.index("--settings") + 1])
+    assert s == {"effortLevel": "medium", "permissions": {"blockWritesOutsideWorkingDirectories": True, "denyInsteadOfPrompting": True}}, s
+    deny = next(x for x in a if x.startswith("--disallowedTools=")).split("=", 1)[1].split(",")
+    for c in ("git push:*", "git -C * push *", "jj git push:*", "gh:*", "sudo:*", "ssh:*", "wrangler:*", "systemctl:*", "hyprctl:*", "kitten:*", "npm publish:*", "crew-land:*", "crew-away:*"):
+        assert {f"Bash({c})", f"Bash(rtk {c})"} <= set(deny), c  # the rtk hook rewrites before rules match
+    assert {"AskUserQuestion", "mcp__*"} <= set(deny), deny
+    assert not a[-1].startswith("--"), a  # the prompt follows: an open variadic flag would swallow it
+    assert json.load(open(os.path.join(D.d, "mcp-none.json"))) == {"mcpServers": {}}  # usage() reads it
+
+
+@test
+def hand_made_job_gets_exactly_the_old_arguments(tmp):
+    D = setup(tmp, [job()])
+    D.step()
+    p = D.s.launched[0]
+    assert p["args"] == ["--model", "sonnet", "--effort", "high", "--strict-mcp-config", f"--mcp-config={tmp}/mcp-none.json", f"--disallowedTools={DENY}", "--session-id", "sid-a", "-n", "a", "--remote-control", "a"], p["args"]
+    assert not p.get("away")
+    assert "Bash(gh:*)" not in DENY and "Bash(gh pr:*)" in DENY
+
+
+@test
+def away_job_also_clones_the_repos_its_paths_name(tmp):
+    D, live, clone, branch = away(tmp, paths=["a", "vault/Ideas/not-there-yet.md", "~/Projects/group/inner/a", "~/notes.md", "nowhere/x.md"])
+    vault, inner = (live_repo(os.path.join(D.s.home, "Projects", r)) for r in ("vault", "group/inner"))
+    live_repo(os.path.join(D.s.home, "Projects/unnamed"))
+    D.step()
+    folder = os.path.dirname(clone)
+    assert sorted(os.listdir(folder)) == ["App", "group", "vault"], os.listdir(folder)
+    for r in ("vault", "group/inner"):
+        assert sh(os.path.join(folder, r), "remote") == "" and sh(os.path.join(folder, r), "branch", "--show-current") == branch
+    assert vault in D.s.launched[0]["prompt"] and inner in D.s.launched[0]["prompt"]
+
+
+@test
+def away_job_never_falls_back_to_projects(tmp):
+    D, live, clone, _ = away(tmp)
+    D.s.trusted = {os.path.join(D.s.home, "Projects")}
+    D.step()
+    assert not D.s.launched and D.q[0]["status"] == "failed" and "UNTRUSTED" in logged(D), logged(D)
+    assert D.ws in logged(D) and not os.path.exists(D.ws)
+
+
+@test
+def failed_clone_leaves_no_folder_and_starts_nothing(tmp):
+    D, live, clone, _ = away(tmp)
+    sh(live, "branch", "-m", "main", "trunk")
+    D.step()
+    assert not D.s.launched and D.q[0]["status"] == "failed" and "no main branch" in logged(D), logged(D)
+    assert not os.listdir(D.ws)
+
+
+@test
+def folder_of_someone_else_is_not_used(tmp):
+    D, live, clone, _ = away(tmp)
+    os.makedirs(clone)
+    D.step()
+    assert not D.s.launched and "is not this job's" in logged(D), logged(D)
+
+
+@test
+def finished_branch_reaches_the_real_repo_and_nothing_else_changes(tmp):
+    D, live, clone, branch = away(tmp)
+    before = snapshot(live)
+    D.step()
+    commit(clone, "b", "two")
+    sh(clone, "tag", "stray")
+    sh(clone, "branch", "other")
+    end(D)
+    assert D.q[0]["status"] == "done" and sh(live, "rev-parse", branch) == sh(clone, "rev-parse", "HEAD")
+    assert snapshot(live) == before, (snapshot(live), before)
+    assert "FETCHED" in logged(D) and ("stop", D.q[0]["sid"]) in D.s.calls
+
+
+@test
+def finished_branch_never_overwrites_one_that_is_there(tmp):
+    D, live, clone, branch = away(tmp)
+    sh(live, "branch", branch)  # on the local-only commit
+    there = sh(live, "rev-parse", branch)
+    D.step()
+    commit(clone, "b", "two")
+    end(D)
+    assert sh(live, "rev-parse", branch) == there and D.q[0]["status"] == "done"
+    assert "NOT FETCHED" in logged(D) and clone in logged(D) and len(notified(D)) == 1
+
+
+@test
+def job_without_commits_adds_no_branch_and_loose_files_are_named(tmp):
+    D, live, clone, branch = away(tmp)
+    D.step()
+    with open(os.path.join(clone, "loose"), "w") as f:
+        f.write("x")
+    end(D)
+    assert "NO COMMITS" in logged(D) and "UNCOMMITTED" in logged(D), logged(D)
+    assert sh(live, "for-each-ref", "refs/heads/auto") == ""
+
+
+@test
+def finished_branch_shows_in_a_jj_repo_at_once(tmp):
+    if not shutil.which("jj"):
+        return
+    D, live, clone, branch = away(tmp)
+    subprocess.run(["jj", "git", "init", "--colocate", live], check=True, capture_output=True)
+    D.step()
+    commit(clone, "b", "two")
+    before = snapshot(live)
+    end(D)
+    cmd = ["jj", "-R", live, "--ignore-working-copy", "bookmark", "list", "--quiet", "-T", 'name ++ "\\n"']
+    assert branch in subprocess.run(cmd, capture_output=True, text=True).stdout.split()
+    assert snapshot(live) == before
+
+
+@test
+def paused_away_job_resumes_in_its_own_clone(tmp):
+    D, live, clone, branch = away(tmp)
+    D.step()
+    commit(clone, "b", "half done")
+    end(D, "You've hit your 5-hour limit")
+    a, b = D.s.launched
+    assert b["mode"] == "resume" and b["cwd"] == a["cwd"] and b["away"] is True
+    lock_a, lock_b = ([x for x in p["args"] if x.startswith(("--disallowed", "{"))] for p in (a, b))
+    assert lock_a == lock_b and len(lock_a) == 3 and os.path.exists(os.path.join(clone, "b"))
+    D.s.pids.clear()
+    os.rename(os.path.dirname(clone), D.ws + "/gone")
+    D.q[0]["status"] = "todo"
+    D.step()  # its clone is gone: never start it again in an empty one
+    assert len(D.s.launched) == 2 and D.q[0]["status"] == "failed" and "is gone" in logged(D)
+
+
+@test
+def add_keeps_the_queue_and_takes_an_item_once(tmp):
+    home, run = os.path.join(tmp, "home"), os.path.join(tmp, "run")
+    d = os.path.join(home, "Projects/App")
+    assert add_jobs(run, [item(d)], 1.8e9) == 1
+    with open(os.path.join(run, "state.json")) as f:
+        q = json.load(f)
+    q[0]["status"] = "done"  # finished and waiting for Léon: not again, not even on another day
+    with open(os.path.join(run, "state.json"), "w") as f:
+        json.dump(q, f)
+    assert add_jobs(run, [item(d), item(d, "x-2")], 1.8e9 + 86400 * 3) == 1
+    with open(os.path.join(run, "state.json")) as f:
+        q = json.load(f)
+    assert [(j["id"], j["status"]) for j in q] == [("x-1", "done"), ("x-2", "todo")], q
+    assert len({j["sid"] for j in q}) == 2
+
+
 def self_test():
     import tempfile
 
@@ -1335,8 +1794,6 @@ def self_test():
             t(os.path.join(base, t.__name__))
         except Exception as e:  # report every failing rule, not only the first
             bad.append(f"FAIL {t.__name__}: {type(e).__name__} {e}")
-    import shutil
-
     shutil.rmtree(base, ignore_errors=True)
     print("\n".join(bad) or f"self-test ok ({len(TESTS)} tests)")
     return 1 if bad else 0
@@ -1353,6 +1810,8 @@ def cli(argv):
     r.add_argument("--max", type=int, default=6, help="hard upper bound on sessions at once (default 6); free memory is the real gate")
     r.add_argument("--floor", type=int, default=6000, help="MB MemAvailable that must stay free after a new session's peak (default 6000)")
     r.add_argument("--peak", type=int, default=2000, help="MB one more session is expected to take, tests included (default 2000)")
+    q = sub.add_parser("add", help="queue the items `cmode unattended --json` prints, read from stdin")
+    q.add_argument("--dir", default=os.path.expanduser("~/.local/state/crew-away"), help="the run folder (default ~/.local/state/crew-away)")
     t = sub.add_parser("tail", parents=[common], help="the last N messages of a job's transcript")
     t.add_argument("who", help="job name or session id")
     t.add_argument("n", nargs="?", type=int, default=20)
@@ -1367,6 +1826,13 @@ def main(argv):
     a = cli(argv)
     if a.cmd == "tail":
         print(tail(a.dir, a.who, a.n, os.path.expanduser("~")))
+        return 0
+    if a.cmd == "add":
+        try:
+            items = json.load(sys.stdin)
+        except ValueError:
+            sys.exit("crew-away add: stdin is not the output of `cmode unattended --json`")
+        print(f"queued {add_jobs(a.dir, items, time.time())} of {len(items)} item(s) in {a.dir}")
         return 0
     Dispatcher(a.dir, System(), a.max, a.floor, a.peak, a.week_ceiling, a.session_ceiling).run()
     return 0

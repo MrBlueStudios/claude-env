@@ -1277,6 +1277,91 @@ assert_lacks    "lint-backlog: a parsable file without a backlog is not reported
 rm -r "$LB/syn" "$LB/date" "$LB/bin"
 assert_contains "lint-backlog: parsable files and no guide-less todo pass" "rc 0" "$(ctpy mine "c.TODO_FILE = c.Path('/nonexistent'); print('rc', c.lint_backlog(c.Path('$LB')))")"
 
+# ── cmode unattended: the board items an automatic away run may take ─────────
+# Interface: `cmode unattended --json` (owner cmode.py) prints [{id, project, dir, paths, args, prompt}], read
+# by `crew-away add`. The last block feeds the real output through add and a launch, so a changed field breaks it.
+UA="$TMP/ua"; UAP="$UA/Projects/App"; mkdir -p "$UAP/docs"
+cat > "$UAP/docs/project-state.yaml" <<'YML'
+project: My App
+claude_todos:
+  - &ok {id: u-new, text: "newest", status: open, kind: build, model: opus, effort: high, done_when: "tests pass", added: 2027-01-02, unattended: true}
+  - {<<: *ok, id: u-old, text: "oldest", status: next, kind: research, added: '2026-12-01', paths: [docs/a.md, crew-vault/Ideas/x.md]}
+  - {<<: *ok, id: r-plan, kind: plan}
+  - {<<: *ok, id: r-review, kind: review}
+  - {<<: *ok, id: r-started, status: in_progress}
+  - {<<: *ok, id: r-blocked, status: blocked}
+  - {<<: *ok, id: r-done-when, done_when: }
+  - {<<: *ok, id: r-model, model: }
+  - {<<: *ok, id: r-effort, effort: }
+  - {<<: *ok, id: r-mcp, mcp: [playwright]}
+  - {<<: *ok, id: r-connectors, connectors: true}
+  - {<<: *ok, id: r-local, model: "local:qwen3"}
+  - {<<: *ok, id: r-word, unattended: "after lunch"}
+  - {<<: *ok, id: "../r-id"}
+  - {<<: *ok, id: x-unmarked, unattended: false}
+  - {<<: *ok, id: x-finished, status: done}
+  - {id: x-plain, text: "plain", status: open, kind: build, model: opus, effort: high, done_when: x}
+YML
+uapy() { CMODE_BACKLOG_EXTRA="" CT="$UA" ctpy mine "import json; $1"; }
+ua_json() { uapy 'sys.argv = ["cmode", "unattended", "--json"]; sys.exit(c.main())'; }
+UAJ="$(ua_json)"; rc=$?
+assert_rc "unattended: --json exits 0" 0 "$rc"
+assert_eq "unattended: only marked items that pass every check, oldest added first" '["u-old","u-new"]' "$(jq -c 'map(.id)' <<<"$UAJ" 2>&1)"
+assert_eq "unattended: an item carries its project, its folder and the paths it names" "[\"My App\",\"$UAP\",[\"docs/a.md\",\"crew-vault/Ideas/x.md\"]]" "$(jq -c '.[0] | [.project, .dir, .paths]' <<<"$UAJ" 2>&1)"
+assert_eq "unattended: args are the launch flags without claude, --name and the prompt" '["--model","opus","--settings","{\"effortLevel\":\"high\"}","--strict-mcp-config","--mcp-config","{\"mcpServers\":{}}","--permission-mode","auto"]' "$(jq -c '.[1].args' <<<"$UAJ" 2>&1)"
+assert_contains "unattended: the prompt is the item's own" "Build this. The tests must be green before it counts as done. Task: newest" "$(jq -r '.[1].prompt' <<<"$UAJ" 2>&1)"
+assert_contains "unattended: the closing keeps the board change inside the clone" "id u-new in docs/project-state.yaml of your clone" "$(jq -r '.[1].prompt' <<<"$UAJ" 2>&1)"
+assert_lacks    "unattended: the closing does not send the session to the vault" "My Todos.md" "$UAJ"
+UAL="$(uapy 'c.lint_backlog()')"
+ual() { assert_contains "lint-backlog: a marked item is refused: $1" "$1: $2" "$UAL"; }
+ual r-plan       "unattended: kind 'plan' is not research, vet, build or chore"
+ual r-review     "unattended: kind 'review' is not research, vet, build or chore"
+ual r-started    "unattended: status 'in_progress' is not open or next"
+ual r-blocked    "unattended: status 'blocked' is not open or next"
+ual r-done-when  "no done_when"
+ual r-model      "no model"
+ual r-effort     "no effort"
+ual r-connectors "unattended: it uses connectors"
+ual r-local      "unattended: a local model cannot run a board session"
+ual r-word       "unattended: the mark is 'after lunch', not true"
+ual ../r-id      "unattended: the id cannot name a folder and a branch"
+assert_contains "lint-backlog: a marked item is refused: r-mcp" "unattended: it uses mcp" "$(grep "r-mcp:" <<<"$UAL")"
+for i in u-new u-old x-unmarked x-finished x-plain; do assert_lacks "lint-backlog: $i is fine" "$i:" "$UAL"; done
+assert_eq "unattended: the backlog pane shows an away badge, only on a marked item" "[build] [away] newest|[build] plain" "$(uapy 'import re; plain = lambda t: re.sub(r"\[[^\[\]]*\]", "", t.replace("\\[", "\x00")).replace("\x00", "["); it = {i["id"]: i for g in c.read_backlog(c.backlog_dirs()) for i in g["items"]}; print(*[plain(c.backlog_item_lines(it[k], 80)[0]).split("○ ")[1] for k in ("u-new", "x-plain")], sep="|")')"
+assert_contains "unattended: the pane says why a marked item will not run" "kind 'plan' is not research" "$(uapy 'print([c.backlog_item_lines(i, 120) for g in c.read_backlog(c.backlog_dirs()) for i in g["items"] if i["id"] == "r-plan"])')"
+# the real output, through crew-away: queue it, launch the first job with every side effect but git faked
+git init -q -b main "$UAP"; git -C "$UAP" add -A; git -C "$UAP" -c user.name=t -c user.email=t@t commit -qm one
+out="$(printf '%s' "$UAJ" | HOME="$UA" ca add)"; rc=$?
+assert_rc       "crew-away add: takes the real cmode output" 0 "$rc"
+assert_contains "crew-away add: says what it queued" "queued 2 of 2" "$out"
+assert_contains "crew-away add: an item already queued is not queued again" "queued 0 of 2" "$(printf '%s' "$UAJ" | HOME="$UA" ca add)"
+out="$(printf '' | HOME="$UA" ca add)"; rc=$?
+assert_rc       "crew-away add: empty input is an error" 1 "$rc"
+assert_contains "crew-away add: ...and says what it wanted" "cmode unattended --json" "$out"
+out="$(python3 -B -I - "$HERE/crew-away.py" "$UA" <<'PY' 2>&1
+import importlib.util, json, sys
+sp = importlib.util.spec_from_file_location("crew_away", sys.argv[1]); a = importlib.util.module_from_spec(sp); sp.loader.exec_module(a)
+home = sys.argv[2]; s = a.Fake(home); s.trusted = {home + "/.cache/auto/ws"}
+D = a.Dispatcher(home + "/.local/state/crew-away", s); D.step()
+p = s.launched[0]; args = p["args"]; st = json.loads(args[args.index("--settings") + 1])
+print("cwd", p["cwd"].startswith(home + "/.cache/auto/ws/") and p["cwd"].endswith("-u-old"))
+print("effort", st["effortLevel"], "locked", st["permissions"]["denyInsteadOfPrompting"], "model", args[args.index("--model") + 1])
+print("brief", "board item `u-old` of My App" in p["prompt"], "Task: oldest" in p["prompt"])
+PY
+)"
+assert_eq "crew-away: launches the real cmode output in its job folder, locked down" $'cwd True\neffort high locked True model opus\nbrief True True' "$out"
+assert_eq "crew-away: ...in a clone without a remote" "" "$(git -C "$UA"/.cache/auto/ws/*-u-old/App remote 2>&1)"
+# The away window: keys and tokens must be gone before claude starts, whatever bashrc exported; the hand-made
+# queue keeps its environment. The fake kitty runs its command and the fake systemd-run prints what claude would get.
+mkdir -p "$TMP/ca-run"
+printf '#!/usr/bin/env bash\nshift 3; exec "$@"\n' > "$TMP/ca-run/kitty"
+printf '#!/usr/bin/env bash\necho "api=${ANTHROPIC_API_KEY-unset} gh=${GH_TOKEN-unset} ssh=${SSH_AUTH_SOCK-unset} login=${CLAUDE_CODE_OAUTH_TOKEN-unset}"\n' > "$TMP/ca-run/systemd-run"
+chmod +x "$TMP/ca-run/"*
+ca_env() { ANTHROPIC_API_KEY=k GH_TOKEN=t SSH_AUTH_SOCK=s CLAUDE_CODE_OAUTH_TOKEN=l HOME="$UA" PATH="$TMP/ca-run:$PATH" ca _open "$1" < /dev/null; }
+assert_contains "crew-away: a hand-made job keeps its environment" "api=k gh=t ssh=s login=l" "$(ca_env "$TMP/ca-launch.json")"
+jq '.away = true' "$TMP/ca-launch.json" > "$TMP/ca-away.json"
+assert_contains "crew-away: an away job loses API keys, tokens and the ssh agent, and keeps the plan's sign-in" "api=unset gh=unset ssh=unset login=l" "$(ca_env "$TMP/ca-away.json")"
+
 # ── cmode artifacts pane (fifth dash tab): claude-artifacts --json rows, grouped by kind ──
 # Interfaces: `claude-artifacts --all --session <id> --limit 200 --json` (owner claude-artifacts.py; rows
 # {path, kind, last_ts, edits, sessions, exists}) and the `events` table of claude-artifact-hook.py, which the

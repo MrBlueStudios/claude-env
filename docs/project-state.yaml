@@ -3062,7 +3062,8 @@ claude_todos:
     text: >-
       Build stages 1 and 2 of the automatic away runs: the unattended mark and its refusals in cmode, and in crew-away the job folder with clones, the lock-down settings and the fetch of the finished branch
     kind: build
-    status: open
+    status: done
+    closed: '2027-01-02'
     added: '2027-01-02'
     done_when: >-
       cmode unattended --json prints only marked items that pass every check, lint-backlog names each refusal, crew-away launches such an item in a fresh clone of main without a remote and brings its branch back without touching the live checkout, hand-made queues behave as before, and just test passes
@@ -3078,8 +3079,7 @@ claude_todos:
     text: >-
       Build stages 3 and 4 of the automatic away runs: step aside on return, the weekly floor, reserve, pause, warnings and time cap, then the start check, crew-away leave, the report, and a timer that is off by default
     kind: build
-    status: blocked
-    blocked_by: [ct-away-auto-probes, ct-away-auto-select]
+    status: open
     added: '2027-01-02'
     done_when: >-
       every test the spec lists for the start signal, the return, usage, the report and _step exists and passes, the Nix evaluation test shows no timer by default, docs/overnight-runs.md describes the feature, and just test passes
@@ -3087,6 +3087,22 @@ claude_todos:
     - docs/superpowers/specs/2027-01-02-auto-away-runs-design.md
     - modules/home/scripts/crew-away.py
     - modules/home/modes.nix
+  - id: ct-away-deny-rtk
+    model: sonnet  # a security rule, but the fix and its test already exist for board items
+    effort: low
+    text: >-
+      Give the hand-made crew-away queue the `rtk` form of each deny rule too, as AWAY_DENY has
+    kind: build
+    status: open
+    added: '2027-01-02'
+    done_when: >-
+      DENY in crew-away.py also refuses `rtk git push`, `rtk gh pr create` and the other rtk forms, the self-test that pins the hand-made arguments covers it, every other place that denies a git or gh command (the overnight command in docs/overnight-runs.md, managed settings) is checked for the same gap, and just test passes
+    paths:
+    - modules/home/scripts/crew-away.py
+    - modules/home/scripts/rtk-hook.sh
+    - docs/overnight-runs.md
+    note: >-
+      Found 2027-01-02 with a live Haiku session in auto mode: the RTK hook rewrites `git push` to `rtk git push` before Claude Code matches the deny rules, so `Bash(git push:*)` no longer matches and only the auto-mode classifier refused it.
   - id: ct-away-auto-trial
     model: opus  # judges whether unattended runs are safe to switch on
     effort: high

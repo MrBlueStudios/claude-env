@@ -8,6 +8,7 @@ How to let Claude Code work while nobody is at the laptop. Checked on 2026-12-28
 |---|---|---|
 | One well-described job in a trusted repo | [the headless command](#the-command) | `--max-budget-usd` |
 | Several jobs, or a job that needs Nix, a browser or Remote Control | [`crew-away`](#several-jobs-crew-away) | usage ceilings in percent |
+| Board items Léon approved for it | [`crew-away add`](#board-items-crew-away-add) | usage ceilings in percent |
 | Code you do not trust | nothing here; do not run it overnight | |
 
 ## The command
@@ -247,6 +248,33 @@ crew-away tail <name> 30             # the last messages of one job
   notification.
 - **Usage limits:** a stopped session is resumed once usage is under the ceilings.
 - **Log:** `~/.cache/auto/dispatch.log`. `CHECK DEPTH` marks a job that finished within 10 minutes.
+
+### Board items: `crew-away add`
+
+An open `claude_todos` item with `unattended: true` can go into a queue without a hand-written brief.
+Nothing starts by itself yet: you queue and run it. Léon says yes to each mark; a session never sets one
+by itself. Only research, vet, build and chore items may run, with status `open` or `next`, their own
+`model`, `effort` and `done_when`, and without `mcp` or `connectors`. `cmode lint-backlog` names every
+marked item that is refused, and why.
+
+```bash
+cmode unattended --json | jq -r '.[].id'          # what may run, oldest first
+cmode unattended --json | crew-away add           # queue it; an item already in the queue is skipped
+crew-away run --week-ceiling 65 --dir ~/.local/state/crew-away
+```
+
+- **Once, before the first run:** start `claude` in `~/.cache/auto/ws` and accept its trust dialog.
+  Without it each job ends as `UNTRUSTED`, because a session must start in its own job folder.
+- **Own clones:** each job works in `~/.cache/auto/ws/<date>-<id>/`, in fresh clones of local `main`
+  without a remote: its own repo, plus each repo its `paths` name. Uncommitted work and local-only commits
+  are not in them.
+- **Locked down:** the Write and Edit tools refuse paths outside the job folder, a call that would ask is
+  refused, and `gh`, pushes, deploys, system commands and MCP are denied. API keys and tokens are removed
+  from the environment. A shell command can still write elsewhere: there is no Bash sandbox.
+- **Result:** when a job is done, its `auto/<date>-<id>` branch is fetched into the real repo, which changes
+  no file there. `crew-land list` shows it and `/land` lands it. `dispatch.log` in the run folder says
+  `FETCHED`, `NO COMMITS`, `UNCOMMITTED` (files left in the clone) or `NOT FETCHED` with the command to retry.
+- **Add before you run:** a running dispatcher would overwrite what `add` queues.
 
 ## Security review of the result
 

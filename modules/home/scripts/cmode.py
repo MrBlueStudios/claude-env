@@ -9,7 +9,8 @@ status (spend, repo, tips), artifacts (files this session wrote), council (agent
 roblox (Studio/MCP/Rojo + the source tree),
 sites (up/down, latency and TLS days left per Blitsol domain).
 
-Not a pane: `cmode sessions` lists every open session with whether it is safe to close,
+Not a pane: `cmode unattended --json` prints the board items an automatic away run may take (read by
+`crew-away add`), `cmode lint-backlog` names the items that would launch badly, and `cmode sessions` lists every open session with whether it is safe to close,
 and `cmode sessions restore` reopens the ones a crash took.
 
 Design brief: clear, uncluttered, well-structured. One accent per pane, one thin rule under the
@@ -978,6 +979,14 @@ CLOSING = (
     "(`cd {folder} && claude --resume <id>`), where <id> is what `echo $CLAUDE_CODE_SESSION_ID` "
     "prints. Change no existing line and add no question twice."
 )
+# The closing of an item an automatic away run takes: it works in a clone and cannot reach the vault. How to
+# end, and where questions go, is crew-away's part of the brief (AWAY_BRIEF there).
+AWAY_CLOSING = (
+    "When this is finished and verified, set status: done and closed: {today} on claude_todos "
+    "id {id} in docs/project-state.yaml of your clone, in the same commit. If it is not fully done, "
+    "or your clone has no such id, leave that file alone and say what is left."
+)
+AWAY_KINDS = ("research", "vet", "build", "chore")  # Léon, 2027-01-02: plan items never
 # Interface: the `claude` CLI flags at 2.1.329, owner Anthropic (--model, --settings, --strict-mcp-config,
 # --mcp-config, --tools, --allowedTools, --permission-mode, --name). Every flag value is one argv element
 # and a variadic flag (--tools, --allowedTools, --mcp-config) is always followed by another flag, so none
@@ -1151,6 +1160,27 @@ def backlog_problems(todo, servers=None) -> list:
     return probs
 
 
+def away_problems(todo) -> list:
+    """Why an item marked `unattended: true` may not run by itself, on top of backlog_problems; empty
+    when it may, or when it carries no mark."""
+    mark, kind, status = (todo.get(k) for k in ("unattended", "kind", "status"))
+    if not mark:
+        return []
+    probs = []
+    if mark is not True:
+        probs.append(f"the mark is {mark!r}, not true")
+    if kind and kind not in AWAY_KINDS:
+        probs.append(f"kind {kind!r} is not research, vet, build or chore")
+    if status not in ("open", "next"):
+        probs.append(f"status {status!r} is not open or next")
+    probs += [f"it uses {k}" for k in ("mcp", "connectors") if todo.get(k)]
+    if _is_local(todo.get("model")):
+        probs.append("a local model cannot run a board session")
+    if not re.fullmatch(r"[A-Za-z0-9]+([._-][A-Za-z0-9]+)*", str(todo["id"])):
+        probs.append("the id cannot name a folder and a branch")
+    return [f"unattended: {p}" for p in probs]
+
+
 def launch_preview(todo) -> str:
     """One line: what a launch would get (model · effort · extra tools · mcp · skills)."""
     preset = LAUNCH_PRESETS.get(todo.get("kind"))
@@ -1174,7 +1204,7 @@ def launch_preview(todo) -> str:
     return " · ".join(parts)
 
 
-def launch_argv(todo, project_dir, servers=None):
+def launch_argv(todo, project_dir, servers=None, closing=CLOSING):
     """The `claude` command line for one backlog item, or None when its kind is not a preset.
 
     The item may override the preset's `model` and `effort`, and add `tools` (allow-list entries such
@@ -1212,7 +1242,7 @@ def launch_argv(todo, project_dir, servers=None):
             "These MCP servers were asked for but are not declared, so work without them: "
             + ", ".join(missing)
         )
-    closing = CLOSING.format(
+    closing = closing.format(
         today=time.strftime("%Y-%m-%d"),
         id=todo["id"],
         todos=TODO_FILE,
@@ -1348,8 +1378,9 @@ class _StateLoader(yaml.SafeLoader):
             ) from e
 
 
-def read_backlog(dirs, broken=None) -> list:
-    """[{"project", "dir", "items"}] of open claude_todos.
+def read_backlog(dirs, broken=None, marked=False) -> list:
+    """[{"project", "dir", "items"}] of open claude_todos; with `marked` also the blocked, paused or
+    planned ones that carry `unattended`, for lint to name.
 
     A repo whose yaml does not parse shows nothing; pass a list as `broken` to collect
     "path:line: why" for each such file.
@@ -1379,7 +1410,9 @@ def read_backlog(dirs, broken=None) -> list:
                 isinstance(t, dict) and t.get("id") and isinstance(t.get("text"), str)
             ):
                 continue
-            if t.get("status") in BACKLOG_OPEN:
+            if t.get("status") in BACKLOG_OPEN or (
+                marked and t.get("unattended") and t.get("status") not in ("done", "cut")
+            ):
                 items.append({**t, "id": str(t["id"]), "project": str(name or d.name)})
         if items:
             groups.append({"project": str(name or d.name), "dir": d, "items": items})
@@ -1414,12 +1447,15 @@ def backlog_item_lines(it, width: int, with_project: bool = False) -> list:
     """A backlog item as todo_item_lines draws it, with its kind as a leading badge."""
     badge = it.get("kind") if it.get("kind") in LAUNCH_PRESETS else "?"
     where = f"{it['project']}: " if with_project else ""
+    away = "[away] " if it.get("unattended") else ""
     lines = todo_item_lines(
-        {"state": " ", "text": f"[{badge}] {where}{it['text']}", "guides": None}, width
+        {"state": " ", "text": f"[{badge}] {away}{where}{it['text']}", "guides": None},
+        width,
     )
     if preview := launch_preview(it):
         lines.append(f"    [{DIM}]{esc(preview[: width - 6])}[/]")
-    if probs := backlog_problems(it, {} if it.get("mcp") is None else None):
+    probs = backlog_problems(it, {} if it.get("mcp") is None else None) + away_problems(it)
+    if probs:
         lines.append(f"    [{WARN}]! {esc('; '.join(probs)[: width - 8])}[/]")
     return lines
 
@@ -1428,9 +1464,10 @@ def lint_backlog(root: Path = BACKLOG_ROOT) -> int:
     """`cmode lint-backlog`: every open backlog item that would launch badly, and every open item
     in My Todos.md without a guide that exists, one line each."""
     servers, bad, broken = declared_mcp_servers(), 0, []
-    for g in read_backlog(backlog_dirs(root), broken):
+    for g in read_backlog(backlog_dirs(root), broken, marked=True):
         for it in g["items"]:
-            if probs := backlog_problems(it, servers):
+            probs = backlog_problems(it, servers) if it.get("status") in BACKLOG_OPEN else []
+            if probs := probs + away_problems(it):
                 bad += 1
                 print(
                     f"{g['dir']}/docs/project-state.yaml  {it['id']}: {'; '.join(probs)}"
@@ -1452,6 +1489,33 @@ def lint_backlog(root: Path = BACKLOG_ROOT) -> int:
     for it in bare:
         print(f"{TODO_FILE}:{it['line'] + 1}  no guide: {it['text'][:70]}")
     return 1 if bad or broken or bare else 0
+
+
+def unattended(root: Path = BACKLOG_ROOT) -> int:
+    """`cmode unattended --json`: the marked items that pass every check, oldest `added` first.
+
+    Interface: [{id, project, dir, paths, args, prompt}], read by `crew-away add` (crew-away.py).
+    `args` are the claude flags only: crew-away names the session and adds the prompt itself.
+    """
+    ready, broken = [], []
+    for g in read_backlog(backlog_dirs(root), broken):
+        for it in g["items"]:
+            if not it.get("unattended") or backlog_problems(it, {}) or away_problems(it):
+                continue
+            argv = launch_argv(it, g["dir"], {}, AWAY_CLOSING)
+            job = {
+                "id": it["id"],
+                "project": it["project"],
+                "dir": str(g["dir"]),
+                "paths": _names(it.get("paths")),
+                "args": argv[1 : argv.index("--name")],
+                "prompt": argv[-1],
+            }
+            ready.append((str(it.get("added") or "9999"), job))
+    for line in broken:
+        print(line, file=sys.stderr)
+    print(json.dumps([job for _, job in sorted(ready, key=lambda r: r[0])], indent=1))
+    return 0
 
 
 class TodoApp(PaneApp):
@@ -3975,9 +4039,16 @@ def main() -> int:
         prog="cmode", description="dashboard panes for Claude Code modes"
     )
     ap.add_argument(
-        "pane", choices=sorted(APPS) + ["lint-backlog", "sessions"], help="which pane to run"
+        "pane",
+        choices=sorted(APPS) + ["lint-backlog", "sessions", "unattended"],
+        help="which pane to run",
     )
+    ap.add_argument("--json", action="store_true", help="required by `unattended`")
     args = ap.parse_args()
+    if args.json != (args.pane == "unattended"):
+        ap.error("`unattended` and --json go together")
+    if args.pane == "unattended":
+        return unattended()
     if args.pane == "lint-backlog":
         return lint_backlog()
     APPS[args.pane]().run()

@@ -176,7 +176,7 @@ These are on your PATH and cost nothing until you run them, which is why they ar
 | `playwright-cli` | Browser automation whose output goes to `./.playwright-cli/` instead of your context |
 | `repomix` | Measure what is expensive in a repo, and scan it for credentials before sharing |
 | `hyperframes` | HTML → MP4, the renderer `/brag` drives |
-| `crew-away` | Runs a queue of Claude sessions while you are away (Hyprland + Kitty only); `crew-away --help` |
+| `crew-away` | Runs a queue of Claude sessions while you are away (Hyprland + Kitty only), from hand-written briefs or from board items marked `unattended: true`; `crew-away --help` |
 | `crew-land` | Lists the away runs' `auto/*` branches and fast-forwards main to one; `/land` drives it |
 | `nix-lane` | Runs a Nix command once nothing else holds the lane and 9 GB is free |
 | `obsidian-graph` | Opens Obsidian's graph: `obsidian-graph` for the whole vault, `obsidian-graph <project>` for one project (the note plus everything one link away, in the vault's own colours). Needs Obsidian running with its CLI switched on (Settings > General > Advanced > Command line interface) |

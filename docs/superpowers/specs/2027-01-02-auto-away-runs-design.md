@@ -1,6 +1,6 @@
 # Automatic away runs: design
 
-2027-01-02 · board item `ct-auto-away-runs` · status: approved by Léon on 2027-01-02, not built yet
+2027-01-02 · board item `ct-auto-away-runs` · status: approved by Léon on 2027-01-02; stages 1 and 2 built the same day, nothing starts by itself yet
 
 `crew-away` starts by itself when the laptop is left alone, takes approved items from the board, and steps
 aside when someone returns.
@@ -147,7 +147,7 @@ Stage 5 adds the free lane, and only then is the timer switched on, as Léon cho
 
 | Stage | Change | Files |
 |---|---|---|
-| 1 | `unattended` check, badge, lint; `cmode unattended --json` prints `{id, project, dir, args, prompt}` per ready item. Reuses `read_backlog`, `backlog_problems`, `launch_argv` with an away closing text | `cmode.py` |
+| 1 | `unattended` check, badge, lint; `cmode unattended --json` prints `{id, project, dir, paths, args, prompt}` per ready item. Reuses `read_backlog`, `backlog_problems`, `launch_argv` with an away closing text | `cmode.py` |
 | 2 | Job folder with clones, lock-down settings, longer deny list, fetch of the finished branch. Jobs may carry `args`, used by `plan()` instead of model, effort and mcp | `crew-away.py` |
 | 3 | Step-aside hook (`crew-away _step`), weekly floor, reserve, pause, warnings, time cap. Key `p` in the todo tab | `crew-away.py`, `cmode.py` |
 | 4 | `auto`, `leave`, `status`, lock file, report; timer behind an option that is off by default, modelled on `claude-sessions` | `crew-away.py`, `modes.nix`, `options.nix` |
@@ -181,6 +181,19 @@ In the `crew-away` self-test, with its existing fake system:
 In `tests.sh`: each refusal reason of the `unattended` check, an unmarked item never in the output, the
 real-output interface test, and `_step` with and without the stop file and inside a subagent (where it
 must not report the main session as stopped). In the Nix evaluation tests: the timer is absent by default.
+
+## What building stages 1 and 2 added
+
+- **Trust comes first.** A job must start in its own folder. `crew-away`'s usual fallback, `~/Projects`, would
+  make every live checkout a working directory and so writable. Without an accepted trust dialog for
+  `~/.cache/auto/ws` the job fails as `UNTRUSTED`. Accept it once, before the trial.
+- **jj repos need an import.** `crew-land list` reads jj bookmarks, and a fetched git branch is not one until
+  jj imports it. `crew-away` runs `jj --ignore-working-copy git import` after the fetch.
+- **Two more refusals:** a `local:` model, and an id that cannot be a folder and branch name.
+- **`lint-backlog` also names a marked item that is blocked, paused or planned**, since it will not run.
+- **`crew-away add`** reads the JSON from stdin. Stage 4's `auto` can call the same function, and its lock file
+  must cover both: a running dispatcher overwrites what `add` queues.
+- **Not built here, from stage 3 or 4:** the `sleep`-only inhibitor. `crew-away run` still also blocks idle and the lid.
 
 ## Supervised daytime trial
 

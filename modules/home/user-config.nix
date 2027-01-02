@@ -103,6 +103,9 @@ let
         xhigh when it is ambiguous, has many parts or is hard to undo. When it differs from the
         kind's default, say why in a comment on the `model:` line.
       - `paths`: the note or docs the session should read; the first three are put in its prompt.
+      - `unattended: true` lets an away run take the item with nobody watching. Set it only after
+        ${cfg.user.name}'s yes for that item, never by yourself. For research, vet, build and chore, without
+        `mcp` or `connectors`, and not when it needs a login, a download over 500 MB or a render.
       Then run `cmode lint-backlog`; it names any item that would launch badly.
     - Only ${cfg.user.name} can do it (a password, a decision, a physical act): a `- [ ]` line under
       the project's heading in the vault's `Inbox/My Todos.md`, and in the same turn its guide:
