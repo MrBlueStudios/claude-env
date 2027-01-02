@@ -1788,12 +1788,14 @@ claude_todos:
       and the /ceo skill; `just test` passes. mr-blue's system builds with it and `t3 policy show`
       (sandboxed) reads Supervised, telemetry off. Left: the two lines in /etc/nixos and the
       switch (vault Guides/claude-env-t3code-switch), then `t3 policy show` on the live machine.
+      2027-01-02: switched; `t3 policy show` on the laptop reads approval-required, telemetry off.
     model: sonnet
     effort: medium
     text: Add T3 Code to claude-env with safe defaults (Supervised, telemetry off), a jj rule for its
       git worktrees and a CEO-thread prompt
     kind: build
-    status: open
+    status: done
+    closed: '2027-01-02'
     added: '2026-12-31'
     done_when: A rebuild installs t3code, `t3 policy show` lists the Supervised default with telemetry
       off, and the jj rule and CEO prompt are in the repo; `just test` passes
@@ -2231,7 +2233,8 @@ claude_todos:
     text: >-
       Stop account-synced plugins, synced skills and claude.ai connectors loading in every session, and correct the places that say they are free
     kind: build
-    status: open
+    status: done
+    closed: '2027-01-02'
     added: '2026-12-31'
     done_when: >-
       Léon has said which connectors and synced plugins he wants to keep; settings.nix sets syncClaudeAiPlugins and
@@ -3722,7 +3725,8 @@ my_todos:
     owner: leon
     why_yours: a push to the public repo and a system switch both need your yes
     guide: claude-env-claudeai-switch
-    status: open
+    status: done
+    closed: 2027-01-02
     added: 2027-01-02
   - id: mt-claudeai-other-three
     text: Ask the other three whether they want claude.ai connectors, synced plugins and synced skills off by default
