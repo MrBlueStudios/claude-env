@@ -242,6 +242,9 @@ crew-away tail <name> 30             # the last messages of one job
 - **Finish line:** each brief must tell Claude to end its last message with `RUN COMPLETE`.
 - **Memory:** a job starts only with 8 GB available. When memory runs low, the newest session is
   stopped and resumed later.
+- **Questions:** when a job is done, the lines under "Questions for Léon" in its report (else its last
+  message) are added to the vault's `Inbox/My Todos.md` with the command to resume it, and you get one
+  notification.
 - **Usage limits:** a stopped session is resumed once usage is under the ceilings.
 - **Log:** `~/.cache/auto/dispatch.log`. `CHECK DEPTH` marks a job that finished within 10 minutes.
 

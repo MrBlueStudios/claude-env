@@ -20,7 +20,8 @@ What the 2026-12-07 run taught, each pinned by a self-test: a job starts in its 
 Claude Code would trust it, else from the nearest trusted parent (or ~/Projects) with the real
 path in its brief; its transcript, not state.json, decides between a fresh start and a resume; a
 restart adopts live sessions; each brief gets the session's model for the commit trailer and the
-~/.cache/auto/ws scratch rule; a job done within 10 minutes gets check_depth; idle, sleep and the
+~/.cache/auto/ws scratch rule; a job done within 10 minutes gets check_depth;
+a done job's "Questions for Léon" go into the vault's Inbox/My Todos.md; idle, sleep and the
 lid switch are inhibited until the queue is empty. Keys this adds to a job: cwd, first, check_depth.
 """
 
@@ -126,6 +127,73 @@ def epoch(s):
         .replace(tzinfo=datetime.timezone.utc)
         .timestamp()
     )
+
+
+def questions(text):
+    """The items under a "Questions for Léon" heading (or bold or "...:" line), one line each."""
+    out, level, listed, blank = [], None, False, False
+    for line in text.splitlines():
+        s = line.strip()
+        head = re.match(r"(#*)[\s*_]*questions for léon\b[\s*_:]*$", s, re.I)
+        if level is None or head:
+            level = len(head[1]) if head else level
+            continue
+        if re.match(r"#|---|\*\*[^*]+\*\*:?$|\W*RUN COMPLETE\W*$", s):
+            break
+        item = re.match(r"(?:[-*+]|\d+[.)])\s+(?:\[ \]\s+)?(.*)", line)
+        if not s:
+            blank = True
+            continue
+        if item:
+            out.append(item[1].strip())
+            listed = True
+        elif out and line[:1].isspace():
+            out[-1] += " " + s
+        elif blank and listed:
+            break  # prose after the list
+        else:
+            out.append(s)
+        blank = False
+    return [q for q in out if not re.match(r"\W*(none|nothing|n/a)\b\W*$", q, re.I)]
+
+
+def append_todos(path, project, entries):
+    """Add each (question, suffix) as a "- [ ]" line under "## project"; returns how many.
+
+    Interface: the vault's Inbox/My Todos.md, read by cmode.py parse_todos. Lines are only
+    inserted, never changed; a question already there for this session, ticked or not, is skipped.
+    """
+    with open(path, encoding="utf-8", newline="") as f:
+        lines = f.read().splitlines(keepends=True)
+    new = [
+        f"- [ ] {q}{suffix}\n"
+        for q, suffix in entries
+        if not any(x.rstrip().endswith(f"] {q}{suffix.rstrip()}") for x in lines)
+    ]
+    if not new:
+        return 0
+    if lines and not lines[-1].endswith(("\n", "\r")):
+        lines[-1] += "\n"
+    heads = [i for i, x in enumerate(lines) if re.match(r"#+\s", x)]
+    start = next(
+        (
+            i
+            for i in heads
+            if (m := re.match(r"##+\s+(.*\S)", lines[i])) and m[1].lower() == project.lower()
+        ),
+        None,
+    )
+    if start is None:
+        lines += ["\n", f"## {project}\n", "\n", *new]
+    else:
+        end = next((i for i in heads if i > start), len(lines))
+        while end > start + 1 and not lines[end - 1].strip():
+            end -= 1
+        lines[end:end] = new
+    with open(path + ".n", "w", encoding="utf-8", newline="") as f:
+        f.write("".join(lines))
+    os.replace(path + ".n", path)
+    return len(new)
 
 
 def parse(lines):
@@ -253,6 +321,9 @@ class System:
             return open(f"/proc/{pid}/cgroup").read().strip()[-60:]
         except OSError:
             return "?"
+
+    def notify(self, title, body):
+        self.sh("notify-send", "-a", "Claude Code", title, body)
 
     def cap_slice(self, limits):
         self.sh(
@@ -429,6 +500,45 @@ class Dispatcher:
             return True
         return False
 
+    def ask(self, j, last):
+        """Put a finished job's "Questions for Léon" (from its report, else its last message) in
+        the vault's My Todos and notify once."""
+        n, folder = j["name"], j.get("cwd") or j["dir"]
+        try:
+            with open(os.path.join(self.d, "prompts", n + ".md"), encoding="utf-8") as f:
+                named = re.search(r"Report: `([^`]+)`", f.read())
+        except OSError:
+            named = None
+        report = named[1] if named else os.path.join(self.d, "reports", n + ".md")
+        report = os.path.join(j["dir"], report.replace("~", self.s.home, 1))
+        try:
+            with open(report, encoding="utf-8", errors="replace") as f:
+                found = questions(f.read())
+        except OSError:
+            found = []
+        found = found or questions(last)
+        if not found:
+            return
+        # the heading cmode files this repo's items under: `project:` in its state file
+        project = os.path.basename(os.path.normpath(j["dir"]))
+        try:
+            with open(os.path.join(j["dir"], "docs/project-state.yaml"), encoding="utf-8") as f:
+                m = re.search(r"^project:[ \t]*(\S.*?)\s*$", f.read(), re.M)
+            project = m[1].strip("'\"") if m else project
+        except (OSError, ValueError):
+            pass
+        suffix = f" (`cd {shlex.quote(folder)} && claude --resume {j['sid']}`)"
+        try:
+            path = os.path.join(self.s.home, "project-brain/Inbox/My Todos.md")
+            added = append_todos(path, project, [(q, suffix) for q in found])
+        except (OSError, ValueError) as e:  # keep the questions in the log
+            self.log("QUESTIONS NOT WRITTEN", n, e, suffix, found)
+            self.s.notify("Questions not saved", f"{n}: see dispatch.log")
+            return
+        if added:
+            self.log("QUESTIONS", n, added)
+            self.s.notify("Questions for you", f"{n}: {added} added to My Todos")
+
     def check(self, j):
         """Decide what happened to one running session."""
         now, n = self.s.now(), j["name"]
@@ -442,6 +552,7 @@ class Dispatcher:
             if now - epoch(j.get("first", j["t"])) < QUICK:
                 j["check_depth"] = True
             self.log("DONE", n, *(["CHECK DEPTH"] if j.get("check_depth") else []))
+            self.ask(j, la[2])
             self.s.stop(j["sid"])
         elif la and re.search(r"hit your .{0,20}limit", la[2][:300]):
             self.log("LIMIT", n, la[2][:80].strip())
@@ -654,6 +765,9 @@ class Fake:
 
     def cap_slice(self, limits):
         self.calls.append(("slice", limits))
+
+    def notify(self, title, body):
+        self.calls.append(("notify", title, body))
 
     def open_window(self, ws, lf):
         plan = json.load(open(lf))
@@ -1096,6 +1210,119 @@ def slice_is_sized_from_available_memory(tmp):
     D.s.mem, D.s.finish = (20000, 8000), True
     D.run()
     assert ("slice", slice_limits(20000)) in D.s.calls, D.s.calls
+
+
+# 10. A question a finished session leaves for Léon reaches the vault's My Todos.
+TODOS = "# My Todos\n\n## P\n\n- [x] old one\n      [[Guides/old]]\n\n## other\n\n- [ ] keep me\n"
+
+
+def finish(tmp, report=None, last="", todos=TODOS, project=None, folder=None):
+    """Run one job to DONE with this report and last message; (Dispatcher, My Todos after)."""
+    D = setup(tmp, [job()], briefs={"a": "Report: `~/r.md`, results first."})
+    D.s.home = tmp
+    os.makedirs(os.path.join(tmp, "project-brain/Inbox"))
+    path = os.path.join(tmp, "project-brain/Inbox/My Todos.md")
+    with open(path, "w", newline="") as f:
+        f.write(todos)
+    if report is not None:
+        with open(os.path.join(tmp, "r.md"), "w") as f:
+            f.write(report)
+    if project:
+        os.makedirs(os.path.join(folder, "docs"))
+        with open(os.path.join(folder, "docs/project-state.yaml"), "w") as f:
+            f.write(f"project: {project}\ngoal: x\n")
+    D.step()
+    if folder:  # only now: the dispatcher refuses to launch under /tmp, where tmp is
+        D.q[0].update(dir=folder, cwd=folder)
+    D.s.tx["sid-a"] = ([say(last + "\nRUN COMPLETE", D.s.t + 1)], D.s.t + 1)
+    D.s.t += 3600
+    D.step()
+    assert D.q[0]["status"] == "done", D.q[0]
+    with open(path, newline="") as f:
+        return D, f.read()
+
+
+def notified(D):
+    return [c for c in D.s.calls if c[0] == "notify"]
+
+
+TWO = """# Result
+
+## Questions for Léon
+
+1. May the branch be merged?
+   Advice: yes.
+- Is the volume still needed?
+
+## Notes
+
+- not a question
+"""
+RESUME = " (`cd /h/P && claude --resume sid-a`)\n"
+
+
+@test
+def two_questions_go_under_the_project_heading(tmp):
+    D, out = finish(tmp, TWO)
+    added = (
+        "- [ ] May the branch be merged? Advice: yes." + RESUME
+        + "- [ ] Is the volume still needed?" + RESUME
+    )
+    assert out == TODOS.replace("[[Guides/old]]\n", "[[Guides/old]]\n" + added), out
+    assert len(notified(D)) == 1 and "2" in notified(D)[0][2], D.s.calls
+
+
+@test
+def no_questions_changes_nothing(tmp):
+    D, out = finish(tmp, "## Questions for Léon\n\nNone.\n\n## Notes\n- x\n")
+    assert out == TODOS and not notified(D), out
+
+
+@test
+def rerun_adds_nothing_twice(tmp):
+    D, out = finish(tmp, TWO)
+    ticked = out.replace("- [ ] May", "- [x] May")
+    path = os.path.join(tmp, "project-brain/Inbox/My Todos.md")
+    with open(path, "w") as f:
+        f.write(ticked)
+    D.ask(D.q[0], "")
+    assert open(path).read() == ticked and len(notified(D)) == 1
+
+
+@test
+def missing_heading_is_appended_and_line_endings_kept(tmp):
+    before = "# My Todos\r\n\r\n## other\r\n- [ ] keep me"  # no final newline
+    D, out = finish(tmp, TWO, todos=before)
+    assert out.startswith(before + "\n\n## P\n\n- [ ] May"), repr(out)
+    assert out.endswith("needed?" + RESUME), repr(out)
+
+
+@test
+def last_message_counts_and_the_heading_is_the_project_name(tmp):
+    last = "All done.\n\n**Questions for Léon:**\n- Merge it?\n\nBranch is auto/x."
+    D, out = finish(
+        tmp,
+        last=last,
+        todos="## nix-config (mr-blue)\n## z\n",
+        project="nix-config (mr-blue)",
+        folder=os.path.join(tmp, "my nixos"),
+    )
+    d = shlex.quote(os.path.join(tmp, "my nixos"))
+    assert out == (
+        "## nix-config (mr-blue)\n"
+        f"- [ ] Merge it? (`cd {d} && claude --resume sid-a`)\n## z\n"
+    ), out
+
+
+@test
+def unwritable_todos_is_logged_and_the_job_stays_done(tmp):
+    D, _ = finish(tmp, TWO)
+    path = os.path.join(tmp, "project-brain/Inbox/My Todos.md")
+    os.remove(path)
+    os.mkdir(path)
+    D.ask(D.q[0], "")
+    assert "QUESTIONS NOT WRITTEN a" in logged(D) and "May the branch" in logged(D)
+    assert len(notified(D)) == 2
 
 
 def self_test():

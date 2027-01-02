@@ -972,7 +972,11 @@ NO_KIND = "no kind on this task - add `kind: research|plan|build|review` in docs
 CLOSING = (
     "When this is finished and verified, set status: done and closed: {today} on claude_todos "
     "id {id} in docs/project-state.yaml, in the same change. If it is not fully done, leave it "
-    "open and say what is left."
+    "open and say what is left.\n"
+    "Before you end, add each question you leave for Léon to {todos} as one new `- [ ]` line under "
+    "its `## {name}` heading (add the heading at the end if it is missing), ending with "
+    "(`cd {folder} && claude --resume <id>`), where <id> is what `echo $CLAUDE_CODE_SESSION_ID` "
+    "prints. Change no existing line and add no question twice."
 )
 # Interface: the `claude` CLI flags at 2.1.329, owner Anthropic (--model, --settings, --strict-mcp-config,
 # --mcp-config, --tools, --allowedTools, --permission-mode, --name). Every flag value is one argv element
@@ -1208,7 +1212,14 @@ def launch_argv(todo, project_dir, servers=None):
             "These MCP servers were asked for but are not declared, so work without them: "
             + ", ".join(missing)
         )
-    prompt.append(CLOSING.format(today=time.strftime("%Y-%m-%d"), id=todo["id"]))
+    closing = CLOSING.format(
+        today=time.strftime("%Y-%m-%d"),
+        id=todo["id"],
+        todos=TODO_FILE,
+        name=name,
+        folder=shlex.quote(str(project_dir)),
+    )
+    prompt.append(closing)
     model = todo.get("model")
     model = (
         model[6:] if _is_local(model) else model if model in MODELS else preset["model"]

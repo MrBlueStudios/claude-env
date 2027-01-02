@@ -2457,7 +2457,8 @@ claude_todos:
       (2) cmode's CLOSING prompt tells backlog-launched sessions to do the same before they end; both
       include the "claude --resume <id>" command and the folder to run it in
     kind: build
-    status: open
+    status: done
+    closed: '2026-12-31'
     added: '2026-12-30'
     done_when: >-
       Tests cover a report with two questions, one with none, a rerun that adds nothing twice, and a missing
