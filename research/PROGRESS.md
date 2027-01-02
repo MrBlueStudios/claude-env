@@ -388,3 +388,10 @@ for each: https://claude.ai/code/artifact/72fca279-c025-4a30-896b-b23fefbc4c47
   about 9.7 GiB RAM, 3.4 tok/s on CPU). It matched base Gemma 4 12B on 15/15 capability tasks, and both
   refused 0/30 legitimate prompts, so the edit only removes refusals on borderline requests and some disclaimers.
   The 26-35B leaders need 13-26 GB of RAM this shared laptop does not have.
+
+## G. Inbox follow-ups (19 Dec)
+
+- [x] **ai-setups-of-top-engineers** — *Claude, in Léon's environment · Opus 5.5 · medium* · answered in `ai-setups-of-top-engineers.md`
+  Decides: what claude-env takes from how Lauren Tan and the Anthropic, OpenAI and Google
+  teams set up their agents. Found by: an x.com/poteto share, 2026-12-19. Answer: our rules
+  already match theirs; the gap is verification. Pilot one per-project verification skill first.

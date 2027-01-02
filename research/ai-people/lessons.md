@@ -104,9 +104,8 @@ What stands out per idea:
 Checked in the repo and the live settings on 2026-12-31.
 
 - **No recipe per project for starting the app and proving a change works.** No repo under `~/Projects` has its own
-  `.claude/skills`. This was already found on 2026-12-19, but that report and its four todos (`ct-verify-skill-pilot`,
-  `ct-remediation-lint`, `ct-doc-gardening`, `ct-proof-in-prs`) are on the unlanded branch
-  `auto/2026-12-19-final-report` and never reached the board.
+  `.claude/skills`. This was already found on 2026-12-19, in `research/ai-setups-of-top-engineers.md`
+  (landed on 2027-01-02). Of its four recommendations only the first is on the board.
 - **Nothing checks "done".** The only Stop hook is a notification (`~/.claude/settings.json`).
 - **The disprove agent cannot run code.** `reviewer` has Read, Glob and Grep only (`~/.claude/agents/reviewer.md`),
   which is the weaker of Luu's two methods.

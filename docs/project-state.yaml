@@ -2650,8 +2650,7 @@ claude_todos:
     note: >-
       Runs as part of setup-proof-first; not on its own.
       Use playwright-cli against the local dev server only. The same idea was filed on 2026-12-19 as
-      ct-verify-skill-pilot, but only on the unlanded branch auto/2026-12-19-final-report; its
-      research/ai-setups-of-top-engineers.md names pstack's create-verification-skill (MIT) as a template.
+      ct-verify-skill-pilot; research/ai-setups-of-top-engineers.md (landed 2027-01-02) names pstack's create-verification-skill (MIT) as a template.
   - id: ai-lesson-own-task-set
     model: sonnet
     effort: high  # the other comparisons lean on this set, so weak tasks would mislead them too
@@ -2914,9 +2913,8 @@ claude_todos:
     note: >-
       Do them in that order, the cheapest first, and set status: in_progress after the first so a next session can pick it
       up. The three ai-lesson items hold the full method; do not launch them separately. A change goes live only after a
-      home-manager switch, which is Léon's yes. Commit only your own files by name, and do not push. The unlanded branch
-      auto/2026-12-19-final-report holds earlier work on the verify skill: read research/ai-setups-of-top-engineers.md
-      there first, and ask Léon whether to land it.
+      home-manager switch, which is Léon's yes. Commit only your own files by name, and do not push. Read
+      research/ai-setups-of-top-engineers.md first: it holds the earlier work on the verify skill.
   - id: inbox-529-magnitude-trial
     model: sonnet
     effort: medium
@@ -3054,7 +3052,7 @@ claude_todos:
       Run the supervised daytime trial of the automatic away runs with Léon and record each result
     kind: research
     status: blocked
-    blocked_by: [ct-away-auto-run, mt-away-trust-folder, mt-away-usage-credits, mt-away-trial-hour]
+    blocked_by: [ct-away-auto-run, mt-away-trial-hour]
     added: '2027-01-02'
     tools: [Write, Edit, Bash]
     done_when: >-
@@ -3703,8 +3701,9 @@ my_todos:
     owner: leon
     why_yours: a trust decision in a dialog only he may answer
     guide: claude-env-away-trust-folder
-    status: open
+    status: done
     added: 2027-01-02
+    closed: 2027-01-02
   - id: mt-away-usage-credits
     text: Check that usage credits are off at claude.ai, so an away run can never cost extra money
     owner: leon

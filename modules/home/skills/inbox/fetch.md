@@ -19,8 +19,10 @@ not empty. Links stay single-quoted in every command.
 | Diagram tools (excalidraw, figma, miro, …) | They draw in the browser: the title and the `og:image` are all there is. |
 | Reddit, LinkedIn | Often blocked (Reddit's `.json` answers 403, LinkedIn profiles 999). Judge on the title and the sharer's text. |
 | Xiaohongshu | An `xhslink.com` link through Jina returns the title and full caption logged out (measured on #315). `xhslink.cn` lands on a login page. |
-| Douyin, Zhihu | Login wall (measured 2026-11-26 and 2026-11-28). The caption is often in the share text itself: `看看【某人的作品】…`. |
-| WeChat, Kuaishou, Douban, Toutiao, LINE, Kakao, Naver | Unmeasured. Share text first, then Jina, then yt-dlp. Write down here what worked. |
+| Douyin, Zhihu questions | Login wall (measured 2026-11-26 and 2026-11-28). The caption is often in the share text itself: `看看【某人的作品】…`. |
+| Zhihu answer | `zhihu.com/en/answer/<id>` is open logged out: the full answer comes back through Jina (measured 2026-12-19). |
+| WeChat article | `mp.weixin.qq.com` sends curl and Jina to a CAPTCHA page with no text (measured 2026-12-19 on three articles). Share text only. |
+| Kuaishou, Douban, Toutiao, LINE, Kakao, Naver | Unmeasured. Share text first, then Jina, then yt-dlp. Write down here what worked. |
 | A frame too small to read | `ffmpeg -ss <seconds> -i '<file>' -frames:v 1 <scratch>/f.jpg`, then Read it. |
 
 Judge Chinese, Japanese and Korean text as it stands; write the verdict in English.
