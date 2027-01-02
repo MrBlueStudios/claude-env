@@ -47,6 +47,7 @@
         home.username = "leon-new"; home.homeDirectory = "/home/leon-new"; home.stateVersion = "24.11";
         claude-env = {
           user.name = "Léon"; tier = "blitsol"; modes.enable = true; rtk.enable = true;
+          claudeAi = { connectors = false; plugins = false; skills = false; };
           mcp = {
             modules = {
               nix = true; legal = true; trading = true; seo = true; sentry = true; firecrawl = true;

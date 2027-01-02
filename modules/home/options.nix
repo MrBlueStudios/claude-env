@@ -66,6 +66,35 @@
       };
     };
 
+    # What the claude.ai account loads into every session, unless switched off here. Claude Code only
+    # lets a `false` win over the account, so `true` writes nothing; the settings merge keeps keys it
+    # does not set, so after going back to true, remove the key from ~/.claude/settings.json by hand.
+    claudeAi = {
+      connectors = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = ''
+          Load the claude.ai connectors (Gmail, Calendar, Drive, ...) in every session. When false, a
+          backlog item gets them with `connectors: true`, and a session with
+          `claude --settings '{"env":{"ENABLE_CLAUDEAI_MCP_SERVERS":"true"}}'`.
+        '';
+      };
+      plugins = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = ''
+          Sync and load the plugins the account offers. False moves their files to
+          ~/.claude/plugins/.trash. To keep the files readable without loading them, leave this true
+          and set `plugins.personal."<name>@synced" = false` for each one.
+        '';
+      };
+      skills = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Sync and load the account's own skills (anthropic-skills:pdf, docx, xlsx, ...).";
+      };
+    };
+
     # Skills are declared in modules/home/skills.nix. A skill that exists on one laptop only (the
     # HyperFrames nine, anything linked into a private checkout) is not an error, but it must be
     # *said*: each name here is shown by `claude-plugins-check` as deliberately personal instead

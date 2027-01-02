@@ -247,14 +247,31 @@ Four, pinned in the flake: `superpowers` (the process skills Claude uses most), 
 project into a launch video), `svelte` (the Svelte team's own docs server and file editor), and
 `frontend-design`. You do not install these; they arrive with the switch.
 
-`/plugin` will show you many more than four, and that is not drift. Your claude.ai account
-downloads Anthropic's own plugin marketplaces onto the machine — on Léon's laptop that is 38
+`/plugin` will show you many more than four. Your claude.ai account
+downloads Anthropic's own plugin marketplaces onto the machine — on Léon's laptop that was 38
 plugins, 331 skills and 17 MB under `~/.claude/plugins/synced/`, from `knowledge-work-plugins`,
-`claude-for-legal` and four others. They sit there **offered rather than installed**, which is
-the distinction that matters: a skill costs tokens in every session only once its plugin is
-enabled, and none of these is. No flake can declare or remove them, because that is account
-state rather than machine state. `claude-plugins-check` counts them in a section of their own so
-the number is not a mystery, and turns it into a finding if one ever flips to installed.
+`claude-for-legal` and four others. **They load in every session unless you switch them off**, with
+their skills, agents, hooks and MCP servers; on Léon's laptop that was about 9,000 tokens of every
+first turn. `claude-plugins-check` names each one that loads without being declared. Your home
+config decides:
+
+```nix
+claude-env.claudeAi.plugins = false;     # none of them; their files go to ~/.claude/plugins/.trash
+claude-env.claudeAi.skills = false;      # nor the account's own skills (anthropic-skills:pdf, docx, ...)
+claude-env.claudeAi.connectors = false;  # nor Gmail, Calendar, Drive and the other connectors
+
+# or switch plugins off one by one: the files stay on disk, so a skill like `kits` can read them
+claude-env.plugins.personal."sales@synced" = false;
+```
+
+All three default to true, which is what Claude Code does by itself. With the connectors off, turn
+them on for one session like this; a backlog item with `connectors: true` does the same:
+
+```sh
+claude --settings '{"env":{"ENABLE_CLAUDEAI_MCP_SERVERS":"true"}}'
+```
+
+The same variable set in the shell does not work: `settings.json` wins over it.
 
 ### Hooks
 

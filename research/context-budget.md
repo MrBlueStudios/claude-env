@@ -30,7 +30,7 @@
    | vies-vat | 67 |
    | cloudflare | 63 |
 
-   Sum 2,447; the remaining ~3,200 of the MCP share is the twelve claude.ai connectors (HubSpot, Stripe, Gmail, Calendar, Drive, QuickBooks, Clay, Excalidraw, GoDaddy, Claude Docs, Cloudflare Developer Platform, Indeed) and the Svelte plugin, which cannot be switched off from the command line and were not measured individually. Source: local measurement.
+   Sum 2,447; the remaining ~3,200 of the MCP share is the twelve claude.ai connectors (HubSpot, Stripe, Gmail, Calendar, Drive, QuickBooks, Clay, Excalidraw, GoDaddy, Claude Docs, Cloudflare Developer Platform, Indeed) and the Svelte plugin, which were not measured individually (since 2 January 2027 `claude-env.claudeAi.connectors = false` switches the connectors off). Source: local measurement.
 
 3. **Why servers are cheap: tool deferral.** Claude Code presents MCP tools as a list of names and loads a schema only on first use (the `ToolSearch` mechanism). The cost of a server is therefore roughly its name list plus its instructions block; Sentry is the outlier because it ships a long instructions text and about 70 tool names. Source: observed in this session's own context; Claude Code documentation on tool search — UNVERIFIED against the docs page, which was not opened.
 
@@ -50,7 +50,7 @@
 
 11. **Installed is not enabled, and two plugins were only ever installed.** `ponytail` and `pstack` were installed on 5 November and never appeared in `enabledPlugins`, so neither was ever live. Three independent checks agree: removing both moved session start by zero tokens, on the same day that removing superpowers moved it by 963; no pstack skill fired in any of the 580 transcripts on this machine; and ponytail's ledger (`~/.config/ponytail/`, default on, written by a `UserPromptSubmit` hook) was never created, which it would have been on the first prompt of any session where its hooks ran. So the 124 skills in finding 4 included 64 that were never in context, and pstack's 58 skills never cost the ~4,800 tokens `claude plugin details` projects for them. Both were removed on 19 November anyway — dead weight, and ponytail was one settings edit from a live prompt-exfiltration path. Source: local measurement and transcript count.
 
-12. **The claude.ai-synced plugins are large and free here.** 38 plugins sync from the claude.ai account (small-business 44 skills, sales 36, brightdata 21, a 90-skill legal suite, ~328 `SKILL.md` files in total), but `claude plugin list` reports "sync is off in this shell; these load only in a synced session" and a one-shot CLI session enumerates 75 skills with none of them present. They cost nothing in Claude Code on this machine. They would cost in a synced session (claude.ai, Claude Tag), where at 64 tokens each they would be roughly 21,000 tokens — worth knowing before anyone works there, but not a CLI problem and not something the flake can control. Source: local inventory and skill enumeration.
+12. **The claude.ai-synced plugins load in every session (corrected 2 January 2027).** 38 plugins sync from the claude.ai account (small-business 44 skills, sales 36, brightdata 21, a 90-skill legal suite, ~328 `SKILL.md` files in total). This finding used to call them free, because `claude plugin list` then reported "sync is off in this shell" and a one-shot session listed none of them. That no longer holds: a plain terminal session loads them, with their MCP servers. Switching 39 of them off on Léon's laptop took the first turn from 49.7k to 40.6k tokens (31 December 2026). With those off, turning the connectors off took a one-word `claude -p` run on Opus 5.6 from 40.8k to 36.5k, and the synced skills off as well to 32.9k (2 January 2027, Claude Code 2.1.358, one run each). The flake can control all three: `claude-env.claudeAi.*` and `plugins.personal."<name>@synced" = false`. Source: local measurement.
 
 13. **Before and after the 40-repo adoption round (19 November).** Before: 26,825 with MCP,
     22,155 without. Removing ponytail and pstack changed neither, for the reason in finding 11.
@@ -97,7 +97,7 @@
   tokens: a result re-read from cache on later turns costs a cache read each time, which this
   count does not multiply in.
 
-- Individual cost of each claude.ai connector; they are account-level and cannot be toggled per run.
+- Individual cost of each claude.ai connector; a run can only have all of them or none (finding 12).
 - Interactive sessions versus `-p` mode; the start-up context may differ slightly (status line, hooks output). The `/context` command in an interactive session shows the same breakdown and is the easy cross-check.
 - Token cost of skills that are *invoked* (their full body), which is per use, not per session.
 - Whether skill descriptions are counted exactly or truncated by Claude Code; the 4-chars-per-token figure is an upper bound.

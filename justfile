@@ -56,6 +56,11 @@ test-build:
         want=0; [ "$d" = tests/eval-26.05 ] && want=1; \
         test "$(jq '[.hooks.PreToolUse[] | select(.matcher == "Bash")] | length' "$s")" = "$want" \
           && echo "rtk.enable adds $want Bash hook(s) here (25.05 has no rtk): ok" || exit 1; \
+        printf '%-22s %-8s ' "$d" claudeai; \
+        b="$(cd "$d" && nix build --no-link --print-out-paths {{overrides}} "path:$PWD#homeConfigurations.base.activationPackage" {{quiet}})"; \
+        keys='[.env.ENABLE_CLAUDEAI_MCP_SERVERS, .syncClaudeAiPlugins, .syncClaudeAiSkills]'; \
+        test "$(jq -c "$keys" "$s" "$(grep -o -m1 '/nix/store/[a-z0-9]*-claude-settings-base.json' "$b/activate")" | tr '\n' ' ')" = '["false",false,false] [null,null,null] ' \
+          && echo "claudeAi.* = false reaches settings.json, the default writes nothing: ok" || exit 1; \
         printf '%-22s %-8s ' "$d" guard; \
         f="$(cd "$d" && nix build --no-link --print-out-paths {{overrides}} "path:$PWD#nixosConfigurations.guard.config.environment.etc.\"claude-code/managed-settings.json\".source" {{quiet}})" \
           && echo "claude-guard builds: ok" || exit 1; \

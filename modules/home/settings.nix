@@ -14,6 +14,7 @@
 # project setting can override.
 let
   home = config.home.homeDirectory;
+  inherit (config.claude-env) claudeAi;
   hook = script: {
     type = "command";
     command = "${home}/.claude/hooks/${script}";
@@ -131,7 +132,10 @@ let
     }
     # Models after Opus 4.7 get no TaskCreate unless asked, so the cmode tasks pane had nothing to
     # show. Measured 2026-12-30: +26 tokens on a session's first request.
-    // lib.optionalAttrs config.claude-env.modes.enable { CLAUDE_CODE_ENABLE_TODO_TOOLS = "1"; };
+    // lib.optionalAttrs config.claude-env.modes.enable { CLAUDE_CODE_ENABLE_TODO_TOOLS = "1"; }
+    # Not `disableClaudeAiConnectors`: a true there wins from any scope, so no session could turn the
+    # connectors back on. This one a --settings env overrides (measured 2027-01-02, 2.1.358).
+    // lib.optionalAttrs (!claudeAi.connectors) { ENABLE_CLAUDEAI_MCP_SERVERS = "false"; };
 
     hooks = {
       # A question waits for an answer the moment it is asked, so flag it now, not after 6 s.
@@ -189,6 +193,8 @@ let
     }
     // config.claude-env.plugins.personal;
   }
+  // lib.optionalAttrs (!claudeAi.plugins) { syncClaudeAiPlugins = false; }
+  // lib.optionalAttrs (!claudeAi.skills) { syncClaudeAiSkills = false; }
   // lib.optionalAttrs (deniedServers != [ ]) {
     deniedMcpServers = map (n: { serverName = n; }) deniedServers;
   };
