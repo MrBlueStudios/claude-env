@@ -1236,6 +1236,9 @@ def launch_argv(todo, project_dir, servers=None):
     if builtin and "Skill" not in builtin:
         # its start hook orders a Skill call before anything else, which can only fail here
         settings["enabledPlugins"] = {"superpowers@superpowers-marketplace": False}
+    if todo.get("connectors") is True:
+        # claude-env.claudeAi.connectors = false puts "false" in settings.json; only --settings beats it
+        settings["env"] = {"ENABLE_CLAUDEAI_MCP_SERVERS": "true"}
     settings = json.dumps(settings, separators=(",", ":"))
     mcp = json.dumps(
         {"mcpServers": {**preset.get("mcp", {}), **chosen}}, separators=(",", ":")

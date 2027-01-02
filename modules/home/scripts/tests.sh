@@ -458,25 +458,37 @@ assert_contains "plugins-check: leaves Claude Code's own synced dir out of the c
 
 # ── the account-synced section ───────────────────────────────────────────────
 #
-# Not drift: nobody declares what the claude.ai account offers. It is reported because 38
-# plugins and 331 skills appeared on the first machine that looked, and because the only
-# number that costs tokens is the installed one.
+# Nobody declares what the claude.ai account offers. It is reported because 38
+# plugins and 331 skills appeared on the first machine that looked. Each one loads unless
+# settings.json switches it off; `installation_preference` says nothing about that.
 out="$(check "$TMP/cfg-clean")"
 assert_contains "plugins-check: says so when the account pushed nothing" \
   "none: nothing from the claude.ai account" "$out"
 
-mkdir -p "$TMP/cfg-clean/plugins/synced/acct/offered" "$TMP/cfg-clean/plugins/synced/acct/taken"
-printf -- '---\nname: s\n---\n' > "$TMP/cfg-clean/plugins/synced/acct/offered/SKILL.md"
-printf '{ "installation_preference": "available" }\n' > "$TMP/cfg-clean/plugins/synced/acct/offered.meta.json"
+acct="$TMP/cfg-clean/plugins/synced/acct"
+mkdir -p "$acct/plain" "$acct/0a1b-uuid/.claude-plugin" "$acct/gen~g2"
+printf -- '---\nname: s\n---\n' > "$acct/plain/SKILL.md"
+printf '{ "name": "named" }\n' > "$acct/0a1b-uuid/.claude-plugin/plugin.json"
+for p in plain 0a1b-uuid gen~g2; do
+  printf '{ "installation_preference": "available" }\n' > "$acct/$p.meta.json"
+done
 out="$(check "$TMP/cfg-clean")"; rc=$?
-assert_rc       "plugins-check: an offered plugin is not drift"  0 "$rc"
-assert_contains "plugins-check: counts what the account offers"  "1 plugin(s), 1 skill(s)" "$out"
-assert_contains "plugins-check: says an offer costs nothing"     "none of them loads" "$out"
+assert_rc       "plugins-check: a synced plugin nobody declared is drift" 1 "$rc"
+assert_contains "plugins-check: counts what the account offers"  "3 plugin(s), 1 skill(s)" "$out"
+assert_contains "plugins-check: names the ones that load, by plugin name" \
+  "3 load in every session and nobody declared them: gen named plain" "$out"
 
-printf '{ "installation_preference": "installed" }\n' > "$TMP/cfg-clean/plugins/synced/acct/taken.meta.json"
+settings_with() { jq "$1" "$TMP/cfg-clean/settings.json" > "$TMP/s.json" && mv "$TMP/s.json" "$TMP/cfg-clean/settings.json"; }
+settings_with '.enabledPlugins += {"plain@synced": false, "named@synced": true}'
+out="$(check "$TMP/cfg-clean")"
+assert_contains "plugins-check: one switched off or declared on is not listed" "1 load in every session and nobody declared them: gen" "$out"
+settings_with '.enabledPlugins += {"gen@synced": false, "named@synced": false}'
 out="$(check "$TMP/cfg-clean")"; rc=$?
-assert_rc       "plugins-check: an installed one is drift"       1 "$rc"
-assert_contains "plugins-check: names the installed one"         "declared by nobody: taken" "$out"
+assert_rc       "plugins-check: all switched off one by one is not drift" 0 "$rc"
+assert_contains "plugins-check: says none loads undeclared" "none loads undeclared" "$out"
+settings_with 'del(.enabledPlugins[] | select(. == false)) | .syncClaudeAiPlugins = false'
+out="$(check "$TMP/cfg-clean")"; rc=$?
+assert_rc       "plugins-check: syncClaudeAiPlugins false switches all off" 0 "$rc"
 
 # ── claude-mcp: the declarative MCP block ────────────────────────────────────
 #
@@ -1192,6 +1204,7 @@ assert_contains "backlog: an extra root outside ~/Projects (/etc/nixos) is liste
 assert_contains "backlog: vet, chore and audit are kinds with their own model and effort" "sonnet medium|haiku low|opus high" "$(blpy 'print(*[" ".join(c.launch_argv({"id": "k", "text": "t", "kind": k}, d)[i] for i in (2,)) + " " + json.loads(c.launch_argv({"id": "k", "text": "t", "kind": k}, d)[4])["effortLevel"] for k in ("vet", "chore", "audit")], sep="|")')"
 assert_contains "backlog: local:<name> runs that model and adds the Ollama env to the kitty launch" "qwen3 True True" "$(blpy 'r = {"id": "l", "text": "t", "kind": "build", "model": "local:qwen3"}; a = c.launch_argv(r, d); c.launch_session(r, d); log = open(os.environ["BL_LOG"]).read().split("\0"); print(a[a.index("--model") + 1], "ANTHROPIC_BASE_URL=http://localhost:11434" in log, log.index("--") < log.index("claude"))')"
 assert_contains "backlog: connectors: true drops strict MCP mode, the default keeps it" "False True" "$(blpy 'print("--strict-mcp-config" in c.launch_argv({"id": "c", "text": "t", "kind": "build", "connectors": True}, d), "--strict-mcp-config" in c.launch_argv({"id": "c", "text": "t", "kind": "build"}, d))')"
+assert_contains "backlog: connectors: true turns them on over a settings.json that has them off, the default does not" "{'ENABLE_CLAUDEAI_MCP_SERVERS': 'true'} None" "$(blpy 'print(*[json.loads((a := c.launch_argv({"id": "c", "text": "t", "kind": "build", "connectors": on}, d))[a.index("--settings") + 1]).get("env") for on in (True, False)])')"
 printf -- '---\nsummary: a linked note\n---\nbody of the note\n' > "$BL/App/docs/note.md"
 assert_contains "backlog: the context pack inlines a linked note and skips a missing one" "True False" "$(blpy 'p = c.launch_argv({"id": "n", "text": "t", "kind": "build", "paths": ["docs/note.md", "nope.md"]}, d)[-1]; print("--- docs/note.md ---\n---\nsummary: a linked note" in p, "--- nope.md" in p)')"
 assert_contains "backlog: a long note is cut at CONTEXT_CHARS" "True" "$(blpy 'open(d / "docs/big.md", "w").write("x" * 9000); p = c.launch_argv({"id": "n", "text": "t", "kind": "build", "paths": ["docs/big.md"]}, d)[-1]; print("truncated, read the file" in p and p.count("x") <= c.CONTEXT_CHARS + 10)')"

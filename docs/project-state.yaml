@@ -536,11 +536,12 @@ facts:
       Found while checking that the guide's commands actually work. The claude.ai account has
       pushed 38 plugins carrying 331 skills and 17 MB onto this laptop from six first-party
       marketplaces (knowledge-work-plugins 21, claude-for-legal 9, claude-tag-plugins 4,
-      life-sciences 2, claude-for-financial-services 1, anthropic-plugin-directory 1). Every one
-      reads installation_preference "available" and none is in enabledPlugins, so none loads and
-      none costs a token — the audit's "installed is not enabled" finding from the other
-      direction. No repo declares any of it and no flake can: it is account-side. The drift
-      report now counts it and says so loudly if one ever flips to "installed".
+      life-sciences 2, claude-for-financial-services 1, anthropic-plugin-directory 1).
+      They load in every session unless settings.json has "<name>@synced": false or
+      syncClaudeAiPlugins: false. Corrected 2027-01-02: this note said none loads and none costs a
+      token, because each reads installation_preference "available"; that field does not decide
+      loading. The switches are claude-env.claudeAi.* and plugins.personal; claude-plugins-check
+      names each one that loads undeclared. All 39 are off on Léon's laptop since 2026-12-31.
   - key: session_network_endpoints
     value: 1
     source: >-
@@ -2252,7 +2253,13 @@ claude_todos:
       and write the question down. `just test` and the option are yours; the /etc/nixos line is prepared and not switched.
       Work in your own jj workspace from the bookmark board-2027-01-02 under ~/.cache/auto/ws (the audit file exists only in ~/Projects/claude-env, read it there).
       Public repo: commit there, never push, and never commit the audit or its usage figures.
-      Still open here: the connectors, the same choice for the other three, and the five stale claims under A3 (claude-plugins-check.sh among them).
+      Built 2027-01-02: claude-env.claudeAi.{connectors,plugins,skills}, all true by default; the five stale claims are corrected (the one in
+      prompt-optimizer on claude-lab branch auto/2027-01-02-session-cuts). The switch is ENABLE_CLAUDEAI_MCP_SERVERS in settings env, not
+      disableClaudeAiConnectors: a true there wins from any scope, so `connectors: true` could not undo it. How to turn them on: docs/guide.md, Plugins.
+      Measured with the prepared laptop config over a copy of the live settings, Opus 5.6, one run each: 40.8k before, 36.5k without
+      connectors, 32.9k without the synced skills too. The last 2k to 30k is the superpowers plugin (q-superpowers-pin).
+      Left: merge and push this repo, merge nix-config branch auto/2027-01-02-claude-connectors, update the claude-env input and switch
+      (mt-claudeai-switch); then check one `claude -p` run on the switched laptop; and q-claudeai-other-three.
   - id: ct-unhobbling-text-cuts
     model: sonnet
     effort: medium
@@ -3607,6 +3614,20 @@ my_todos:
     guide: claude-env-skills-switch
     status: open
     added: 2026-11-28
+  - id: mt-claudeai-switch
+    text: Say yes to turning the claude.ai connectors and synced skills off on your laptop (merge, push, switch)
+    owner: leon
+    why_yours: a push to the public repo and a system switch both need your yes
+    guide: claude-env-claudeai-switch
+    status: open
+    added: 2027-01-02
+  - id: mt-claudeai-other-three
+    text: Ask the other three whether they want claude.ai connectors, synced plugins and synced skills off by default
+    owner: leon
+    why_yours: it changes what loads in their sessions, so it is their choice
+    guide: claude-env-claudeai-other-three
+    status: open
+    added: 2027-01-02
 questions:
   - id: q-mcp-philosophy
     question: >-
@@ -3974,3 +3995,14 @@ questions:
       RedNote's robots.txt disallows generic crawlers, so neither route is both working and within
       the platforms' rules. Outcome: keep needs-you and the caption box; no fetching of Douyin or
       RedNote. Open follow-up: use the title the share sheet already carries as the caption.
+  - id: q-claudeai-other-three
+    question: >-
+      Should the other three laptops also start without the claude.ai connectors, account-synced plugins and synced skills?
+    options:
+      - Leave the default as it is (everything loads) and let each person set claude-env.claudeAi.* themselves
+      - Turn all three off by default for everyone; each person turns back on what they use
+      - Turn off only the plugins by default, because no just vet has seen them and they bring the most tokens
+    recommendation: >-
+      The second, after asking each of them which connectors they use. Everything stays one setting away, and a single session can
+      still turn the connectors on. Until they answer, the default stays as it is.
+    blocks: []

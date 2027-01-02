@@ -246,15 +246,14 @@ if [ -d "$PLUGINS/.trash" ] && [ -n "$(find "$PLUGINS/.trash" -mindepth 1 -maxde
 trash from uninstalls; nothing reads it"
 fi
 
-# ── what the account pushed, which is not drift but is worth seeing ──────────
+# ── what the account pushed ──────────────────────────────────────────────────
 #
 # ~/.claude/plugins/synced holds plugins the claude.ai account offers: first-party marketplaces
 # such as knowledge-work-plugins and claude-for-legal, downloaded whether or not anyone asked.
-# Each carries a .meta.json whose `installation_preference` is "available" until it is installed.
-# Reported as a count, not as a finding, because no repo declares it and nothing here is wrong —
-# but it was 38 plugins and 331 skills on the first machine that looked, which is worth knowing
-# before anyone wonders where 16 MB and a long `/plugin` list came from. The number that matters
-# is the enabled one: a skill costs tokens only once its plugin is enabled, and none of these is.
+# Every one of them loads in every session, with its skills, agents, hooks and MCP servers, unless
+# settings.json says `"<name>@synced": false` or `syncClaudeAiPlugins: false`. The .meta.json field
+# `installation_preference` reads "available" either way and decides nothing. So one that loads
+# without being declared is a finding: nobody chose it and no `just vet` has seen it.
 echo "account-synced"
 synced_meta=()
 if [ -d "$PLUGINS/synced" ]; then
@@ -268,13 +267,19 @@ else
   synced_size="$(du -sh "$PLUGINS/synced" 2>/dev/null | cut -f1)"
   printf '  %d plugin(s), %s skill(s), %s — offered by the account, not by any repo\n' \
     "${#synced_meta[@]}" "$synced_skills" "${synced_size:-?}"
-  # An "installed" preference means it is more than an offer, so it belongs in the report above.
-  installed_synced="$(grep -l '"installation_preference": *"installed"' "${synced_meta[@]}" 2>/dev/null |
-    sed 's|.*/||; s|\.meta\.json$||' | tr '\n' ' ')"
-  if [ -n "$installed_synced" ]; then
-    note "account-synced and installed, so declared by nobody: $installed_synced"
+  # The plugin's own name keys the setting; its directory can be a UUID or end in ~g2.
+  undeclared="$(for f in "${synced_meta[@]}"; do
+    dir="${f%.meta.json}"
+    name="$(jq -r '.name // empty' "$dir/.claude-plugin/plugin.json" 2>/dev/null)"
+    [ -n "$name" ] || { name="$(basename "$dir")"; name="${name%~g*}"; }
+    jq -r --arg n "$name" 'select(.syncClaudeAiPlugins != false)
+      | select((.enabledPlugins // {}) | has($n + "@synced") | not) | $n' "$SETTINGS"
+  done | sort)"
+  if [ -n "$undeclared" ]; then
+    note "$(wc -l <<< "$undeclared") load in every session and nobody declared them: $(tr '\n' ' ' <<< "$undeclared")"
+    echo "    switch one off with claude-env.plugins.personal.\"<name>@synced\" = false, or all with claude-env.claudeAi.plugins = false"
   else
-    echo "  all offered rather than installed, so none of them loads or costs a token"
+    echo "  none loads undeclared"
   fi
 fi
 
