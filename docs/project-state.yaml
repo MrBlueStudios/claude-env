@@ -1978,7 +1978,8 @@ claude_todos:
       sets ANTHROPIC_BASE_URL). Ollama is installed but not running; keep the 6 GB free-memory floor and
       run nothing else in parallel. Added 2027-01-02: measure prompt reading speed too, on CPU and through Vulkan
       (see arc140t_vulkan_pp_tps), and how long one Claude Code start takes on it. That wait, not the writing speed,
-      may decide whether a local session is usable at all. Name any model download and its size before fetching it.'
+      may decide whether a local session is usable at all. Name any model download and its size before fetching it.
+      The automatic away runs (ct-away-auto-release) wait for this item.'
   - id: ct-secret-gate-flaky
     model: sonnet  # the cause is known: random words
     effort: low
@@ -2304,6 +2305,8 @@ claude_todos:
       2026-11-25 (Groq directly, Cloudflare Workers AI second, public material only); re-check those terms and limits, do not redo the research.
       Claude Code's own start context may be too big for a free daily allowance or a slow local model, so compare it with a small script
       per job kind and with a lighter open-source agent (licence named).
+      The automatic away runs (ct-away-auto-release) wait for this plan. Section 5 of docs/superpowers/specs/2027-01-02-auto-away-runs-design.md
+      fixes the runner's side of the lane.
   - id: inbox-452-lauren-tan-study
     model: sonnet
     effort: medium
@@ -2976,7 +2979,8 @@ claude_todos:
     text: >-
       Plan how crew-away starts by itself when the laptop is left alone, picks safe items from the board, and steps aside when someone returns
     kind: plan
-    status: open
+    status: done
+    closed: '2027-01-02'
     added: '2027-01-02'
     done_when: >-
       docs/superpowers/specs/ has a plan that settles the start signal, what happens on return, which board items may run unattended and how they are marked, the usage ceilings, what a run may never do, and the morning report; it names the smallest first version, its tests, and a supervised daytime trial; Léon has said yes or no
@@ -2985,7 +2989,83 @@ claude_todos:
     - modules/home/scripts/crew-away.py
     - modules/home/scripts/cmode.py
     note: >-
-      Asked 2027-01-02. Starting point, to test and not to take as decided: start after the screen has been locked for 20 minutes or a manual "I'm leaving" command; only on mains power with the lid open and enough free memory; on unlock start nothing new, let running jobs finish their step on a hidden workspace, then stop and resume later. Only items marked for unattended use, never plan items (they wait for a yes), nothing that pushes, deploys, deletes, spends or needs sudo or a login. Keep room in the 5-hour window for the person who returns, and use up spare weekly room in the last day before the reset. crew-away already has the queue, resume, memory gate and usage ceilings: extend it, do not build a second one. The idle suspend after an hour must not end a run, and the lid test in docs/overnight-runs.md is still open.
+      Asked 2027-01-02. Starting point, to test and not to take as decided: start after the screen has been locked for 20 minutes or a manual "I'm leaving" command; only on mains power with the lid open and enough free memory; on unlock start nothing new, let running jobs finish their step on a hidden workspace, then stop and resume later. Only items marked for unattended use, never plan items (they wait for a yes), nothing that pushes, deploys, deletes, spends or needs sudo or a login. Keep room in the 5-hour window for the person who returns, and use up spare weekly room in the last day before the reset. crew-away already has the queue, resume, memory gate and usage ceilings: extend it, do not build a second one. The idle suspend after an hour must not end a run, and the lid test in docs/overnight-runs.md is still open. Outcome: Léon said yes on 2027-01-02, plan in docs/superpowers/specs/2027-01-02-auto-away-runs-design.md. His changes: no standing 5-hour reserve, stop at 20% of the week left, a pause button, usage warnings, free models in the first release.
+  - id: ct-away-auto-probes
+    model: sonnet  # two short experiments with a clear pass mark
+    effort: medium
+    text: >-
+      With Léon at the laptop, check two facts the automatic away runs depend on: a sleep lock refuses systemctl suspend, and a PostToolBatch hook stops a session between steps
+    kind: research
+    status: open
+    added: '2027-01-02'
+    tools: [Write, Edit, Bash]
+    done_when: >-
+      the spec's trial parts 1 and 2 each have a dated result with the command used, and if one failed the spec names the fallback that stage 3 must build
+    paths:
+    - docs/superpowers/specs/2027-01-02-auto-away-runs-design.md
+    note: >-
+      Needs Léon there: if part 1 fails, the laptop suspends. Ask him before running it.
+  - id: ct-away-auto-select
+    model: opus  # decides what may run with nobody watching, and what such a session can reach
+    effort: high
+    text: >-
+      Build stages 1 and 2 of the automatic away runs: the unattended mark and its refusals in cmode, and in crew-away the job folder with clones, the lock-down settings and the fetch of the finished branch
+    kind: build
+    status: open
+    added: '2027-01-02'
+    done_when: >-
+      cmode unattended --json prints only marked items that pass every check, lint-backlog names each refusal, crew-away launches such an item in a fresh clone of main without a remote and brings its branch back without touching the live checkout, hand-made queues behave as before, and just test passes
+    paths:
+    - docs/superpowers/specs/2027-01-02-auto-away-runs-design.md
+    - modules/home/scripts/crew-away.py
+    - modules/home/scripts/cmode.py
+    note: >-
+      Interface: cmode unattended --json (owner cmode.py) is read by crew-away.py, and a tests.sh test must feed the real output through. Nothing starts by itself yet. Mark no board item: Léon says yes per item.
+  - id: ct-away-auto-run
+    model: opus  # unattended work spends the plan and runs with nobody watching
+    effort: high
+    text: >-
+      Build stages 3 and 4 of the automatic away runs: step aside on return, the weekly floor, reserve, pause, warnings and time cap, then the start check, crew-away leave, the report, and a timer that is off by default
+    kind: build
+    status: blocked
+    blocked_by: [ct-away-auto-probes, ct-away-auto-select]
+    added: '2027-01-02'
+    done_when: >-
+      every test the spec lists for the start signal, the return, usage, the report and _step exists and passes, the Nix evaluation test shows no timer by default, docs/overnight-runs.md describes the feature, and just test passes
+    paths:
+    - docs/superpowers/specs/2027-01-02-auto-away-runs-design.md
+    - modules/home/scripts/crew-away.py
+    - modules/home/modes.nix
+  - id: ct-away-auto-trial
+    model: opus  # judges whether unattended runs are safe to switch on
+    effort: high
+    text: >-
+      Run the supervised daytime trial of the automatic away runs with Léon and record each result
+    kind: research
+    status: blocked
+    blocked_by: [ct-away-auto-run, mt-away-trust-folder, mt-away-usage-credits, mt-away-trial-hour]
+    added: '2027-01-02'
+    tools: [Write, Edit, Bash]
+    done_when: >-
+      the spec's trial parts 3 to 5 each have a dated pass or fail with evidence, and every fail has its own board item
+    paths:
+    - docs/superpowers/specs/2027-01-02-auto-away-runs-design.md
+    note: >-
+      Ask Léon for a yes on each of the three trial items before marking them unattended.
+  - id: ct-away-auto-release
+    model: opus  # switches on work that starts without a person
+    effort: high
+    text: >-
+      Build stage 5 of the automatic away runs, the lane for free and local models, then switch the timer on for Léon's laptop
+    kind: build
+    status: blocked
+    blocked_by: [ct-away-auto-trial, ct-local-model-fit, inbox-435-offload-lane-plan]
+    added: '2027-01-02'
+    done_when: >-
+      with no room for a Claude job the runner does one free-lane job at a time and saves it as unchecked, a Claude job reviews it later, tests cover both, just test passes, and after Léon's yes the timer is active on his laptop
+    paths:
+    - docs/superpowers/specs/2027-01-02-auto-away-runs-design.md
+    - modules/home/scripts/crew-away.py
 my_todos:
   - id: mt-mcp-philosophy
     text: >-
@@ -3607,6 +3687,27 @@ my_todos:
     guide: claude-env-skills-switch
     status: open
     added: 2026-11-28
+  - id: mt-away-trust-folder
+    text: Accept Claude Code's trust question once in ~/.cache/auto/ws, so away runs can start there
+    owner: leon
+    why_yours: a trust decision in a dialog only he may answer
+    guide: claude-env-away-trust-folder
+    status: open
+    added: 2027-01-02
+  - id: mt-away-usage-credits
+    text: Check that usage credits are off at claude.ai, so an away run can never cost extra money
+    owner: leon
+    why_yours: an account setting about money
+    guide: claude-env-away-usage-credits
+    status: open
+    added: 2027-01-02
+  - id: mt-away-trial-hour
+    text: Sit with Claude for the away-run checks (10 minutes now, one hour once it is built)
+    owner: both
+    why_yours: he has to lock, unlock and watch the laptop
+    guide: claude-env-away-trial
+    status: open
+    added: 2027-01-02
 questions:
   - id: q-mcp-philosophy
     question: >-
