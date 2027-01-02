@@ -3046,7 +3046,8 @@ claude_todos:
     text: >-
       With Léon at the laptop, check two facts the automatic away runs depend on: a sleep lock refuses systemctl suspend, and a PostToolBatch hook stops a session between steps
     kind: research
-    status: open
+    status: done
+    closed: '2027-01-02'
     added: '2027-01-02'
     tools: [Write, Edit, Bash]
     done_when: >-

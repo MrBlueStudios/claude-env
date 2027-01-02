@@ -203,6 +203,42 @@ Léon is at the laptop, charger in, about an hour. Parts 1 and 2 come before sta
 5. **Idle suspend.** Lock, leave it for 70 minutes with a job running. Pass: no suspend in the journal,
    and the screens were dark.
 
+### Results of parts 1 and 2
+
+**Part 1, sleep lock: passed, 2027-01-02 10:31.** Run with Léon's yes, from a Claude session (no TTY,
+like hypridle), on systemd 260.5.
+
+```bash
+systemd-inhibit --what=sleep --mode=block --who=away-probe --why="trial part 1" systemctl suspend
+```
+
+Output: `Call to Suspend failed: Operation denied due to active block inhibitor`, exit 1. No fallback
+is needed: automatic runs block only `sleep`. The screen was not locked for this test; a real idle
+suspend on a locked screen is part 5.
+
+**Part 2, stop hook: passed, 2027-01-02.** Claude Code 2.1.358, interactive session in `tmux`, Haiku.
+
+```bash
+claude --model haiku --session-id <id> --settings <hooks.json> --tools=Bash \
+  --allowedTools='Bash(sleep 60),Bash(date)' --permission-mode default \
+  --strict-mcp-config --mcp-config='{"mcpServers":{}}' \
+  'The codeword is TANGERINE-41. Run `sleep 60` with Bash. When it has returned, run `date` ...'
+```
+
+The hook answered `{"continue": false, "stopReason": "AWAY-STOP: stop file present"}` when the stop
+file existed. The file was made about 16 s into the command. The command still finished at 60 s, and
+no `date` call or further reply followed. After closing and `claude --resume <id>`, the session named
+the codeword and said that `date` had not run.
+
+What stage 3 must allow for:
+- The stopped session stays open and idle, so `crew-away` has to close it.
+- The `Stop` hook does not run on this stop. The sign is a transcript attachment of type
+  `hook_stopped_continuation` carrying the `stopReason`.
+- A hook only runs after a tool batch. A session writing a final answer just finishes, and the
+  5-minute close covers one that stays busy.
+- Not tried: subagents ([hooks reference](https://code.claude.com/docs/en/hooks#posttoolbatch)); the
+  spec's `_step` test covers them.
+
 After a pass and stage 5, switch the timer on and read the report together after the first three absences.
 
 ## Order of work
