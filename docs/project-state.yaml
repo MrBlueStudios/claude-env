@@ -1643,12 +1643,14 @@ claude_todos:
     text: >-
       Vet microsoft/TokenEconomizer (MIT) and measure whether hiding unused tools cuts crew session cost
     kind: research
-    status: open
+    status: done
+    closed: '2027-01-02'
     done_when: >-
       just vet passes or the blocks are explained, and the idea note records tokens for the same three prompts with and without it
     paths: []
     note: >-
       From the 2026-12-14 inbox run, crew-vault #304; details in crew-vault Ideas/microsoft-token-economizer.md.
+    # Decided 2027-01-02: not installed. Measured saving too small for six hooks; see the vault idea note.
   - id: ct-context-mode-trial
     model: sonnet
     effort: medium
@@ -2485,7 +2487,8 @@ claude_todos:
       Let claude-guard exit early when a command holds none of its risky words (36 ms to about 6 ms on most
       Bash calls), with a test that ties the word list to the rules
     kind: build
-    status: open
+    status: done
+    closed: '2027-01-02'
     added: '2026-12-30'
     done_when: >-
       Every rule's trigger words are proven to be in the early check, all guard tests pass on both versions,
