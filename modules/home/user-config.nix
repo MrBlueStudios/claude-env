@@ -41,6 +41,13 @@ let
     `npx -y @sveltejs/mcp get-documentation "<section>"` has the docs.
     An MCP server that is off by default is in `~/.claude/mcp-on-demand.json`; a todo's `mcp:` can name it.
     Ask for compact output (`--json` + `--jq`, `-l`, `--stat`) instead of full dumps.
+    Two MCP calls have a cheaper CLI (claude-env research/mcp-vs-cli.md); use it where you have Bash:
+    - Context7 `resolve-library-id`: `DO_NOT_TRACK=1 npx -y ctx7@0.13.4 library <name> "<query>" --json | jq -r '.[:5][]|[.id,.title,"\(.totalSnippets) snippets","trust \(.trustScore)","score \(.benchmarkScore)",.description[:100]]|@tsv'`
+      (`query-docs` stays on MCP).
+    - Cloudflare `docs`: `DO_NOT_TRACK=1 npx -y cf@1.2.0 docs search "<query>" | jq -r '.[]|"## \(.title)\n\(.url)\n\(.description)\n"'`;
+      if the snippets lack the answer, `curl -sS -H 'Accept: text/markdown' <url>`.
+    A new always-running server of ours is written in Rust; an existing one is not rewritten for
+    speed alone.
     Local tools: `claude-artifacts` (files Claude wrote here), `compliance-scan` (web legal red flags).
 
     ## Guardrails

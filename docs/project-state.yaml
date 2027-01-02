@@ -2960,7 +2960,8 @@ claude_todos:
     text: >-
       For the MCP servers we call most (context7 and cloudflare), compare each common call with the same job through a command-line tool that filters its output, and switch the ones where the CLI wins
     kind: build
-    status: open
+    status: done
+    closed: '2027-01-02'
     added: '2027-01-02'
     done_when: >-
       research/mcp-vs-cli.md has one row per common call with time and tokens returned for MCP and for the CLI (three runs each) and the CLI's licence; every call where the CLI wins is named in the CLI-first section of the user conventions; that section also says a new always-running server of ours is written in Rust and an existing one is not rewritten for speed alone; `just test` passes
