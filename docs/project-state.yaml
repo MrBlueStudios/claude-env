@@ -1976,7 +1976,9 @@ claude_todos:
     - research/local-voice.md
     note: 'Backlog items can now run on model: local:<name> through Ollama''s Anthropic-compatible API (launcher
       sets ANTHROPIC_BASE_URL). Ollama is installed but not running; keep the 6 GB free-memory floor and
-      run nothing else in parallel.'
+      run nothing else in parallel. Added 2027-01-02: measure prompt reading speed too, on CPU and through Vulkan
+      (see arc140t_vulkan_pp_tps), and how long one Claude Code start takes on it. That wait, not the writing speed,
+      may decide whether a local session is usable at all. Name any model download and its size before fetching it.'
   - id: ct-secret-gate-flaky
     model: sonnet  # the cause is known: random words
     effort: low
@@ -2245,6 +2247,11 @@ claude_todos:
       The line is LINE in ~/.cache/skill-routing/shelf2.py. It needs the files on disk, so switch plugins off one by one with
       enabledPlugins "<name>@synced": false. syncClaudeAiPlugins: false moves them to ~/.claude/plugins/.trash and kits would point at nothing.
       Done on Léon's laptop 2026-12-31 (/etc/nixos users/leon-new.nix, plugins.personal and user.notes): 39 plugins off, first turn 49.7k to 40.6k.
+      Decided by Léon 2027-01-02: no claude.ai connector on by default on Léon's laptop; a backlog item with `connectors: true`, or a session
+      started for it, turns them on. Document that one way to turn them on. For the other three, add the option but leave their default as it is
+      and write the question down. `just test` and the option are yours; the /etc/nixos line is prepared and not switched.
+      Work in your own jj workspace from the bookmark board-2027-01-02 under ~/.cache/auto/ws (the audit file exists only in ~/Projects/claude-env, read it there).
+      Public repo: commit there, never push, and never commit the audit or its usage figures.
       Still open here: the connectors, the same choice for the other three, and the five stale claims under A3 (claude-plugins-check.sh among them).
   - id: ct-unhobbling-text-cuts
     model: sonnet
@@ -2292,6 +2299,11 @@ claude_todos:
     - crew-vault/Ideas/offload-easy-work-to-free-and-local-models.md
     note: >-
       From inbox #435 and #434 (2026-12-29, 9/12 and 8/12). Do ct-local-model-fit first, its measurements decide which local models count.
+      Léon asked for this again 2027-01-02: work must be able to go on at the 5-hour and the weekly limit. Weigh waiting for the reset
+      (crew-away already resumes by itself) against the fallback for each job kind. Hosted free models: the q on free LLM APIs was decided
+      2026-11-25 (Groq directly, Cloudflare Workers AI second, public material only); re-check those terms and limits, do not redo the research.
+      Claude Code's own start context may be too big for a free daily allowance or a slow local model, so compare it with a small script
+      per job kind and with a lighter open-source agent (licence named).
   - id: inbox-452-lauren-tan-study
     model: sonnet
     effort: medium
@@ -2942,6 +2954,38 @@ claude_todos:
     - crew-vault/Ideas/unhobbling-agent-harnesses-audit.md
     note: >-
       From inbox #522 (2027-01-02, 9/12). The command runs through the claude-api skill. Files in ~/.claude are managed by claude-env, so fixes go through ct-unhobbling-text-cuts.
+  - id: ct-mcp-to-cli-output
+    model: sonnet
+    effort: medium
+    text: >-
+      For the MCP servers we call most (context7 and cloudflare), compare each common call with the same job through a command-line tool that filters its output, and switch the ones where the CLI wins
+    kind: build
+    status: open
+    added: '2027-01-02'
+    done_when: >-
+      research/mcp-vs-cli.md has one row per common call with time and tokens returned for MCP and for the CLI (three runs each) and the CLI's licence; every call where the CLI wins is named in the CLI-first section of the user conventions; that section also says a new always-running server of ours is written in Rust and an existing one is not rewritten for speed alone; `just test` passes
+    mcp: [context7, cloudflare]
+    paths:
+    - docs/mcp-audit.md
+    - modules/home
+    note: >-
+      Asked 2027-01-02. Read-only calls only, nothing is changed at Cloudflare. Do not log in anywhere: if a CLI needs a login or token that is missing, say so and measure the rest. Work in your own jj workspace from the bookmark board-2027-01-02 under ~/.cache/auto/ws. Public repo: commit there, never push, and keep usage counts and account details out of it.
+  - id: ct-auto-away-runs
+    model: opus  # unattended work spends the plan and runs with nobody watching
+    effort: high
+    text: >-
+      Plan how crew-away starts by itself when the laptop is left alone, picks safe items from the board, and steps aside when someone returns
+    kind: plan
+    status: open
+    added: '2027-01-02'
+    done_when: >-
+      docs/superpowers/specs/ has a plan that settles the start signal, what happens on return, which board items may run unattended and how they are marked, the usage ceilings, what a run may never do, and the morning report; it names the smallest first version, its tests, and a supervised daytime trial; Léon has said yes or no
+    paths:
+    - docs/overnight-runs.md
+    - modules/home/scripts/crew-away.py
+    - modules/home/scripts/cmode.py
+    note: >-
+      Asked 2027-01-02. Starting point, to test and not to take as decided: start after the screen has been locked for 20 minutes or a manual "I'm leaving" command; only on mains power with the lid open and enough free memory; on unlock start nothing new, let running jobs finish their step on a hidden workspace, then stop and resume later. Only items marked for unattended use, never plan items (they wait for a yes), nothing that pushes, deploys, deletes, spends or needs sudo or a login. Keep room in the 5-hour window for the person who returns, and use up spare weekly room in the last day before the reset. crew-away already has the queue, resume, memory gate and usage ceilings: extend it, do not build a second one. The idle suspend after an hour must not end a run, and the lid test in docs/overnight-runs.md is still open.
 my_todos:
   - id: mt-mcp-philosophy
     text: >-
