@@ -46,8 +46,11 @@ let
       (`query-docs` stays on MCP).
     - Cloudflare `docs`: `DO_NOT_TRACK=1 npx -y cf@1.2.0 docs search "<query>" | jq -r '.[]|"## \(.title)\n\(.url)\n\(.description)\n"'`;
       if the snippets lack the answer, `curl -sS -H 'Accept: text/markdown' <url>`.
-    A new always-running server of ours is written in Rust; an existing one is not rewritten for
-    speed alone.
+    Choose the language per tool, as a lead developer would: what it does, speed and memory that matter
+    there, libraries, how well we can write, test and maintain it, and its licence. Rust is a strong first
+    candidate for anything always running or hot; Blood, Rattle, assembly or a mix are fair candidates
+    where a measurement or a clear reason favours them. The stack defaults above are starting points, not
+    limits. Name the choice and the reason in the plan, and measure before rewriting something that works.
     Local tools: `claude-artifacts` (files Claude wrote here), `compliance-scan` (web legal red flags).
 
     ## Guardrails
